@@ -101,7 +101,12 @@ table.calc{background:none}table.calc td{padding:3px 2px;border:none;font-size:1
 aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{display:flex;gap:6px;margin-top:5px}aside .user .acts button{background:#3a3d45;color:#e5e7eb;border-color:#4a4d55;padding:2px 8px;font-size:12px}
 #aiBtn{position:fixed;right:18px;bottom:18px;z-index:90;background:var(--acc);color:#fff;border:0;border-radius:24px;padding:10px 16px;font-weight:600;box-shadow:0 6px 20px rgba(227,6,19,.35)}
 #aiPanel{position:fixed;right:18px;bottom:18px;z-index:95;width:min(440px,calc(100vw - 24px));height:min(640px,calc(100vh - 36px));background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.3);display:none;flex-direction:column;overflow:hidden}
-#aiPanel.on{display:flex}.aih{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:#fafbfc}
+#aiPanel.on{display:flex}.aih{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:#fafbfc;cursor:move;user-select:none}
+#aiPanel{resize:both;min-width:300px;min-height:220px;max-width:calc(100vw - 8px);max-height:calc(100vh - 8px)}#aiPanel.min{height:auto!important;min-height:0;resize:none}#aiPanel.min #aiBody,#aiPanel.min .aif{display:none}
+#popBox{position:fixed;right:18px;bottom:72px;z-index:94;display:flex;flex-direction:column;gap:8px;width:min(380px,calc(100vw - 36px))}
+.pop{position:relative;background:#fff;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:10px 30px 10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:13px;animation:popin .25s ease-out}
+.pop ul{margin:6px 0;padding-left:0;list-style:none}.pop li{margin:4px 0}.pop a{color:var(--text);text-decoration:none}.pop a:hover{color:var(--acc)}.popx{position:absolute;top:6px;right:6px;border:0;background:none;padding:2px 6px}
+@keyframes popin{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}@media print{#popBox{display:none!important}}
 #aiBody{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f6f7f9}
 .aim{max-width:92%;padding:8px 11px;border-radius:12px;font-size:13.5px;line-height:1.45;word-wrap:break-word}.aim.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:4px}
 .aim.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}.aim.tool{align-self:flex-start;color:var(--muted);font-size:12px;padding:2px 6px}.aim.err{align-self:stretch;background:#fff5f5;color:#b91c1c;border:1px solid #fecaca}
@@ -109,6 +114,9 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 .aihello{color:#374151;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}.aichips{display:flex;flex-wrap:wrap;gap:6px}.aichips button{white-space:normal;text-align:left}
 .aif{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}.aif textarea{flex:1;resize:none}.aif button{align-self:stretch}
 @media print{#aiBtn,#aiPanel{display:none!important}}
+.roles table{width:auto}.roles th.rc,.roles td.rc{text-align:center;min-width:150px}.roles th.rc input{width:146px;font-weight:600;text-align:center}
+.roles tr.rg td{background:#f1f3f6;padding-top:10px}.roles tr.rg a{font-size:11px;margin-left:8px;color:var(--muted)}.roles td:first-child{position:sticky;left:0;background:#fff}.roles tr.rg td:first-child{background:#f1f3f6}
+.secTab.on{border-color:var(--acc);background:var(--soft)}
 .imgslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .imgslot{border:1px dashed #c7ccd4;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .imgslot .pv{width:100%;height:90px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f3f4f6 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px;color:var(--muted);font-size:12px}.imgslot .pv img{max-width:100%;max-height:86px}
@@ -155,7 +163,10 @@ const PAY = {cash:'Наличные', bank:'Безналичные'};
 const VATM = {incl:'Цена включает НДС', excl:'НДС сверху', none:'Без НДС'};
 const STATUS = {accepted:'Принят', work:'В работе', done:'Выполнен', issued:'Выдан', cancel:'Отменён'};
 const BILLED = s => s==='done' || s==='issued';      // заказ-наряд начисляет долг и списывает материалы
-const KIND = {budget:'Бюджетная организация', company:'Организация', person:'Физ. лицо'};
+const KIND = {budget:'Бюджетная организация', gov:'Государственное предприятие / учреждение', company:'Частная организация (ООО, АО)', ip:'Индивидуальный предприниматель', person:'Физическое лицо'};
+const SECTOR = {gov:'Государственные', private:'Частные'};
+const sectorOfKind = k => (k==='budget'||k==='gov') ? 'gov' : 'private';
+const sectorOf = c => sectorOfKind(c?.kind);
 const COLLS = ['suppliers','customers','items','services','warehouses','employees','currencies','docs','quotes'];
 
 let S = null;
@@ -236,9 +247,10 @@ const Store = {
       if(!resp.ok) return false;
       const r=await resp.json();
       if(r.kat && this.kat && r.kat!==this.kat) katReload(); if(r.kat) this.kat=r.kat;
+      if(r.uv!==undefined){ if(this.uv!==undefined && r.uv!==this.uv) refreshMe(); this.uv=r.uv; }
       if(!r.puts.length && !r.dels.length){ this.rev=r.rev; return true; }
       r.puts.forEach(({coll,obj})=>{ if(coll==='settings'){ const o={...obj}; delete o.id; S.settings=Object.assign(blankSettings(),o); return; }
-        const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else a.push(obj); });
+        const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else { a.push(obj); try{ notifyNew(coll,obj,false); }catch(e){} } });
       r.dels.forEach(({coll,id})=>{ if(S[coll]) S[coll]=S[coll].filter(x=>x.id!==id); });
       this.rev=r.rev; this.shadow=this.snap();
       if($('#dlg').open || view==='kpedit') this.pendingRender=true; else render();
@@ -373,12 +385,12 @@ function toast(m,err){ const t=$('#toast'); t.textContent=m; t.className='toast 
 function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').innerHTML=body; $('#dlgF').innerHTML=foot||''; if(!$('#dlg').open) $('#dlg').showModal(); }
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
-  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров']]],
+  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг']]],
   ['Покупатели и должники',[['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам']]],
   ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
-  ['Справочники',[['ref:customers','Покупатели'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
+  ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
 let view='home', viewArg=null;
@@ -387,12 +399,12 @@ const curUser = () => ME ? (ME.empId||'') : (localStorage.getItem('vzr_user')||'
 function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>{ const ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); return ok.length?`<div class="grp">${g}</div>`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join(''):''; }).join('');
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
-  $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${ROLE_N[ME.role]}<div class="acts"><button onclick="nav('account')">Профиль</button><button onclick="authLogout()">Выйти</button></div>`:''}
+  $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button><button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
    <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
 }
 function render(){
   if(!ME) return;
-  if(!canView(view)&&!(view==='home'&&ME.role!=='employee')) view = ME.role==='employee' ? 'jobs' : 'home';
+  if(!canView(view)) view = firstView();
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
     'rep:settle':vSettle, 'rep:stock':vStock, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
@@ -411,18 +423,29 @@ const period = () => `<input type="date" value="${rf.from}" onchange="rf.from=th
 /* ============================================================
    РАБОЧИЙ СТОЛ
    ============================================================ */
+function lowStock(){ const st=stock(); return S.items.filter(i=>num(i.minQty)>0&&(st[i.id]?.good||0)<num(i.minQty)).map(i=>({i,have:st[i.id]?.good||0})); }
+function vHomeLite(){
+  const acts=MENU.flatMap(([,its])=>its).filter(([k])=>k.startsWith('new:')&&canDoc(k.slice(4))), low=lowStock();
+  const open=S.docs.filter(d=>d.type==='service'&&['accepted','work'].includes(d.status)).length, mine=S.docs.filter(d=>d.date>=monthStart()&&d.authorId&&d.authorId===curUser()).length;
+  return `<h1>Рабочий стол</h1>${asBanner()}<div class="bar">${acts.map(([k,t])=>`<button class="pri" onclick="nav('${k}')">${esc(t.replace(/^\+ /,''))}</button>`).join('')}</div>
+  <div class="kpis">${can('view:jobs')?`<div class="card kpi click" onclick="nav('jobs')"><div class="l">Заказ-наряды в работе</div><div class="v">${open}</div></div>`:''}
+   ${can('view:rep:stock')?`<div class="card kpi click" onclick="nav('rep:stock')"><div class="l">Товаров ниже минимума</div><div class="v ${low.length?'neg':''}">${low.length}</div><div class="hint">минимум задаётся в номенклатуре</div></div>`:''}
+   <div class="card kpi"><div class="l">Мои документы за месяц</div><div class="v">${mine}</div></div></div>
+  ${low.length&&can('view:rep:stock')?`<h2>Нужно пополнить</h2><div class="tw"><table><thead><tr><th>Товар</th><th class="n">Остаток</th><th class="n">Минимум</th></tr></thead><tbody>${low.map(x=>`<tr><td>${esc(x.i.name)}</td><td class="n neg">${fq(x.have)} ${esc(x.i.unit||'')}</td><td class="n">${fq(x.i.minQty)}</td></tr>`).join('')}</tbody></table></div>`:''}`;
+}
 function vHome(){
+  if(!can('see:money')) return vHomeLite();
   let sDebt=0, sAdv=0, cDebt=0, overdue=0, nDebtors=0;
   S.suppliers.forEach(s=>{ const b=settle('sup',s.id).close; if(b>0) sDebt+=b; else sAdv+=-b; });
   const debtors=S.customers.map(c=>({c, a:aging(c.id)})).filter(x=>x.a.total>0.004).sort((a,b)=>b.a.total-a.a.total);
-  debtors.forEach(x=>{ cDebt+=x.a.total; overdue+=x.a.c+x.a.d; nDebtors++; });
+  let dGov=0; debtors.forEach(x=>{ cDebt+=x.a.total; overdue+=x.a.c+x.a.d; nDebtors++; if(sectorOf(x.c)==='gov') dGov+=x.a.total; });
   const ms=monthStart(); let mJobs=0, mJobsSum=0, open=0;
   S.docs.forEach(d=>{ if(d.type!=='service') return; if(['accepted','work'].includes(d.status)) open++; if(d.date>=ms&&BILLED(d.status)){ mJobs++; mJobsSum+=docTotals(d).tot; } });
   const backupWarn = Store.mode==='local' && (!S.settings.lastBackup || (Date.now()-new Date(S.settings.lastBackup))>7*864e5) && S.docs.length ? `<div class="warnbox">Резервная копия не делалась больше недели. <button class="sm" onclick="exportJSON()">Сохранить копию сейчас</button></div>`:'';
   const noUser = false ? `<div class="infobox">Выберите себя в поле «Пользователь» слева — тогда в документах будет видно, кто их оформил.</div>` : '';
   return `<h1>Рабочий стол</h1>${asBanner()}${AutoSave.state==='on'?'':backupWarn}${noUser}
   <div class="kpis">
-    <div class="card kpi"><div class="l">Нам должны (должники)</div><div class="v neg">${fmt(cDebt)}</div><div class="hint">${nDebtors} организ., из них >60 дн.: ${fmt(overdue,0)}</div></div>
+    <div class="card kpi"><div class="l">Нам должны (должники)</div><div class="v neg">${fmt(cDebt)}</div><div class="hint">${nDebtors} организ., из них >60 дн.: ${fmt(overdue,0)}<br>🏛 гос.: ${fmt(dGov,0)} · 🏢 частные: ${fmt(cDebt-dGov,0)}</div></div>
     <div class="card kpi"><div class="l">Мы должны поставщикам</div><div class="v">${fmt(sDebt)}</div><div class="hint">авансы поставщикам: ${fmt(sAdv,0)}</div></div>
     <div class="card kpi"><div class="l">Работ выполнено за месяц</div><div class="v">${mJobs}</div><div class="hint">на сумму ${fmt(mJobsSum,0)}</div></div>
     <div class="card kpi"><div class="l">Заказов в работе</div><div class="v">${open}</div><div class="hint">статус «Принят» / «В работе»</div></div>
@@ -440,7 +463,7 @@ function vHome(){
    ============================================================ */
 let jf={type:'',party:'',from:'',to:'',q:''};
 function vJournal(){
-  let docs=sortDocs(S.docs).reverse().filter(d=>(!jf.type||d.type===jf.type)&&(!jf.party||partyId(d)===jf.party)&&(!jf.from||d.date>=jf.from)&&(!jf.to||d.date<=jf.to));
+  let docs=sortDocs(S.docs).reverse().filter(d=>(can('see:money')||canDoc(d.type))&&(!jf.type||d.type===jf.type)&&(!jf.party||partyId(d)===jf.party)&&(!jf.from||d.date>=jf.from)&&(!jf.to||d.date<=jf.to));
   if(jf.q){ const q=jf.q.toLowerCase(); docs=docs.filter(d=>docText(d).includes(q)); }
   return `<h1>Журнал документов</h1>
   <div class="bar">
@@ -565,7 +588,7 @@ function renderDoc(){
   h+=`<label class="f" style="margin-top:12px">Комментарий<textarea rows="2" onchange="D.comment=this.value">${esc(D.comment||'')}</textarea></label>`;
   if(D.id) h+=`<p class="hint">Оформил: ${esc(emp(D.authorId)?.name||'—')}${D.editedBy&&D.editedBy!==D.authorId?`, изменил: ${esc(emp(D.editedBy)?.name||'')}`:''}</p>`;
   const forms=printForms(D.type);
-  const foot=`${D.id?`${canDel()?'<button class="del" onclick="delDoc()">Удалить</button>':''}<button onclick="copyDoc()">Скопировать</button><span style="flex:1"></span>`:''}${D.id?forms.map(([k,t])=>`<button onclick="printDoc('${D.id}','${k}')">🖨 ${t}</button>`).join(''):''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveDoc()">Провести и закрыть</button>`;
+  const foot=`${D.id?`${canDelDoc(D.type)?'<button class="del" onclick="delDoc()">Удалить</button>':''}<button onclick="copyDoc()">Скопировать</button><span style="flex:1"></span>`:''}${D.id?forms.map(([k,t])=>`<button onclick="printDoc('${D.id}','${k}')">🖨 ${t}</button>`).join(''):''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveDoc()">Провести и закрыть</button>`;
   openDlg(`${T.name}${D.id?' '+D.number:' (новый)'}`, h, foot);
 }
 function setItem(arr,i,name){ const it=S.items.find(x=>x.name.toLowerCase()===name.trim().toLowerCase()); const l=D[arr][i];
@@ -628,7 +651,7 @@ function saveDoc(){
   save(); closeDlg(); toast('Документ проведён'); render();
 }
 function copyDoc(){ const c=JSON.parse(JSON.stringify(D)); c.id=null; c.number=nextNum(c.type); c.date=today(); delete c.authorId; delete c.editedBy; if(c.type==='service') c.status='done'; D=c; renderDoc(); toast('Создана копия — проверьте и проведите'); }
-function delDoc(){ if(!canDel()) return noRight(); if(!confirm('Удалить документ '+D.number+'? Остатки и долги будут пересчитаны.')) return; S.docs=S.docs.filter(x=>x.id!==D.id); save(); closeDlg(); toast('Удалено'); render(); }
+function delDoc(){ if(!canDelDoc(D.type)) return noRight(); if(!confirm('Удалить документ '+D.number+'? Остатки и долги будут пересчитаны.')) return; S.docs=S.docs.filter(x=>x.id!==D.id); save(); closeDlg(); toast('Удалено'); render(); }
 
 /* ============================================================
    ПЕЧАТНЫЕ ФОРМЫ
@@ -690,14 +713,18 @@ function printDoc(id, form){
 /* ============================================================
    ОТЧЁТЫ
    ============================================================ */
+let dbSec='';
 function vDebtors(){
   const asOf=rf.to||today(); let T={a:0,b:0,c:0,d:0,total:0,pre:0};
-  const list=S.customers.map(c=>({c, a:aging(c.id,asOf), last:settle('cus',c.id,null,asOf).lastPay})).filter(x=>x.a.total>0.004||x.a.prepaid>0.004).sort((x,y)=>y.a.total-x.a.total);
+  const all=S.customers.map(c=>({c, a:aging(c.id,asOf), last:settle('cus',c.id,null,asOf).lastPay})).filter(x=>x.a.total>0.004||x.a.prepaid>0.004).sort((x,y)=>y.a.total-x.a.total);
+  const bySec={gov:0,private:0}; all.forEach(x=>bySec[sectorOf(x.c)]+=x.a.total);
+  const list=all.filter(x=>!dbSec||sectorOf(x.c)===dbSec);
   const rows=list.map(x=>{ ['a','b','c','d','total'].forEach(k=>T[k]+=x.a[k]); T.pre+=x.a.prepaid;
-    return `<tr class="click" onclick="nav('act:cus','${x.c.id}')"><td><b>${esc(x.c.name)}</b><br><span class="mut">${esc(KIND[x.c.kind]||'')}${x.c.phone?' · '+esc(x.c.phone):''}</span></td>
+    return `<tr class="click" onclick="nav('act:cus','${x.c.id}')"><td><b>${esc(x.c.name)}</b><br><span class="mut">${sectorOf(x.c)==='gov'?'🏛':'🏢'} ${esc(KIND[x.c.kind]||'')}${x.c.phone?' · '+esc(x.c.phone):''}</span></td>
     <td class="n">${x.a.a?fmt(x.a.a):''}</td><td class="n">${x.a.b?fmt(x.a.b):''}</td><td class="n">${x.a.c?fmt(x.a.c):''}</td><td class="n neg">${x.a.d?fmt(x.a.d):''}</td>
     <td class="n"><b class="${x.a.total?'neg':''}">${fmt(x.a.total)}</b></td><td class="n pos">${x.a.prepaid?fmt(x.a.prepaid):''}</td><td>${x.a.oldest?fd(x.a.oldest)+` <span class="mut">(${daysBetween(x.a.oldest,asOf)} дн.)</span>`:''}</td><td>${fd(x.last)||'<span class="mut">не было</span>'}</td></tr>`; }).join('');
-  return `<h1>Должники</h1><div class="bar">на дату <input type="date" value="${asOf}" onchange="rf.to=this.value;render()"><span class="sp"></span><button onclick="csvTable('rep','dolzhniki')">Excel</button><button onclick="print()">Печать</button></div>
+  return `<h1>Должники</h1><div class="kpis">${[['','Все',bySec.gov+bySec.private],['gov','🏛 Государственные',bySec.gov],['private','🏢 Частные',bySec.private]].map(([k,t,v])=>`<div class="card kpi click secTab ${dbSec===k?'on':''}" onclick="dbSec='${k}';render()"><div class="l">${t}</div><div class="v ${v>0.004?'neg':''}">${fmt(v,0)}</div></div>`).join('')}</div>
+  <div class="bar">на дату <input type="date" value="${asOf}" onchange="rf.to=this.value;render()"><span class="sp"></span><button onclick="csvTable('rep','dolzhniki')">Excel</button><button onclick="print()">Печать</button></div>
   <div class="tw"><table id="rep"><thead><tr><th>Организация</th><th class="n">до 30 дней</th><th class="n">31–60</th><th class="n">61–90</th><th class="n">более 90</th><th class="n">Всего долг</th><th class="n">Предоплата</th><th>Самый старый долг</th><th>Последняя оплата</th></tr></thead>
   <tbody>${rows||'<tr><td colspan="9" class="mut">Должников нет</td></tr>'}</tbody><tfoot><tr><td>Итого</td><td class="n">${fmt(T.a)}</td><td class="n">${fmt(T.b)}</td><td class="n">${fmt(T.c)}</td><td class="n">${fmt(T.d)}</td><td class="n">${fmt(T.total)}</td><td class="n">${fmt(T.pre)}</td><td colspan="2"></td></tr></tfoot></table></div>
   <p class="hint">Оплаты гасят самые старые долги (FIFO). Сроки считаются от даты заказ-наряда или реализации. Нажмите на организацию — откроется акт сверки с перечнем неоплаченных документов.</p>`;
@@ -788,7 +815,9 @@ function vSales(){
   S.docs.forEach(d=>{ if(d.date<rf.from||d.date>rf.to||TYPES[d.type].side!=='cus') return; const a=agg[d.customerId]||(agg[d.customerId]={svc:0,sale:0,ret:0,pay:0}); const e=effect(d);
     if(d.type==='service') a.svc+=e; if(d.type==='sale') a.sale+=e; if(d.type==='creturn') a.ret+=-e; if(d.type==='cpay') a.pay+=-e; });
   const rows=Object.entries(agg).map(([id,a])=>{ for(const k in T) T[k]+=a[k]; return `<tr class="click" onclick="nav('act:cus','${id}')"><td>${esc(cus(id)?.name||'')}</td><td class="n">${fmt(a.svc)}</td><td class="n">${fmt(a.sale)}</td><td class="n">${fmt(a.ret)}</td><td class="n"><b>${fmt(a.svc+a.sale-a.ret)}</b></td><td class="n">${fmt(a.pay)}</td></tr>`; }).join('');
+  const SS={gov:{n:0,sum:0,pay:0},private:{n:0,sum:0,pay:0}}; Object.entries(agg).forEach(([id,a])=>{ const s=SS[sectorOf(cus(id))]; s.n++; s.sum+=a.svc+a.sale-a.ret; s.pay+=a.pay; });
   return `<h1>Продажи и услуги</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','prodazhi')">Excel</button></div>
+  <div class="kpis">${[['gov','🏛 Государственные заказчики'],['private','🏢 Частные клиенты']].map(([k,t])=>`<div class="card kpi"><div class="l">${t}</div><div class="v">${fmt(SS[k].sum,0)}</div><div class="hint">${SS[k].n} клиент(ов), оплачено ${fmt(SS[k].pay,0)}</div></div>`).join('')}</div>
   <div class="tw"><table id="rep"><thead><tr><th>Покупатель</th><th class="n">Работы/услуги</th><th class="n">Товары</th><th class="n">Возвраты</th><th class="n">Итого начислено</th><th class="n">Оплачено</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="mut">Нет данных</td></tr>'}</tbody>
   <tfoot><tr><td>Итого</td><td class="n">${fmt(T.svc)}</td><td class="n">${fmt(T.sale)}</td><td class="n">${fmt(T.ret)}</td><td class="n">${fmt(T.svc+T.sale-T.ret)}</td><td class="n">${fmt(T.pay)}</td></tr></tfoot></table></div>`;
 }
@@ -803,13 +832,15 @@ function download(content, name, type){ const a=document.createElement('a'); a.h
    СПРАВОЧНИКИ (универсальный редактор)
    ============================================================ */
 const REF = {
-  customers:{title:'Покупатели (заказчики)', one:'Покупатель', fields:[['name','Наименование *'],['kind','Тип',KIND],['inn','ИНН'],['phone','Телефон'],['contact','Контактное лицо'],['contract','Договор №, дата'],['address','Адрес'],['bank','Банк'],['account','Расчётный счёт'],['mfo','МФО'],['treasury','Лицевой счёт (казначейство)'],['note','Примечание']],
-    cols:[['name','Наименование'],['kind','Тип',v=>KIND[v]||''],['inn','ИНН'],['phone','Телефон'],['contract','Договор']], bal:'cus'},
+  customers:{title:'Клиенты (заказчики)', one:'Клиент', fields:[['name','Наименование *'],['kind','Тип',KIND],['inn','ИНН / ПИНФЛ'],['director','Руководитель (ФИО)'],['contact','Контактное лицо'],['phone','Телефон'],['email','Эл. почта'],['address','Адрес'],['contract','Договор №, дата'],
+      ['higher','Вышестоящая организация',0,'gov'],['financing','Источник финансирования',0,'gov'],['treasury','Лицевой счёт (казначейство)',0,'gov'],['xarid','№ договора на xarid.uzex.uz',0,'gov'],
+      ['oked','ОКЭД',0,'private'],['bank','Банк'],['account','Расчётный счёт'],['mfo','МФО'],['note','Примечание']],
+    cols:[['name','Наименование'],['kind','Сектор',v=>SECTOR[sectorOfKind(v)]],['kind','Тип',v=>KIND[v]||''],['inn','ИНН'],['phone','Телефон'],['contract','Договор']], bal:'cus'},
   suppliers:{title:'Поставщики', one:'Поставщик', fields:[['name','Наименование *'],['inn','ИНН'],['phone','Телефон'],['contract','Договор №, дата'],['address','Адрес'],['bank','Банк'],['account','Расчётный счёт'],['mfo','МФО'],['note','Примечание']],
     cols:[['name','Наименование'],['inn','ИНН'],['phone','Телефон'],['contract','Договор']], bal:'sup'},
-  items:{title:'Номенклатура (товары и материалы)', one:'Товар', fields:[['name','Наименование *'],['sku','Артикул / код'],['unit','Ед. изм.'],['priceCash','Цена закупки нал','num'],['priceBank','Цена закупки безнал','num'],['salePrice','Цена продажи','num']],
+  items:{title:'Номенклатура (товары и материалы)', one:'Товар', fields:[['name','Наименование *'],['sku','Артикул / код'],['unit','Ед. изм.'],['priceCash','Цена закупки нал','num'],['priceBank','Цена закупки безнал','num'],['salePrice','Цена продажи','num'],['minQty','Мин. остаток (напоминание)','num']],
     cols:[['name','Наименование'],['sku','Артикул'],['unit','Ед.'],['priceCash','Закупка нал','num'],['priceBank','Закупка безнал','num'],['salePrice','Продажа','num']], stock:true},
-  services:{title:'Услуги и работы', one:'Услуга', fields:[['name','Наименование *'],['price','Цена','num'],['note','Описание']], cols:[['name','Наименование'],['price','Цена','num'],['note','Описание']]},
+  services:{title:'Услуги и работы', one:'Услуга', fields:[['name','Наименование *'],['cat','Категория','dl:svc'],['unit','Ед. изм.'],['price','Цена','num'],['note','Описание (видно в КП)']], cols:[['name','Наименование'],['cat','Категория'],['unit','Ед.'],['price','Цена','num'],['note','Описание']]},
   warehouses:{title:'Склады', one:'Склад', fields:[['name','Наименование *'],['note','Адрес / примечание']], cols:[['name','Наименование'],['note','Примечание']]},
   employees:{title:'Сотрудники', one:'Сотрудник', fields:[['name','ФИО *'],['role','Должность'],['phone','Телефон']], cols:[['name','ФИО'],['role','Должность'],['phone','Телефон']]},
   currencies:{title:'Валюты', one:'Валюта', fields:[['name','Код (USD, EUR, RUB) *'],['rate','Курс к основной валюте','num']], cols:[['name','Валюта'],['rate','Курс','num']]},
@@ -817,20 +848,32 @@ const REF = {
 let refQ='';
 function vRef(coll){
   const R=REF[coll]; const st=R.stock?stock():null; const q=refQ.toLowerCase();
-  const list=sortBy(S[coll]).filter(o=>!q||JSON.stringify(o).toLowerCase().includes(q));
+  const list=sortBy(S[coll]).filter(o=>(!q||JSON.stringify(o).toLowerCase().includes(q))&&(coll!=='customers'||!refSec||sectorOf(o)===refSec));
   const rows=list.map(o=>`<tr class="click" onclick="editRef('${coll}','${o.id}')">${R.cols.map(([k,,f])=>`<td class="${f==='num'?'n':''}">${f==='num'?fmt(o[k]):typeof f==='function'?esc(f(o[k])):esc(o[k]||'')}</td>`).join('')}${R.bal?`<td class="n">${bal(R.bal,settle(R.bal,o.id).close)}</td>`:''}${st?`<td class="n">${st[o.id]?fq(st[o.id].good):''}</td><td class="n ${st[o.id]?.bad?'neg':''}">${st[o.id]?.bad?fq(st[o.id].bad):''}</td>`:''}</tr>`).join('');
   const nc=R.cols.length+(R.bal?1:0)+(st?2:0);
-  return `<h1>${R.title}</h1><div class="bar">${canRef(coll)?`<button class="pri" onclick="editRef('${coll}')">+ Добавить</button>`:''}<input placeholder="Поиск…" value="${esc(refQ)}" onchange="refQ=this.value;render()"><span class="sp"></span><button onclick="nav('import')">Импорт из Excel</button><button onclick="csvTable('rep','${coll}')">Excel</button></div>
+  return `<h1>${R.title}</h1>${coll==='customers'?cusSectors():''}<div class="bar">${!canRef(coll)?'':coll==='customers'?`<button class="pri" onclick="editRef('customers',null,{kind:'budget'})">+ Государственный заказчик</button><button class="pri" onclick="editRef('customers',null,{kind:'company'})">+ Частный клиент</button>`:`<button class="pri" onclick="editRef('${coll}')">+ Добавить</button>`}<input placeholder="Поиск…" value="${esc(refQ)}" onchange="refQ=this.value;render()"><span class="sp"></span><button onclick="nav('import')">Импорт из Excel</button><button onclick="csvTable('rep','${coll}')">Excel</button></div>
   <div class="tw"><table id="rep"><thead><tr>${R.cols.map(([,t,f])=>`<th class="${f==='num'?'n':''}">${t}</th>`).join('')}${R.bal?'<th class="n">Сальдо</th>':''}${st?'<th class="n">Остаток</th><th class="n">Брак</th>':''}</tr></thead><tbody>${rows||`<tr><td colspan="${nc}" class="mut">Список пуст</td></tr>`}</tbody></table></div>
   ${coll==='currencies'?'<p class="hint">Основная валюта задаётся в настройках. Курс подставляется в документ и может быть изменён в нём.</p>':''}`;
 }
-function editRef(coll,id){
+let refSec='';
+function cusSectors(){
+  const money=can('see:money'), st={gov:{n:0,d:0},private:{n:0,d:0}};
+  S.customers.forEach(c=>{ const s=st[sectorOf(c)]; s.n++; if(money) s.d+=aging(c.id).total; });
+  const tab=(k,t,x)=>`<div class="card kpi click secTab ${refSec===k?'on':''}" onclick="refSec='${k}';render()"><div class="l">${t}</div><div class="v">${x.n}</div>${money?`<div class="hint">${x.d>0.004?'долг '+fmt(x.d,0):'без долгов'}</div>`:''}</div>`;
+  return `<div class="kpis">${tab('','Все клиенты',{n:st.gov.n+st.private.n,d:st.gov.d+st.private.d})}${tab('gov','🏛 Государственные',st.gov)}${tab('private','🏢 Частные',st.private)}</div>`;
+}
+function refSecToggle(){ const k=$('#rf_kind'); if(!k) return; const s=sectorOfKind(k.value);
+  document.querySelectorAll('#dlgB [data-sec]').forEach(e=>e.style.display=e.dataset.sec===s?'':'none');
+  const t=$('#secBadge'); if(t) t.innerHTML=s==='gov'?'🏛 Государственный заказчик — укажите казначейский счёт и источник финансирования':'🏢 Частный клиент'; }
+function editRef(coll,id,preset){
   if(!canRef(coll)) return toast('Только просмотр: изменять этот справочник может менеджер или администратор');
-  const R=REF[coll], o=id?byId(coll,id):{unit:'шт',kind:'budget'};
-  const fl=R.fields.map(([k,l,t])=>t&&typeof t==='object'? `<label class="f">${l}<select id="rf_${k}">${Object.entries(t).map(([v,n])=>`<option value="${v}" ${o[k]===v?'selected':''}>${n}</option>`).join('')}</select></label>`
-    : `<label class="f">${l}<input id="rf_${k}" class="${t==='num'?'num':''}" value="${esc(o[k]??'')}"></label>`).join('');
-  openDlg(id?R.one:'Новый: '+R.one.toLowerCase(), `<div class="grid">${fl}</div>`,
-   `${id&&canDel()?`<button class="del" onclick="delRef('${coll}','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveRef('${coll}','${id||''}')">Сохранить</button>`);
+  const R=REF[coll], o=id?byId(coll,id):{unit:'шт',kind:'budget',...(preset||{})};
+  const fl=R.fields.map(([k,l,t,sec])=>t&&typeof t==='object'? `<label class="f">${l}<select id="rf_${k}" ${coll==='customers'&&k==='kind'?'onchange="refSecToggle()"':''}>${Object.entries(t).map(([v,n])=>`<option value="${v}" ${o[k]===v?'selected':''}>${n}</option>`).join('')}</select></label>`
+    : t==='dl:svc' ? `<label class="f">${l}<input id="rf_${k}" list="dlSvcCat" value="${esc(o[k]??(id?svcGuessCat(o.name):'Прочее'))}"><datalist id="dlSvcCat">${SVC_CATS.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>`
+    : `<label class="f" ${sec?`data-sec="${sec}"`:''}>${l}<input id="rf_${k}" class="${t==='num'?'num':''}" value="${esc(o[k]??'')}"></label>`).join('');
+  openDlg(id?R.one:'Новый: '+R.one.toLowerCase(), `${coll==='customers'?'<div class="infobox" id="secBadge"></div>':''}<div class="grid">${fl}</div>`,
+   `${id&&can('delref')?`<button class="del" onclick="delRef('${coll}','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveRef('${coll}','${id||''}')">Сохранить</button>`);
+  if(coll==='customers') refSecToggle();
 }
 function saveRef(coll,id){
   if(!canRef(coll)) return noRight();
@@ -841,7 +884,7 @@ function saveRef(coll,id){
   save(); closeDlg(); render();
 }
 function delRef(coll,id){
-  if(!canDel()) return noRight();
+  if(!can('delref')) return noRight();
   const used=S.docs.some(d=>[d.supplierId,d.customerId,d.whId,d.toWhId,d.masterId,d.authorId,d.curId].includes(id)||(d.lines||[]).concat(d.materials||[]).some(l=>l.itemId===id)||(d.works||[]).some(w=>w.serviceId===id));
   if(used) return toast('Есть документы с этой записью — удалить нельзя',1);
   if(coll==='warehouses'&&S.warehouses.length<2) return toast('Должен остаться хотя бы один склад',1);
@@ -942,17 +985,18 @@ function doImport(){
    ============================================================ */
 function vSettings(){
   const st=S.settings, f=(k,l,cls='')=>`<label class="f">${l}<input class="${cls}" value="${esc(st[k]??'')}" onchange="S.settings['${k}']=${cls==='num'?'num(this.value)':'this.value'};save();renderNav()"></label>`;
-  return `<h1>Настройки</h1><div class="card"><div class="sec" style="margin-top:0">Реквизиты нашей организации (для счетов и актов)</div><div class="grid">
+  return `<h1>Настройки</h1>${can('set:company')?`<div class="card"><div class="sec" style="margin-top:0">Реквизиты нашей организации (для счетов и актов)</div><div class="grid">
   ${f('company','Наименование')}${f('inn','ИНН')}${f('oked','ОКЭД')}${f('address','Адрес')}${f('phone','Телефон')}${f('bank','Банк')}${f('account','Расчётный счёт')}${f('mfo','МФО')}${f('director','Руководитель (ФИО)')}${f('accountant','Главный бухгалтер (ФИО)')}</div>
   <div class="sec">Учёт</div><div class="grid">${f('vat','Ставка НДС по умолчанию, %','num')}${f('currency','Основная валюта')}
   <label class="f">Себестоимость остатков<select onchange="S.settings.costNoVat=this.value==='1';save()"><option value="1" ${st.costNoVat?'selected':''}>Без НДС (плательщик НДС)</option><option value="0" ${!st.costNoVat?'selected':''}>С НДС</option></select></label></div></div>
+  `:''}
   ${autoSettings()}
-  ${kpSettings()}
-  <h2>Резервная копия</h2><div class="card">
+  ${can('set:company')?kpSettings():''}
+  ${can('backup')||can('restore')?`<h2>Резервная копия</h2><div class="card">
   ${Store.mode==='server'?'<p>Сетевой режим: база хранится на сервере в файле <b>baza.sqlite</b>. Копию всё равно полезно сохранять.</p>':'<p>Данные хранятся в этом браузере на этом компьютере. <b>Регулярно сохраняйте копию в файл</b> (флешка, облако).</p>'}
   <p class="mut">Последняя копия: ${st.lastBackup?new Date(st.lastBackup).toLocaleString('ru-RU'):'не делалась'}. Документов: ${S.docs.length}, покупателей: ${S.customers.length}, поставщиков: ${S.suppliers.length}, товаров: ${S.items.length}.</p>
-  <div class="bar"><button class="pri" onclick="exportJSON()">Сохранить копию в файл</button><button onclick="document.getElementById('imp').click()">Восстановить из файла…</button><input type="file" id="imp" accept=".json" hidden onchange="importJSON(this.files[0])">
-  <span class="sp"></span><button onclick="loadDemo()">Загрузить пример</button><button class="del" onclick="wipe()">Очистить все данные</button></div></div>`;
+  <div class="bar">${can('backup')?'<button class="pri" onclick="exportJSON()">Сохранить копию в файл</button>':''}${can('restore')?`<button onclick="document.getElementById('imp').click()">Восстановить из файла…</button>`:''}<input type="file" id="imp" accept=".json" hidden onchange="importJSON(this.files[0])">
+  <span class="sp"></span>${can('restore')?'<button onclick="loadDemo()">Загрузить пример</button><button class="del" onclick="wipe()">Очистить все данные</button>':''}</div></div>`:''}`;
 }
 function vNetwork(){
   return `<h1>Работа по сети (несколько сотрудников)</h1>
@@ -965,13 +1009,14 @@ function vNetwork(){
   <p class="hint">Изменения других сотрудников появляются сразу (меньше секунды); каталог и курсы валют сервер обновляет сам. Если два человека одновременно правят один и тот же документ, сохранится последний вариант.</p></div>`;
 }
 function exportJSON(){ S.settings.lastBackup=new Date().toISOString(); save(); download(JSON.stringify(S,null,1), `uchet_backup_${today()}.json`, 'application/json'); toast('Копия сохранена'); render(); }
-function importJSON(f){ if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.docs||!o.items) throw 0;
-  if(!confirm(`Заменить текущие данные копией? В файле: ${o.docs.length} документов.`)) return; const us=S.users; S=migrate(o); if(!S.users.length) S.users=us; save(); toast('Данные восстановлены'); render(); }catch(e){ toast('Файл не похож на резервную копию',1);} }; r.readAsText(f); }
-function wipe(){ if(!confirm('Удалить ВСЕ данные? Сначала сохраните копию!')) return; if(prompt('Для подтверждения введите: УДАЛИТЬ')!=='УДАЛИТЬ') return; const keep=S.settings, us=S.users; S=blank(); S.settings=keep; S.users=us; save(); render(); toast('Данные очищены'); }
+function importJSON(f){ if(!f||!can('restore')) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.docs||!o.items) throw 0;
+  if(!confirm(`Заменить текущие данные копией? В файле: ${o.docs.length} документов.`)) return; const us=S.users, ro=S.roles; S=migrate(o); if(!S.users.length){ S.users=us; S.roles=ro; } save(); toast('Данные восстановлены'); render(); }catch(e){ toast('Файл не похож на резервную копию',1);} }; r.readAsText(f); }
+function wipe(){ if(!can('restore')) return noRight(); if(!confirm('Удалить ВСЕ данные? Сначала сохраните копию!')) return; if(prompt('Для подтверждения введите: УДАЛИТЬ')!=='УДАЛИТЬ') return; const keep=S.settings, us=S.users, ro=S.roles; S=blank(); S.settings=keep; S.users=us; S.roles=ro; save(); render(); toast('Данные очищены'); }
 function migrate(o){
   const b=blank(); const st=Object.assign(b,o); st.settings=Object.assign(blankSettings(),o.settings||{});
-  COLLS.forEach(c=>{ if(!Array.isArray(st[c])) st[c]=[]; }); if(!Array.isArray(st.users)) st.users=[];
+  COLLS.forEach(c=>{ if(!Array.isArray(st[c])) st[c]=[]; }); if(!Array.isArray(st.users)) st.users=[]; st.roles=normalizeRoles(st.roles);
   if(!st.warehouses.length) st.warehouses=[{id:'wh_main',name:'Основной склад'}];
+  st.services.forEach(s=>{ if(!s.cat) s.cat=svcGuessCat(s.name); if(!s.unit) s.unit='шт'; });
   const wh0=st.warehouses[0].id;
   st.docs.forEach(d=>{ if((TYPES[d.type]?.goods||d.type==='service')&&!d.whId) d.whId=wh0; if(d.type==='defect'&&d.fromDefect===undefined) d.fromDefect=true; });
   if(!st.settings.kpInit){ const s=st.settings, def=!s.company||s.company==='Моя фирма'; Object.entries(MW_REQ).forEach(([k,v])=>{ if(k==='company'?def:!s[k]) s[k]=v; }); s.kpInit=true; }
@@ -1389,7 +1434,7 @@ function vKpList(){
   const q=kpQ.toLowerCase(), list=S.quotes.slice().sort((a,b)=>(b.created||0)-(a.created||0)).filter(x=>!q||(x.number+' '+kpCusName(x)+' '+x.title).toLowerCase().includes(q));
   return `<h1>Коммерческие предложения</h1><div class="bar"><button class="pri" onclick="nav('kp:new')">+ Новое предложение</button><input placeholder="Поиск по номеру, заказчику…" value="${esc(kpQ)}" onchange="kpQ=this.value;render()"><span class="sp"></span><button onclick="nav('settings')">Логотип, печать, подпись, QR…</button></div>
   <div class="tw"><table><thead><tr><th>№</th><th>Дата</th><th>Заказчик</th><th>Предложение</th><th class="n">Сумма</th><th>Статус</th><th></th></tr></thead><tbody>${list.map(x=>`<tr class="click" onclick="kpOpen('${x.id}')"><td>${esc(x.number)}</td><td>${fd(x.date)}</td><td>${esc(kpCusName(x))}</td><td>${esc(x.title)}</td><td class="n">${fmt(kpTot(x).tot,0)}</td><td><span class="tag ${KP_STC[x.status]||''}">${KP_STATUS[x.status]||''}</span></td>
-   <td class="noprint" onclick="event.stopPropagation()" style="white-space:nowrap"><button class="sm" onclick="kpPrintQ('${x.id}')">Печать</button> <button class="sm" onclick="kpCopy('${x.id}')">Копия</button> ${canDel()?`<button class="sm del" onclick="kpDel('${x.id}')">✕</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Предложений пока нет. Нажмите «+ Новое предложение».</td></tr>'}</tbody></table></div>`;
+   <td class="noprint" onclick="event.stopPropagation()" style="white-space:nowrap"><button class="sm" onclick="kpPrintQ('${x.id}')">Печать</button> <button class="sm" onclick="kpCopy('${x.id}')">Копия</button> ${can('kp:del')?`<button class="sm del" onclick="kpDel('${x.id}')">✕</button>`:''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Предложений пока нет. Нажмите «+ Новое предложение».</td></tr>'}</tbody></table></div>`;
 }
 function vKpNew(){
   return `<h1>Новое предложение</h1><div class="sec">Направление</div><div class="kpcards">${Object.entries(KP_DIRS).map(([k,d])=>`<div class="kpc ${kpPick.dir===k?'on':''}" onclick="kpPick.dir='${k}';render()">${icoSVG(d.ic,34,kpPick.dir===k?'#E30613':'#4b5563')}<b>${d.n}</b><span>${d.t}</span></div>`).join('')}</div>
@@ -1398,6 +1443,7 @@ function vKpNew(){
   <p class="hint">Дальше: 1 Заказчик → 2 Оборудование → 3 План объекта (конструктор) → 4 Готово. Справа сразу видно, как предложение увидит заказчик.</p>`;
 }
 function kpNew(){
+  if(!can('kp:edit')) return noRight();
   const s=S.settings, d=today(), dir=kpPick.dir;
   Q={id:uid(), created:Date.now(), number:kpNum(d), date:d, valid:s.kpValid||14, dir, theme:kpPick.theme, title:KP_DIRS[dir].t, customerId:'', cusName:'', contact:'',
     vatMode:'none', warranty:s.kpWarranty||12, delivery:s.kpDelivery||'со склада, 1–2 дня', pay:s.kpPay||'100% предоплата', intro:'', status:'draft',
@@ -1406,13 +1452,13 @@ function kpNew(){
 }
 function kpOpen(id){ Q=S.quotes.find(x=>x.id===id); if(!Q) return; if(!Q.plan) Q.plan=blankPlan(); kpStep=1; PE={...PE,sel:null,vb:null,hist:[],poly:null,tmp:'',dirty:false,tool:'sel'}; view='kpedit'; render(); $('#main').scrollTop=0; }
 function kpCopy(id){ const o=JSON.parse(JSON.stringify(S.quotes.find(x=>x.id===id))); o.id=uid(); o.created=Date.now(); o.date=today(); o.number=kpNum(o.date); o.status='draft'; S.quotes.push(o); save(); kpOpen(o.id); toast('Создана копия '+o.number); }
-function kpDel(id){ if(!canDel()) return noRight(); const q=S.quotes.find(x=>x.id===id); if(!confirm('Удалить предложение № '+q.number+'?')) return; S.quotes=S.quotes.filter(x=>x.id!==id); save(); render(); }
+function kpDel(id){ if(!can('kp:del')) return noRight(); const q=S.quotes.find(x=>x.id===id); if(!confirm('Удалить предложение № '+q.number+'?')) return; S.quotes=S.quotes.filter(x=>x.id!==id); save(); render(); }
 function kpPrintQ(id){ const q=id?S.quotes.find(x=>x.id===id):Q; const w=window.open('','_blank'); if(!w) return toast('Разрешите всплывающие окна для печати',1); w.document.write(kpHTML(q,true)); w.document.close(); }
 function kpDownload(){ kpSave(); download(kpHTML(Q), `KP-${Q.number}${kpCusName(Q)?' '+kpCusName(Q).replace(/[\\/:*?"<>|]/g,'').slice(0,40):''}.html`, 'text/html'); toast('Файл сохранён — его можно отправить заказчику (открывается в любом браузере и на телефоне)'); }
 
 /* ---------- Мастер КП ---------- */
 let kpTimer=null, kpPrevTimer=null;
-function kpSave(){ if(!Q) return; Q.updated=Date.now(); const i=S.quotes.findIndex(x=>x.id===Q.id); if(i>=0) S.quotes[i]=Q; else S.quotes.push(Q); save(); }
+function kpSave(){ if(!Q||!can('kp:edit')) return; Q.updated=Date.now(); const i=S.quotes.findIndex(x=>x.id===Q.id); if(i>=0) S.quotes[i]=Q; else S.quotes.push(Q); save(); }
 function kpChanged(){ clearTimeout(kpTimer); kpTimer=setTimeout(kpSave,500); const e=$('#kpTotal'); if(e) e.textContent=kpMoney(kpTot(Q).tot)+' '+(S.settings.currency||'сум'); clearTimeout(kpPrevTimer); kpPrevTimer=setTimeout(kpPreview,250); }
 function kpSet(k,v){ Q[k]=v; kpChanged(); }
 function kpPreview(){ const f=$('#kpFrame'); if(!f||kpStep===3) return; f.onload=kpFit; f.srcdoc=kpHTML(Q); }
@@ -1474,7 +1520,7 @@ function kpForm2(){
   const t=kpTot(Q);
   return `<div class="card"><div class="bar" style="margin:0 0 6px"><b>Оборудование</b><span class="sp"></span><button class="pri" onclick="catPick('eq')">+ Из каталога…</button><button onclick="kpAddGrp()">+ Группа</button>${Q.plan.devs.length?'<button onclick="kpGenerate()">↻ Обновить из плана</button>':''}</div>
    <div class="tw"><table class="lines">${KP_HEAD}${eq||'<tr><td colspan="7" class="mut">Добавьте группу и позиции или нарисуйте план на шаге 3 — спецификация составится сама.</td></tr>'}</table></div><div class="tot">Оборудование: <b>${fmt(t.eq,0)}</b></div></div>
-  <div class="card" style="margin-top:12px"><div class="bar" style="margin:0 0 6px"><b>Работы и услуги</b><span class="sp"></span><button onclick="kpStdWorks()">+ Типовые работы</button><button onclick="kpAddL('works')">+ Строка</button></div>
+  <div class="card" style="margin-top:12px"><div class="bar" style="margin:0 0 6px"><b>Работы и услуги</b><span class="sp"></span><button class="pri" onclick="svcPick()">+ Из каталога услуг…</button><button onclick="kpStdWorks()">+ Типовые работы</button><button onclick="kpAddL('works')">+ Строка</button></div>
    <div class="tw"><table class="lines">${KP_HEAD}${Q.works.map((l,i)=>kpRow('works',l,i)).join('')||'<tr><td colspan="7" class="mut">Нет работ</td></tr>'}</table></div><div class="tot">Работы: <b>${fmt(t.wk,0)}</b></div></div>
   <div class="card" style="margin-top:12px"><div class="bar" style="margin:0 0 6px"><b>По желанию</b> <span class="hint">— показываются отдельно и в итог не входят</span><span class="sp"></span><button onclick="catPick('opt')">+ Из каталога…</button><button onclick="kpAddL('opt')">+ Строка</button></div>
    <div class="tw"><table class="lines">${KP_HEAD}${Q.opt.map((l,i)=>kpRow('opt',l,i)).join('')||'<tr><td colspan="7" class="mut">Нет позиций</td></tr>'}</table></div></div>
@@ -1759,12 +1805,15 @@ function catResults(){
   const pg=pages>1?`<div class="bar" style="margin-top:8px"><button class="sm" ${catF.page?'':'disabled'} onclick="catF.page--;catRefresh();(${pick}?$('#dlgB'):$('#main')).scrollTop=0">← Назад</button><span class="mut">страница ${catF.page+1} из ${pages}</span><button class="sm" ${catF.page<pages-1?'':'disabled'} onclick="catF.page++;catRefresh();(${pick}?$('#dlgB'):$('#main')).scrollTop=0">Дальше →</button></div>`:'';
   return `<div class="hint" style="margin:-4px 0 6px">Найдено: <b>${list.length}</b></div><div class="tw"><table><thead><tr><th></th><th>Наименование</th><th class="n">Цена USD</th><th class="n">Цена с НДС, ${cur}</th><th class="n">Наша цена, ${cur}</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>${pg}`;
 }
+const catTabs = () => `<div class="kpsteps" style="margin-bottom:12px"><a class="${catTab==='goods'?'on':''}" onclick="catTab='goods';render()">📦 Товары${KAT()?' ('+KAT().items.length+')':''}</a><a class="${catTab==='svc'?'on':''}" onclick="catTab='svc';render()">🛠 Услуги (${S.services.length})</a></div>`;
 function vCatalog(){
+  if(catTab==='svc') return `<h1>Каталог товаров и услуг</h1>${catTabs()}${Q?`<div class="hint" style="margin-bottom:8px">«+ В КП» добавляет услугу в работы открытого КП № ${esc(Q.number)}.</div>`:''}${svcBox(false)}
+    <p class="hint">Цены можно менять прямо в таблице. Своя услуга — кнопка «+ Добавить услугу»: название, категория (можно новую), единица, цена и описание, которое увидит заказчик в КП. Эти же услуги выбираются в заказ-нарядах.</p>`;
   const K=KAT(), st=S.settings;
   const info = K ? `<div class="infobox">Каталог от ${esc(K.date)}: ${K.items.length} позиций (${Object.values(K.src).map(s=>esc(s.n)+' — '+s.cnt).join(', ')}), ${K.imgs.length} фото. «Наша цена» — цена с НДС из прайса (или USD × курс) плюс ваша наценка.</div>
    <div class="grid" style="max-width:720px"><label class="f">Курс USD, ${esc(st.currency||'сум')}<input class="num" ${canSet()?'':'disabled'} value="${catRate()}" onchange="S.settings.catRate=num(this.value);save();catRefresh()"></label>
    <label class="f">Наценка, %<input class="num" ${canSet()?'':'disabled'} value="${num(st.catMarkup)}" onchange="S.settings.catMarkup=num(this.value);save();catRefresh()"></label></div>` : '';
-  return `<h1>Каталог товаров</h1>${info}${Q?`<div class="hint" style="margin-bottom:8px">Кнопка «+ В КП» добавляет позицию в открытое предложение № ${esc(Q.number)} (${esc(kpCusName(Q)||Q.title)}).</div>`:''}<div id="catWrap">${catBox('page')}</div>
+  return `<h1>Каталог товаров и услуг</h1>${catTabs()}${info}${Q?`<div class="hint" style="margin-bottom:8px">Кнопка «+ В КП» добавляет позицию в открытое предложение № ${esc(Q.number)} (${esc(kpCusName(Q)||Q.title)}).</div>`:''}<div id="catWrap">${catBox('page')}</div>
   <p class="hint">Обновить каталог: положите новые прайсы Excel рядом с программой и запустите <b>python katalog_build.py прайс1.xlsx прайс2.xlsx …</b> — файл katalog.js пересоберётся (нужен Python и один раз команда <b>pip install openpyxl pillow</b>).</p>`;
 }
 function catItem(i){ const K=KAT(), r=K.items[i], ex=S.items.find(x=>x.name.toLowerCase()===r[2].toLowerCase()); if(ex){ if(!ex.img&&catImg(r)&&canRef('items')) ex.img=catImg(r); return [ex,false]; }
@@ -1782,19 +1831,51 @@ function catPick(sec){ catF.sec=sec; catF.page=0; openDlg('Каталог — '+
    В сетевом режиме пароли и права проверяет server.py; офлайн — сама программа (защита от посторонних
    за этим компьютером, но не от технически подготовленного человека с доступом к браузеру).
    ============================================================ */
-const ROLE_N = {admin:'Администратор', manager:'Менеджер', employee:'Сотрудник'};
-const ROLE_D = {admin:'Всё, включая пользователей, реквизиты, печать, резервные копии и очистку базы',
-  manager:'Все документы, справочники, отчёты, импорт, каталог и КП. Без пользователей и реквизитов фирмы',
-  employee:'Заказ-наряды и журнал работ, покупатели, каталог, коммерческие предложения. Без денег поставщиков, отчётов и удаления'};
-const EMP_VIEWS = ['jobs','new:service','catalog','kp','kp:new','kpedit','ref:customers','ref:services','ref:items','account'];
+/* --- права: администратор настраивает их для каждой роли (Сервис → Пользователи и права) --- */
+const REFN = {customers:'Клиенты', suppliers:'Поставщики', items:'Номенклатура', services:'Услуги и работы', warehouses:'Склады', employees:'Сотрудники', currencies:'Валюты'};
+const PERM_GROUPS = [
+  ['Разделы программы', [['view:home','Рабочий стол'],['view:journal','Журнал всех документов'],['view:catalog','Каталог товаров и услуг'],['view:jobs','Журнал работ'],['view:debtors','Должники'],
+    ['view:act:cus','Акт сверки с покупателем'],['view:rep:emp','Работы по сотрудникам'],['view:rep:sales','Продажи и услуги'],['view:rep:settle','Взаиморасчёты с поставщиками'],['view:act:sup','Акт сверки с поставщиком'],
+    ['view:rep:vat','НДС и формы оплаты'],['view:rep:stock','Остатки товаров'],['view:rep:move','Ведомость по товарам'],['view:kp','Коммерческие предложения'],['view:import','Импорт из Excel / 1С'],['view:network','Работа по сети']]],
+  ['Справочники — просмотр', Object.entries(REFN).map(([k,n])=>['view:ref:'+k,n])],
+  ['Справочники — добавление и изменение', [...Object.entries(REFN).map(([k,n])=>['edit:'+k,n]),['delref','Удаление записей справочников']]],
+  ['Документы — создание и изменение', Object.entries(TYPES).map(([k,t])=>['doc:'+k,t.name])],
+  ['Документы — удаление', Object.entries(TYPES).map(([k,t])=>['del:'+k,t.name])],
+  ['Коммерческие предложения', [['kp:edit','Создание и изменение КП'],['kp:del','Удаление КП']]],
+  ['Деньги и настройки', [['see:money','Видит долги, взаиморасчёты и себестоимость'],['set:prices','Наценка, курс, цены услуг и типовых работ'],['set:company','Реквизиты, логотип, печать, подпись, QR'],
+    ['set:server','Автосохранение, папка прайсов, курсы, ключ помощника'],['backup','Сохранение копии базы в файл'],['restore','Восстановление из копии и очистка базы']]],
+  ['Помощник', [['ai:use','Пользуется помощником'],['ai:act','Помощник создаёт документы по его просьбе']]],
+];
+const ALL_PERMS = PERM_GROUPS.flatMap(([,l])=>l.map(([k])=>k));
+const STOCK_DOCS = ['receipt','return','defect','writeoff','transfer','stockopen'];
+function defaultRoles(){
+  const all=new Set(ALL_PERMS); ['set:company','set:server','restore'].forEach(p=>all.delete(p));
+  return {
+    admin:{name:'Администратор', desc:'Всё, включая пользователей и права. Права администратора изменить нельзя', fixed:true, perms:[]},
+    manager:{name:'Менеджер', desc:'Все документы, справочники, отчёты, импорт, каталог и КП', perms:[...all]},
+    storekeeper:{name:'Заведующий складом', desc:'Приход, возврат поставщику, брак, списание, перемещение, остатки и номенклатура', perms:[
+      'view:home','view:journal','view:catalog','view:rep:stock','view:rep:move','view:ref:items','view:ref:warehouses','view:ref:suppliers','view:ref:services',
+      ...STOCK_DOCS.map(t=>'doc:'+t),'edit:items','edit:warehouses','ai:use']},
+    employee:{name:'Сотрудник', desc:'Заказ-наряды и журнал работ, покупатели, каталог, КП', perms:[
+      'view:jobs','view:catalog','view:kp','view:ref:customers','view:ref:services','view:ref:items','doc:service','edit:customers','kp:edit','ai:use','ai:act']},
+  };
+}
+let ROLES = defaultRoles();
+const roleName = r => ROLES[r]?.name || r || '';
 let ME = null, authWait = null, lastAct = Date.now();
 const isAdmin = () => ME?.role==='admin';
-function canView(v){ if(!ME) return false; if(ME.role==='admin') return true; if(v==='account') return true;
-  if(ME.role==='manager') return !['settings','users'].includes(v); return EMP_VIEWS.includes(v); }
-const canDoc = type => !!ME && (ME.role!=='employee' || type==='service');
-const canDel = () => !!ME && ME.role!=='employee';
-const canRef = coll => !!ME && (ME.role!=='employee' || coll==='customers');
-const canSet = () => !!ME && ME.role!=='employee';          // наценка, курс, цены типовых работ
+function permsOf(role){ return role==='admin' ? new Set(ALL_PERMS) : new Set(ROLES[role]?.perms||[]); }
+const can = p => !!ME && (ME.role==='admin' || !!ME.perms?.has(p));
+function canView(v){ if(!ME) return false; if(isAdmin()||v==='account') return true;
+  if(v==='users') return false;
+  if(v==='settings') return can('set:prices')||can('set:company')||can('set:server')||can('backup')||can('restore');
+  if(v==='kpedit') return can('view:kp'); if(v==='kp:new') return can('kp:edit');
+  return can('view:'+v); }
+const canDoc = type => can('doc:'+type);
+const canDelDoc = type => can('del:'+type);
+const canRef = coll => can('edit:'+coll);
+const canSet = () => can('set:prices');
+const firstView = () => { for(const k of ['home','jobs']) if(canView(k)) return k; for(const [,its] of MENU) for(const [k] of its) if(!k.startsWith('new:')&&canView(k)) return k; return 'account'; };
 const noRight = () => { toast('Недостаточно прав для этого действия',1); return false; };
 
 /* --- пароли офлайн: PBKDF2 (WebCrypto) или запасной SHA-256 --- */
@@ -1838,32 +1919,35 @@ async function authSubmit(mode){
   if(mode==='setup'){ const name=$('#au_name').value.trim();
     if(!/^[\w.\-@]{2,40}$/.test(login)) return err('Логин: 2–40 символов — латинские буквы, цифры, точка, дефис');
     if(pw.length<6) return err('Пароль — не короче 6 символов'); if(pw!==$('#au_pw2').value) return err('Пароли не совпадают');
-    if(Store.mode==='server'){ const r=await fetch('api/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login,password:pw,name})}); const j=await r.json(); if(!r.ok) return err(j.error||'Ошибка'); return authDone(j.user); }
+    if(Store.mode==='server'){ const r=await fetch('api/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login,password:pw,name})}); const j=await r.json(); if(!r.ok) return err(j.error||'Ошибка'); return authDone(setRoles(j)); }
     const salt=newSalt(), emp=S.employees.find(e=>e.name.toLowerCase()===(name||login).toLowerCase())||(()=>{ const e={id:uid(),name:name||login,role:'Руководитель'}; S.employees.push(e); return e; })();
     const u={id:uid(),login,name:name||login,role:'admin',empId:emp.id,salt,hash:await hashPw(pw,salt),active:true}; S.users=[u]; await save(); return authDone(pubUser(u)); }
   if(Store.mode==='server'){ const r=await fetch('api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({login,password:pw})}); const j=await r.json().catch(()=>({}));
-    if(!r.ok) return err(j.error||'Не удалось войти'); return authDone(j.user, mode==='lock'); }
+    if(!r.ok) return err(j.error||'Не удалось войти'); return authDone(setRoles(j), mode==='lock'); }
   const u=(S.users||[]).find(x=>x.login.toLowerCase()===login.toLowerCase());
   if(!u||!u.active||await hashPw(pw,u.salt)!==u.hash){ await new Promise(r=>setTimeout(r,600)); return err('Неверный логин или пароль'); }
   authDone(pubUser(u), mode==='lock');
 }
 function authDone(user, relock){
-  const same=ME&&ME.id===user.id; ME=user; lastAct=Date.now();
+  const same=ME&&ME.id===user.id; ME=user; ME.perms=permsOf(user.role); lastAct=Date.now();
   if(Store.mode!=='server') sessionStorage.setItem('vzr_sess',user.id);
   localStorage.setItem('vzr_user',user.empId||'');
   if(relock && !same){ location.reload(); return; }
   authHide(); if(authWait){ const f=authWait; authWait=null; f(); } else if(S) render();
 }
 async function authServer(){            // сетевой режим: до загрузки данных
-  try{ const r=await fetch('api/me',{cache:'no-store'}); const j=await r.json(); if(r.ok&&j.user){ authDone(j.user); return; }
+  try{ const r=await fetch('api/me',{cache:'no-store'}); const j=await r.json(); if(r.ok&&j.user){ authDone(setRoles(j)); return; }
     await new Promise(res=>{ authWait=res; authScreen(j.setup?'setup':'login'); }); }catch(e){ await new Promise(res=>{ authWait=res; authScreen('login','Нет связи с сервером'); }); }
 }
 async function authLocal(){             // офлайн: после загрузки данных
+  ROLES=S.roles=normalizeRoles(S.roles);
   if(!S.users||!S.users.length){ await new Promise(res=>{ authWait=res; authScreen('setup'); }); return; }
   const sid=sessionStorage.getItem('vzr_sess'), u=S.users.find(x=>x.id===sid&&x.active);
   if(u){ authDone(pubUser(u)); return; }
   await new Promise(res=>{ authWait=res; authScreen('login'); });
 }
+async function refreshMe(){ try{ const r=await fetch('api/me',{cache:'no-store'}); if(r.status===401) return authLost(); const j=await r.json();
+  ROLES=normalizeRoles(j.roles); ME.role=j.user.role; ME.perms=permsOf(ME.role); aiMount(); if(!$('#dlg').open) render(); }catch(e){} }
 function authLost(){ Store.polling=false; authWait=()=>location.reload(); authScreen('login','Сеанс завершён — войдите снова'); }
 async function authLogout(){ if(Store.mode==='server') await fetch('api/logout',{method:'POST',body:'{}'}).catch(()=>{}); sessionStorage.removeItem('vzr_sess'); location.reload(); }
 ['mousemove','keydown','pointerdown','wheel'].forEach(ev=>document.addEventListener(ev,()=>{ lastAct=Date.now(); },{passive:true}));
@@ -1873,30 +1957,66 @@ setInterval(()=>{ const m=num(S?.settings?.lockMin)||30; if(ME && $('#auth')?.st
 let usrCache=null;
 async function usrLoad(){ if(Store.mode==='server'){ const r=await fetch('api/users',{cache:'no-store'}); if(r.status===401) return authLost(); usrCache=await r.json(); } else usrCache=(S.users||[]).map(u=>({...pubUser(u),active:u.active!==false})); return usrCache; }
 function vUsers(){
-  usrLoad().then(()=>{ const e=$('#usrList'); if(e&&view==='users') e.innerHTML=usrTable(); });
+  usrLoad().then(()=>{ const e=$('#usrList'); if(e&&view==='users'){ e.innerHTML=usrTable(); $('#roleBox').innerHTML=rolesMatrix(); } });
   return `<h1>Пользователи и права</h1><div class="bar"><button class="pri" onclick="usrEdit()">+ Добавить пользователя</button></div><div id="usrList"><p class="mut">Загрузка…</p></div>
-  <h2>Что может каждая роль</h2><div class="tw"><table><tr><th>Роль</th><th>Доступ</th></tr>${Object.entries(ROLE_N).map(([k,n])=>`<tr><td><b>${n}</b></td><td>${ROLE_D[k]}</td></tr>`).join('')}</table></div>
+  <h2>Роли и права</h2><p class="hint">Отметьте, что разрешено каждой роли. Изменения действуют сразу после «Сохранить права» (у работающих по сети — без перезахода). Администратор может всё, его права не меняются.</p>
+  <div class="bar"><button onclick="roleNew()">+ Новая роль</button><span class="sp"></span><button onclick="rolesReset()">Вернуть права по умолчанию</button><button class="pri" onclick="rolesSave()">Сохранить права</button></div>
+  <div id="roleBox">${rolesMatrix()}</div>
   <div class="grid" style="margin-top:12px;max-width:520px"><label class="f">Блокировать после бездействия, минут<input class="num" value="${num(S.settings.lockMin)||30}" onchange="S.settings.lockMin=Math.max(1,num(this.value));save()"></label></div>
   <p class="hint">${Store.mode==='server'?'Сетевой режим: пароли хранятся на сервере в зашифрованном виде (PBKDF2), права проверяет сервер — запрещённые изменения он не примет.':'Офлайн-режим: вход защищает программу от посторонних за этим компьютером. Для настоящего разграничения прав между сотрудниками используйте сетевой режим (server.py).'}</p>`;
 }
+let roleEdit=null;   // рабочая копия ролей на странице
+function rolesMatrix(){
+  if(!roleEdit) roleEdit=JSON.parse(JSON.stringify(ROLES));
+  const keys=Object.keys(roleEdit), cnt=k=>(usrCache||[]).filter(u=>u.role===k).length;
+  const head=`<tr><th style="min-width:280px">Право</th>${keys.map(k=>`<th class="rc"><input value="${esc(roleEdit[k].name)}" ${roleEdit[k].fixed?'disabled':''} onchange="roleEdit['${k}'].name=this.value.trim()||roleEdit['${k}'].name" title="Название роли">
+    <div class="mut" style="font-weight:400">${cnt(k)} польз.${!roleEdit[k].fixed&&!defaultRoles()[k]?` · <a href="#" onclick="roleDel('${k}');return false">удалить</a>`:''}</div></th>`).join('')}</tr>`;
+  const body=PERM_GROUPS.map(([g,list],gi)=>`<tr class="rg"><td colspan="${keys.length+1}"><b>${g}</b> ${keys.filter(k=>!roleEdit[k].fixed).map(k=>`<a href="#" class="sm" onclick="roleGroup('${k}',${gi});return false" title="Включить или выключить всю группу для роли «${esc(roleEdit[k].name)}»">${esc(roleEdit[k].name)}: все/ничего</a>`).join(' ')}</td></tr>`+
+    list.map(([p,n])=>`<tr><td>${esc(n)}</td>${keys.map(k=>`<td class="rc"><input type="checkbox" ${roleEdit[k].fixed||roleEdit[k].perms.includes(p)?'checked':''} ${roleEdit[k].fixed?'disabled':''} onchange="roleSet('${k}','${p}',this.checked)"></td>`).join('')}</tr>`).join('')).join('');
+  return `<div class="tw roles"><table>${head}${body}</table></div>`;
+}
+function roleSet(k,p,on){ const s=new Set(roleEdit[k].perms); on?s.add(p):s.delete(p); roleEdit[k].perms=[...s]; }
+function roleGroup(k,gi){ const ps=PERM_GROUPS[gi][1].map(([p])=>p), s=new Set(roleEdit[k].perms), all=ps.every(p=>s.has(p)); ps.forEach(p=>all?s.delete(p):s.add(p)); roleEdit[k].perms=[...s]; $('#roleBox').innerHTML=rolesMatrix(); }
+function roleNew(){ const n=prompt('Название новой роли (например, «Бухгалтер», «Кассир», «Мастер»):'); if(!n||!n.trim()) return;
+  const base=prompt('С какой роли скопировать права? Впишите: '+Object.values(roleEdit).filter(r=>!r.fixed).map(r=>r.name).join(', ')+' — или оставьте пустым (без прав).','');
+  const from=Object.values(roleEdit).find(r=>!r.fixed&&r.name.toLowerCase()===String(base||'').trim().toLowerCase());
+  roleEdit['r_'+uid()]={name:n.trim(),desc:'',perms:from?[...from.perms]:[]}; $('#roleBox').innerHTML=rolesMatrix(); toast('Роль добавлена — отметьте права и нажмите «Сохранить права»'); }
+function roleDel(k){ if((usrCache||[]).some(u=>u.role===k)) return toast('Есть пользователи с этой ролью — сначала смените им роль',1);
+  if(!confirm('Удалить роль «'+roleEdit[k].name+'»?')) return; delete roleEdit[k]; $('#roleBox').innerHTML=rolesMatrix(); }
+function rolesReset(){ if(!confirm('Вернуть стандартные права для администратора, менеджера, заведующего складом и сотрудника? Ваши роли останутся.')) return;
+  const d=defaultRoles(); Object.keys(d).forEach(k=>roleEdit[k]=d[k]); $('#roleBox').innerHTML=rolesMatrix(); }
+async function rolesSave(){
+  const roles=JSON.parse(JSON.stringify(roleEdit)); roles.admin=defaultRoles().admin;
+  if(Store.mode==='server'){ const r=await fetch('api/roles',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({roles})}); const j=await r.json(); if(!r.ok) return toast(j.error||'Ошибка',1); ROLES=j.roles||roles; }
+  else { S.roles=roles; ROLES=roles; await save(); }
+  roleEdit=null; ME.perms=permsOf(ME.role); toast('Права сохранены'); render(); }
 function usrTable(){ const L=usrCache||[];
-  return `<div class="tw"><table><thead><tr><th>Логин</th><th>Имя</th><th>Роль</th><th>Сотрудник (автор документов)</th><th>Статус</th><th></th></tr></thead><tbody>${L.map(u=>`<tr class="click" onclick="usrEdit('${u.id}')"><td><b>${esc(u.login)}</b>${u.id===ME.id?' <span class="tag pos">это вы</span>':''}</td><td>${esc(u.name)}</td><td>${ROLE_N[u.role]}</td><td>${esc(emp(u.empId)?.name||'—')}</td><td>${u.active?'<span class="pos">активен</span>':'<span class="neg">отключён</span>'}</td><td class="n"><button class="sm">Изменить</button></td></tr>`).join('')}</tbody></table></div>`; }
+  return `<div class="tw"><table><thead><tr><th>Логин</th><th>Имя</th><th>Роль</th><th>Сотрудник (автор документов)</th><th>Статус</th><th></th></tr></thead><tbody>${L.map(u=>`<tr class="click" onclick="usrEdit('${u.id}')"><td><b>${esc(u.login)}</b>${u.id===ME.id?' <span class="tag pos">это вы</span>':''}</td><td>${esc(u.name)}</td><td>${esc(roleName(u.role))}</td><td>${esc(emp(u.empId)?.name||'—')}</td><td>${u.active?'<span class="pos">активен</span>':'<span class="neg">отключён</span>'}</td><td class="n"><button class="sm">Изменить</button></td></tr>`).join('')}</tbody></table></div>`; }
 function usrEdit(id){ const u=id?(usrCache||[]).find(x=>x.id===id):{role:'employee',active:true,login:'',name:'',empId:''};
   openDlg(id?'Пользователь '+u.login:'Новый пользователь', `<div class="grid">
    <label class="f">Логин<input id="us_login" value="${esc(u.login)}" autocapitalize="off"></label><label class="f">Имя<input id="us_name" value="${esc(u.name)}"></label>
-   <label class="f">Роль<select id="us_role">${Object.entries(ROLE_N).map(([k,n])=>`<option value="${k}" ${u.role===k?'selected':''}>${n}</option>`).join('')}</select></label>
+   <label class="f">Роль<select id="us_role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}" ${u.role===k?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label>
    <label class="f">Сотрудник<select id="us_emp"><option value="">${id?'— не связан —':'— создать по имени —'}</option>${opts(S.employees,u.empId,null)}</select></label>
    <label class="f">${id?'Новый пароль (если меняете)':'Пароль'}<input id="us_pw" type="password" autocomplete="new-password"></label>
    <label class="chk" style="align-self:end"><input type="checkbox" id="us_act" ${u.active?'checked':''}> Активен (может входить)</label></div>
-   <p class="hint" id="us_rd">${ROLE_D[u.role]}</p>`,
+   <p class="hint" id="us_rd">${esc(roleDesc(u.role))}</p>`,
    `${id&&id!==ME.id?`<button class="del" onclick="usrDel('${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="usrSave('${id||''}')">Сохранить</button>`);
-  $('#us_role').onchange=e=>$('#us_rd').textContent=ROLE_D[e.target.value]; }
+  $('#us_role').onchange=e=>$('#us_rd').textContent=roleDesc(e.target.value); }
+function roleDesc(k){ const r=ROLES[k]; if(!r) return ''; if(r.desc) return r.desc; const p=new Set(r.perms);
+  return 'Разделы: '+PERM_GROUPS[0][1].filter(([x])=>p.has(x)).map(([,n])=>n).join(', ')+(p.has('see:money')?'. Видит долги и взаиморасчёты':''); }
+function normalizeRoles(saved){ const d=defaultRoles(), out={...d};
+  Object.entries(saved||{}).forEach(([k,r])=>{ if(k==='admin'||!r||!Array.isArray(r.perms)) return; out[k]={name:r.name||d[k]?.name||k, desc:r.desc??d[k]?.desc??'', perms:r.perms.filter(p=>ALL_PERMS.includes(p))}; });
+  return out; }
+const setRoles = j => { if(j&&j.roles) ROLES=normalizeRoles(j.roles); return j.user; };
+function vAccount(){ return `<h1>Мой профиль</h1><div class="card" style="max-width:520px"><p><b>${esc(ME.name)}</b> (${esc(ME.login)}) — ${esc(roleName(ME.role))}</p><p class="hint">${esc(roleDesc(ME.role))}</p>
+  <div class="sec">Сменить пароль</div><label class="f">Текущий пароль<input type="password" id="pw_old" autocomplete="current-password"></label><label class="f">Новый пароль<input type="password" id="pw_new" autocomplete="new-password"></label><label class="f">Новый пароль ещё раз<input type="password" id="pw_new2" autocomplete="new-password"></label>
+  <div class="bar" style="margin-top:10px"><button class="pri" onclick="pwChange()">Сменить пароль</button><span class="sp"></span><button onclick="authLogout()">Выйти</button></div></div>`; }
 async function usrSave(id){
   const u={id:id||undefined, login:$('#us_login').value.trim(), name:$('#us_name').value.trim(), role:$('#us_role').value, empId:$('#us_emp').value, password:$('#us_pw').value, active:$('#us_act').checked};
   if(!/^[\w.\-@]{2,40}$/.test(u.login)) return toast('Логин: 2–40 символов — латинские буквы, цифры, точка, дефис',1);
   if(!id&&u.password.length<6 || u.password&&u.password.length<6) return toast('Пароль — не короче 6 символов',1);
   if(!u.name) u.name=u.login;
-  if(!u.empId&&!id){ const e=S.employees.find(x=>x.name.toLowerCase()===u.name.toLowerCase())||(()=>{ const e={id:uid(),name:u.name,role:ROLE_N[u.role]}; S.employees.push(e); return e; })(); u.empId=e.id; await save(); }
+  if(!u.empId&&!id){ const e=S.employees.find(x=>x.name.toLowerCase()===u.name.toLowerCase())||(()=>{ const e={id:uid(),name:u.name,role:roleName(u.role)}; S.employees.push(e); return e; })(); u.empId=e.id; await save(); }
   if(Store.mode==='server'){ const r=await fetch('api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(u)}); const j=await r.json(); if(!r.ok) return toast(j.error||'Ошибка',1); }
   else { const L=S.users; if(L.some(x=>x.id!==id&&x.login.toLowerCase()===u.login.toLowerCase())) return toast('Такой логин уже есть',1);
     const o=id?L.find(x=>x.id===id):null, admins=L.filter(x=>x.role==='admin'&&x.active!==false&&x.id!==id).length;
@@ -1910,9 +2030,6 @@ async function usrDel(id){ if(!confirm('Удалить пользователя?
   if(Store.mode==='server'){ const r=await fetch('api/users/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}); const j=await r.json(); if(!r.ok) return toast(j.error,1); }
   else { const o=S.users.find(x=>x.id===id); if(o.role==='admin'&&S.users.filter(x=>x.role==='admin'&&x.active!==false).length<2) return toast('Нельзя удалить последнего администратора',1); S.users=S.users.filter(x=>x.id!==id); await save(); }
   closeDlg(); render(); }
-function vAccount(){ return `<h1>Мой профиль</h1><div class="card" style="max-width:520px"><p><b>${esc(ME.name)}</b> (${esc(ME.login)}) — ${ROLE_N[ME.role]}</p><p class="hint">${ROLE_D[ME.role]}</p>
-  <div class="sec">Сменить пароль</div><label class="f">Текущий пароль<input type="password" id="pw_old" autocomplete="current-password"></label><label class="f">Новый пароль<input type="password" id="pw_new" autocomplete="new-password"></label><label class="f">Новый пароль ещё раз<input type="password" id="pw_new2" autocomplete="new-password"></label>
-  <div class="bar" style="margin-top:10px"><button class="pri" onclick="pwChange()">Сменить пароль</button><span class="sp"></span><button onclick="authLogout()">Выйти</button></div></div>`; }
 async function pwChange(){ const o=$('#pw_old').value, n=$('#pw_new').value; if(n.length<6) return toast('Новый пароль — не короче 6 символов',1); if(n!==$('#pw_new2').value) return toast('Пароли не совпадают',1);
   if(Store.mode==='server'){ const r=await fetch('api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({old:o,new:n})}); const j=await r.json(); if(!r.ok) return toast(j.error,1); }
   else { const u=S.users.find(x=>x.id===ME.id); if(await hashPw(o,u.salt)!==u.hash) return toast('Текущий пароль неверен',1); u.salt=newSalt(); u.hash=await hashPw(n,u.salt); await save(); }
@@ -1960,11 +2077,11 @@ const asBanner = () => Store.mode==='local' && AutoSave.state==='need' ? `<div c
 
 /* --- настройки: автосохранение, обновления, помощник --- */
 let srvStat=null;
-async function srvStatus(){ if(Store.mode!=='server'||!isAdmin()) return; try{ const r=await fetch('api/status',{cache:'no-store'}); if(r.ok){ srvStat=await r.json(); const e=$('#srvStat'); if(e&&view==='settings') e.innerHTML=autoSettingsBody(); } }catch(e){} }
+async function srvStatus(){ if(Store.mode!=='server'||!can('set:server')) return; try{ const r=await fetch('api/status',{cache:'no-store'}); if(r.ok){ srvStat=await r.json(); const e=$('#srvStat'); if(e&&view==='settings') e.innerHTML=autoSettingsBody(); } }catch(e){} }
 async function srvPost(url,body,okMsg){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); const j=await r.json().catch(()=>({}));
   if(!r.ok) { toast(j.error||'Ошибка',1); return false; } if(okMsg) toast(okMsg); await srvStatus(); return j; }
 const fdt = s => s ? new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
-function autoSettings(){ if(Store.mode==='server') setTimeout(srvStatus); return `<h2>Автосохранение, обновления и помощник</h2><div class="card" id="srvStat">${autoSettingsBody()}</div>`; }
+function autoSettings(){ if(Store.mode==='server' ? !can('set:server') : !can('backup')) return ''; if(Store.mode==='server') setTimeout(srvStatus); return `<h2>Автосохранение, обновления и помощник</h2><div class="card" id="srvStat">${autoSettingsBody()}</div>`; }
 function autoSettingsBody(){
   const st=S.settings, f=(k,l,ph='',cls='')=>`<label class="f" ${/Dir$/.test(k)?'style="grid-column:1/-1"':''}>${l}<input class="${cls}" value="${esc(st[k]??'')}" placeholder="${esc(ph)}" onchange="S.settings['${k}']=${cls==='num'?'num(this.value)':'this.value.trim()'};save()"></label>`;
   if(Store.mode!=='server'){
@@ -2009,7 +2126,7 @@ const AI = {open:false, msgs:[], view:[], busy:false, status:null};
 const aiKey = () => 'vzr_ai_'+(ME?.id||'');
 function aiLoad(){ try{ const o=JSON.parse(sessionStorage.getItem(aiKey())||'null'); if(o){ AI.msgs=o.msgs||[]; AI.view=o.view||[]; } }catch(e){} }
 function aiStore(){ try{ sessionStorage.setItem(aiKey(),JSON.stringify({msgs:AI.msgs,view:AI.view})); }catch(e){} }
-const mgr = () => ME && ME.role!=='employee';
+const mgr = () => can('see:money');
 const lim = (v,d,max) => Math.max(1,Math.min(max,Math.round(num(v)||d)));
 const findCus = n => { const q=String(n||'').trim().toLowerCase(); if(!q) return null; return S.customers.find(c=>c.name.toLowerCase()===q) || S.customers.find(c=>c.name.toLowerCase().includes(q)) || null; };
 const findSup = n => { const q=String(n||'').trim().toLowerCase(); return S.suppliers.find(c=>c.name.toLowerCase()===q) || S.suppliers.find(c=>c.name.toLowerCase().includes(q)) || null; };
@@ -2019,26 +2136,26 @@ const inPeriod = (d,from,to) => (!from||d.date>=from)&&(!to||d.date<=to);
 function aiTools(){
   const T=[
    {name:'search_catalog', desc:'Ищет товары в каталоге поставщиков (KSS, DARIAN, Age Computers и др.) по словам: модель, тип, характеристика. Возвращает цену в USD, цену с НДС в сумах и «нашу цену» с наценкой.', props:{query:{type:'string',description:'Слова для поиска, например «DS-2CD 4 Мп купольная» или «коммутатор PoE 16»'},supplier:{type:'string',description:'Необязательно: KSS, DARIAN или Age Computers'},max_price:{type:'number',description:'Необязательно: максимальная «наша цена» в сумах'},limit:{type:'integer',description:'Сколько позиций вернуть (до 30, по умолчанию 10)'}}, req:['query']},
-   {name:'find_customers', desc:'Ищет покупателей (организации) по названию или ИНН. Для менеджера и администратора показывает текущий долг.', props:{query:{type:'string'}}, req:['query']},
-   {name:'debtors', desc:'Список должников: сколько должен каждый покупатель, по срокам (до 30, 31–60, 61–90, больше 90 дней), самый старый долг, последняя оплата.', props:{min_days:{type:'integer',description:'Только долги старше этого числа дней'},limit:{type:'integer'}}, req:[], mgr:1},
+   {name:'find_customers', desc:'Ищет клиентов по названию или ИНН; можно только государственных (gov) или частных (private). Если есть право видеть деньги — показывает долг.', props:{query:{type:'string',description:'Часть названия или ИНН; пусто — все'},sector:{type:'string',enum:['gov','private']}}, req:[]},
+   {name:'debtors', desc:'Список должников: сколько должен каждый покупатель, по срокам (до 30, 31–60, 61–90, больше 90 дней), самый старый долг, последняя оплата.', props:{min_days:{type:'integer',description:'Только долги старше этого числа дней'},sector:{type:'string',enum:['gov','private'],description:'gov — государственные, private — частные'},limit:{type:'integer'}}, req:[], mgr:1},
    {name:'customer_statement', desc:'Взаиморасчёты с покупателем за период: начальный долг, начислено, оплачено, конечный долг и последние документы.', props:{customer:{type:'string'},from:{type:'string',description:'ГГГГ-ММ-ДД'},to:{type:'string',description:'ГГГГ-ММ-ДД'}}, req:['customer'], mgr:1},
    {name:'supplier_balances', desc:'Долги перед поставщиками и авансы им; можно указать одного поставщика.', props:{supplier:{type:'string'}}, req:[], mgr:1},
    {name:'stock', desc:'Остатки товаров на складах (годные и брак). Без запроса — все товары с ненулевым остатком.', props:{query:{type:'string'}}, req:[]},
    {name:'find_documents', desc:'Ищет документы: заказ-наряды, продажи, приходы, оплаты и т.д. Возвращает номер, дату, вид, контрагента, сумму, статус.', props:{type:{type:'string',enum:Object.keys(TYPES),description:'Вид документа: '+Object.entries(TYPES).map(([k,t])=>k+' — '+t.short).join(', ')},customer:{type:'string'},supplier:{type:'string'},status:{type:'string',enum:Object.keys(STATUS)},from:{type:'string'},to:{type:'string'},query:{type:'string',description:'Текст: номер, устройство, комментарий'},limit:{type:'integer'}}, req:[]},
    {name:'sales_report', desc:'Сводка за период: выручка по видам документов, оплаты, заказ-наряды по исполнителям, крупнейшие покупатели.', props:{from:{type:'string'},to:{type:'string'}}, req:['from','to'], mgr:1},
    {name:'list_quotes', desc:'Коммерческие предложения (КП): номер, дата, заказчик, сумма, статус.', props:{status:{type:'string',enum:Object.keys(KP_STATUS)},query:{type:'string'}}, req:[]},
-   {name:'list_services', desc:'Справочник услуг и работ с ценами (заправка, ремонт и т.д.).', props:{}, req:[]},
-   {name:'create_job', desc:'Создаёт заказ-наряд (работы для организации: заправка, ремонт картриджей и т.п.). Пользователь увидит итог и подтвердит.', props:{customer:{type:'string',description:'Название организации из справочника'},works:{type:'array',items:{type:'object',properties:{service:{type:'string',description:'Название услуги из справочника'},device:{type:'string',description:'Устройство: модель, инв. №'},qty:{type:'number'},price:{type:'number',description:'Цена; если не указана — из справочника'}},required:['service']}},status:{type:'string',enum:['accepted','work','done'],description:'accepted — принят, work — в работе, done — выполнен (начисляет долг)'},comment:{type:'string'}}, req:['customer','works']},
-   {name:'create_quote', desc:'Создаёт коммерческое предложение: подбирает позиции из каталога по описанию, ставит количества и цены. Пользователь подтвердит, затем КП можно открыть и поправить.', props:{customer:{type:'string'},title:{type:'string'},direction:{type:'string',enum:Object.keys(KP_DIRS)},items:{type:'array',items:{type:'object',properties:{query:{type:'string',description:'Модель или описание для поиска в каталоге'},qty:{type:'number'},price:{type:'number',description:'Своя цена в сумах (необязательно)'}},required:['query','qty']}},works:{type:'array',items:{type:'object',properties:{name:{type:'string'},qty:{type:'number'},unit:{type:'string'},price:{type:'number'}},required:['name','qty']}}}, req:['customer','items']},
-   {name:'add_customer', desc:'Добавляет покупателя (организацию) в справочник. Пользователь подтвердит.', props:{name:{type:'string'},kind:{type:'string',enum:Object.keys(KIND)},inn:{type:'string'},phone:{type:'string'},contact:{type:'string'},address:{type:'string'}}, req:['name']},
+   {name:'list_services', desc:'Каталог услуг: компьютерный ремонт, ПО, восстановление данных, сети, принтеры, видеонаблюдение, обслуживание — с категориями и ценами.', props:{category:{type:'string',description:'Необязательно: часть названия категории'}}, req:[]},
+   {name:'create_job', act:1, desc:'Создаёт заказ-наряд (работы для организации: заправка, ремонт картриджей и т.п.). Пользователь увидит итог и подтвердит.', props:{customer:{type:'string',description:'Название организации из справочника'},works:{type:'array',items:{type:'object',properties:{service:{type:'string',description:'Название услуги из справочника'},device:{type:'string',description:'Устройство: модель, инв. №'},qty:{type:'number'},price:{type:'number',description:'Цена; если не указана — из справочника'}},required:['service']}},status:{type:'string',enum:['accepted','work','done'],description:'accepted — принят, work — в работе, done — выполнен (начисляет долг)'},comment:{type:'string'}}, req:['customer','works']},
+   {name:'create_quote', act:1, desc:'Создаёт коммерческое предложение: подбирает позиции из каталога по описанию, ставит количества и цены. Пользователь подтвердит, затем КП можно открыть и поправить.', props:{customer:{type:'string'},title:{type:'string'},direction:{type:'string',enum:Object.keys(KP_DIRS)},items:{type:'array',items:{type:'object',properties:{query:{type:'string',description:'Модель или описание для поиска в каталоге'},qty:{type:'number'},price:{type:'number',description:'Своя цена в сумах (необязательно)'}},required:['query','qty']}},works:{type:'array',items:{type:'object',properties:{name:{type:'string'},qty:{type:'number'},unit:{type:'string'},price:{type:'number'}},required:['name','qty']}}}, req:['customer','items']},
+   {name:'add_customer', act:1, desc:'Добавляет клиента. Тип: budget — бюджетная организация, gov — гос. предприятие (оба — государственные), company — ООО/АО, ip — ИП, person — физлицо (частные). Пользователь подтвердит.', props:{name:{type:'string'},kind:{type:'string',enum:Object.keys(KIND)},director:{type:'string'},treasury:{type:'string',description:'Лицевой счёт казначейства (для государственных)'},inn:{type:'string'},phone:{type:'string'},contact:{type:'string'},address:{type:'string'}}, req:['name']},
    {name:'open_section', desc:'Открывает раздел программы на экране пользователя или конкретное КП по номеру.', props:{section:{type:'string',enum:['home','jobs','debtors','journal','catalog','kp','rep:stock','rep:settle','rep:sales','act:cus','ref:customers','ref:items']},quote_number:{type:'string'}}, req:[]},
   ];
-  return T.filter(t=>!t.mgr||mgr()).map(t=>({name:t.name, description:t.desc, input_schema:{type:'object',properties:t.props,required:t.req}}));
+  return T.filter(t=>(!t.mgr||mgr())&&(!t.act||can('ai:act'))).map(t=>({name:t.name, description:t.desc, input_schema:{type:'object',properties:t.props,required:t.req}}));
 }
 function aiSystem(){
   const s=S.settings;
   return `Ты — помощник в программе учёта фирмы «${s.company}» (Узбекистан): системы видеонаблюдения, СКС, СКУД, компьютерная техника; заправка и ремонт картриджей для бюджетных организаций (работаем без предоплаты, долги ведутся по заказ-нарядам).
-Пользователь: ${ME.name}, роль — ${ROLE_N[ME.role]}. Сегодня ${fd(today())} (${today()}). Валюта — ${s.currency||'сум'}, НДС ${s.vat||12}%.
+Пользователь: ${ME.name}, роль — ${roleName(ME.role)}. Сегодня ${fd(today())} (${today()}). Валюта — ${s.currency||'сум'}, НДС ${s.vat||12}%.
 Отвечай на языке вопроса (русский или узбекский), коротко и по делу; суммы пиши с пробелами между тысячами.
 Цифры и факты бери только из инструментов; если данных нет — так и скажи, не придумывай. Перед ответом о долгах, остатках, ценах — вызови нужный инструмент.
 Создавать документы можно только инструментами create_*: программа покажет пользователю подтверждение. Если не хватает данных (организация, услуга, количество) — спроси.
@@ -2054,10 +2171,10 @@ const AI_RUN = {
     let rows=list.map(i=>{ const r=K.items[i]; return {name:r[2],supplier:r[0],category:K.cats[r[1]],usd:r[3],uzs_vat:r[4],our_price:catPrice(r)||null,note:r[8]||undefined,desc:(r[5]||'').slice(0,140)||undefined}; });
     if(a.max_price) rows=rows.filter(x=>x.our_price&&x.our_price<=num(a.max_price));
     return {found:rows.length, rate_usd:catRate(), markup_pct:num(S.settings.catMarkup), items:rows.slice(0,lim(a.limit,10,30))}; },
-  find_customers(a){ const q=String(a.query||'').toLowerCase(); return S.customers.filter(c=>(c.name+' '+(c.inn||'')).toLowerCase().includes(q)).slice(0,15).map(c=>{ const o={name:c.name,kind:KIND[c.kind]||'',inn:c.inn||undefined,phone:c.phone||undefined,contact:c.contact||undefined,contract:c.contract||undefined};
+  find_customers(a){ const q=String(a.query||'').toLowerCase(); return S.customers.filter(c=>(c.name+' '+(c.inn||'')).toLowerCase().includes(q)&&(!a.sector||sectorOf(c)===a.sector)).slice(0,15).map(c=>{ const o={name:c.name,sector:SECTOR[sectorOf(c)],kind:KIND[c.kind]||'',inn:c.inn||undefined,phone:c.phone||undefined,contact:c.contact||undefined,contract:c.contract||undefined};
     if(mgr()){ const g=aging(c.id); o.debt=r2(g.total); o.oldest_debt=g.oldest||undefined; o.prepaid=g.prepaid||undefined; } return o; }); },
-  debtors(a){ return S.customers.map(c=>({c,g:aging(c.id)})).filter(x=>x.g.total>0.004&&(!a.min_days||x.g.oldest&&daysBetween(x.g.oldest,today())>=num(a.min_days))).sort((x,y)=>y.g.total-x.g.total).slice(0,lim(a.limit,20,50))
-    .map(({c,g})=>({customer:c.name,total:r2(g.total),d0_30:r2(g.a),d31_60:r2(g.b),d61_90:r2(g.c),over_90:r2(g.d),oldest:g.oldest,last_payment:settle('cus',c.id).lastPay||null})); },
+  debtors(a){ return S.customers.map(c=>({c,g:aging(c.id)})).filter(x=>x.g.total>0.004&&(!a.sector||sectorOf(x.c)===a.sector)&&(!a.min_days||x.g.oldest&&daysBetween(x.g.oldest,today())>=num(a.min_days))).sort((x,y)=>y.g.total-x.g.total).slice(0,lim(a.limit,20,50))
+    .map(({c,g})=>({customer:c.name,sector:SECTOR[sectorOf(c)],total:r2(g.total),d0_30:r2(g.a),d31_60:r2(g.b),d61_90:r2(g.c),over_90:r2(g.d),oldest:g.oldest,last_payment:settle('cus',c.id).lastPay||null})); },
   customer_statement(a){ const c=findCus(a.customer); if(!c) return {error:'Покупатель не найден: '+a.customer};
     const r=settle('cus',c.id,a.from,a.to); return {customer:c.name,from:a.from||null,to:a.to||null,opening:r.open,charged:r.inc,paid_or_returned:r.dec,closing:r.close,
       docs:r.rows.slice(-15).map(({d,e})=>({date:d.date,doc:TYPES[d.type].name+' '+d.number,amount:r2(e),status:d.status?STATUS[d.status]:undefined}))}; },
@@ -2069,7 +2186,7 @@ const AI_RUN = {
       if(mgr()&&(s.good+s.bad)>0) o.avg_cost=r2(s.val/(s.good+s.bad)); if(i.salePrice) o.sale_price=i.salePrice; return o; }); },
   find_documents(a){ const c=a.customer?findCus(a.customer):null, sp=a.supplier?findSup(a.supplier):null, q=String(a.query||'').toLowerCase();
     if(a.customer&&!c) return {error:'Покупатель не найден: '+a.customer};
-    const docs=sortDocs(S.docs).reverse().filter(d=>(mgr()||d.type==='service')&&(!a.type||d.type===a.type)&&(!c||d.customerId===c.id)&&(!sp||d.supplierId===sp.id)&&(!a.status||d.status===a.status)&&inPeriod(d,a.from,a.to)
+    const docs=sortDocs(S.docs).reverse().filter(d=>(mgr()||canDoc(d.type))&&(!a.type||d.type===a.type)&&(!c||d.customerId===c.id)&&(!sp||d.supplierId===sp.id)&&(!a.status||d.status===a.status)&&inPeriod(d,a.from,a.to)
       &&(!q||JSON.stringify([d.number,d.comment,(d.works||[]).map(w=>w.device+' '+(srv(w.serviceId)?.name||''))]).toLowerCase().includes(q)));
     return {found:docs.length, docs:docs.slice(0,lim(a.limit,15,40)).map(d=>({number:d.number,date:d.date,type:TYPES[d.type].name,party:party(d)?.name,total:docTotals(d).tot,status:d.status?STATUS[d.status]:undefined,
       works:d.type==='service'?(d.works||[]).map(w=>`${srv(w.serviceId)?.name||''}${w.device?' ('+w.device+')':''} ×${w.qty}`).join('; '):undefined,author:emp(d.authorId)?.name}))}; },
@@ -2079,7 +2196,7 @@ const AI_RUN = {
     return {from:a.from,to:a.to,revenue_by_type:by,customer_payments:r2(paid),jobs_by_master:emps,top_customers:Object.entries(byCus).sort((x,y)=>y[1]-x[1]).slice(0,10).map(([id,v])=>({customer:cus(id)?.name,amount:r2(v)}))}; },
   list_quotes(a){ const q=String(a.query||'').toLowerCase(); return S.quotes.filter(x=>(!a.status||x.status===a.status)&&(!q||(x.number+' '+kpCusName(x)+' '+x.title).toLowerCase().includes(q))).sort((x,y)=>(y.created||0)-(x.created||0)).slice(0,20)
     .map(x=>({number:x.number,date:x.date,customer:kpCusName(x),title:x.title,total:kpTot(x).tot,status:KP_STATUS[x.status],positions:x.eq.length})); },
-  list_services(){ return S.services.map(s=>({name:s.name,price:s.price,note:s.note||undefined})); },
+  list_services(a){ return S.services.filter(s=>!a?.category||(s.cat||'').toLowerCase().includes(String(a.category).toLowerCase())).map(s=>({name:s.name,category:s.cat||svcGuessCat(s.name),unit:s.unit||'шт',price:s.price||null,note:s.note||undefined})); },
   create_job(a){ if(!canDoc('service')) return {error:'Нет прав на заказ-наряды'};
     const c=findCus(a.customer); if(!c) return {error:'Покупатель не найден: «'+a.customer+'». Есть: '+S.customers.slice(0,30).map(x=>x.name).join('; ')};
     const works=[], miss=[]; (a.works||[]).forEach(w=>{ const q=String(w.service||'').toLowerCase(); const s=S.services.find(x=>x.name.toLowerCase()===q)||S.services.find(x=>x.name.toLowerCase().includes(q));
@@ -2106,8 +2223,8 @@ const AI_RUN = {
     S.quotes.push(q); save(); render();
     return {created:q.number,customer:q.cusName,total:Math.round(tot),not_found:miss.length?miss:undefined,hint:'Пользователь может открыть КП инструментом open_section с quote_number'}; },
   add_customer(a){ if(!canRef('customers')) return {error:'Нет прав'}; if(S.customers.some(c=>c.name.toLowerCase()===String(a.name).trim().toLowerCase())) return {error:'Такой покупатель уже есть'};
-    if(!confirm(`Помощник добавляет покупателя:\n${a.name}${a.inn?'\nИНН '+a.inn:''}${a.phone?'\nТел. '+a.phone:''}\n\nДобавить?`)) return {cancelled:true};
-    const c={id:uid(),name:String(a.name).trim(),kind:KIND[a.kind]?a.kind:'budget',inn:a.inn||'',phone:a.phone||'',contact:a.contact||'',address:a.address||''}; S.customers.push(c); save(); render(); return {added:c.name}; },
+    if(!confirm(`Помощник добавляет клиента (${SECTOR[sectorOfKind(KIND[a.kind]?a.kind:'budget')]}, ${KIND[KIND[a.kind]?a.kind:'budget']}):\n${a.name}${a.inn?'\nИНН '+a.inn:''}${a.phone?'\nТел. '+a.phone:''}\n\nДобавить?`)) return {cancelled:true};
+    const c={id:uid(),name:String(a.name).trim(),kind:KIND[a.kind]?a.kind:'budget',inn:a.inn||'',phone:a.phone||'',contact:a.contact||'',address:a.address||'',director:a.director||'',treasury:a.treasury||''}; S.customers.push(c); save(); render(); return {added:c.name}; },
   open_section(a){ if(a.quote_number){ const q=S.quotes.find(x=>x.number===a.quote_number); if(!q) return {error:'КП не найдено'}; kpOpen(q.id); return {opened:'КП '+q.number}; }
     if(!canView(a.section)) return {error:'Этот раздел недоступен для вашей роли'}; nav(a.section); return {opened:a.section}; },
 };
@@ -2159,19 +2276,123 @@ function aiDraw(){
   if(!AI.open){ p.classList.remove('on'); return; } p.classList.add('on');
   const off=Store.mode!=='server';
   const st=AI.status, warn=off?'Помощник работает в сетевом режиме: ключ Claude API хранится на сервере. Запустите сервер (install_server.ps1) и откройте программу по его адресу.'
-    : st&&!st.sdk?'На сервере не установлена библиотека anthropic.' : st&&!st.hasKey?(isAdmin()?'Введите ключ Claude API: Настройки → «Чат-помощник».':'Администратор ещё не подключил помощника (нет ключа API).') : st&&!st.enabled?'Помощник отключён администратором.':'';
+    : st&&!st.sdk?'На сервере не установлена библиотека anthropic.' : st&&!st.hasKey?(can('set:server')?'Введите ключ Claude API: Настройки → «Чат-помощник».':'Администратор ещё не подключил помощника (нет ключа API).') : st&&!st.enabled?'Помощник отключён администратором.':'';
   $('#aiBody').innerHTML = (AI.view.length?AI.view.map(m=>`<div class="aim ${m.who}">${m.who==='ai'?aiMd(m.text):esc(m.text)}</div>`).join(''):
     `<div class="aihello"><b>Здравствуйте, ${esc(ME?.name||'')}!</b><br>Спросите про долги, остатки, документы, цены в каталоге — или попросите создать заказ-наряд, КП, покупателя (я покажу итог и попрошу подтвердить).</div>
      <div class="aichips">${AI_HINTS().map(h=>`<button class="sm" onclick="aiAsk(this.textContent)">${esc(h)}</button>`).join('')}</div>`)
     + (AI.busy?'<div class="aim tool">Думаю…</div>':'') + (warn?`<div class="warnbox">${warn}</div>`:'');
   $('#aiBody').scrollTop=1e9; $('#aiSend').disabled=AI.busy||!!warn; $('#aiIn').disabled=!!warn;
 }
-async function aiToggle(){ AI.open=!AI.open; if(AI.open){ if(!AI.view.length) aiLoad(); if(Store.mode==='server'&&!AI.status){ try{ AI.status=await (await fetch('api/ai/status',{cache:'no-store'})).json(); }catch(e){} } } aiDraw(); if(AI.open) setTimeout(()=>$('#aiIn')?.focus(),50); }
+async function aiToggle(){ AI.open=!AI.open; if(AI.open){ $('#aiPanel')?.classList.remove('min'); aiDragInit(); if(!AI.view.length) aiLoad(); if(Store.mode==='server'&&!AI.status){ try{ AI.status=await (await fetch('api/ai/status',{cache:'no-store'})).json(); }catch(e){} } } aiDraw(); if(AI.open) setTimeout(()=>$('#aiIn')?.focus(),50); }
 function aiClear(){ AI.msgs=[]; AI.view=[]; aiStore(); aiDraw(); }
-function aiMount(){ if($('#aiBtn')) return;
-  document.body.insertAdjacentHTML('beforeend',`<button id="aiBtn" class="noprint" onclick="aiToggle()" title="Чат-помощник">💬 Помощник</button>
-  <div id="aiPanel" class="noprint"><div class="aih"><b>Помощник</b><span class="mut" style="font-size:12px">Claude</span><span style="flex:1"></span><button class="sm" onclick="aiClear()" title="Начать заново">Очистить</button><button class="sm" onclick="aiToggle()">✕</button></div>
+function aiMount(){ const b=$('#aiBtn'); if(b){ b.style.display=can('ai:use')?'':'none'; if(!can('ai:use')){ AI.open=false; aiDraw(); } return; } if(!can('ai:use')) return;
+  document.body.insertAdjacentHTML('beforeend',`<button id="aiBtn" class="noprint" onclick="aiToggle()" title="Чат-помощник (F2)">💬 Помощник</button>
+  <div id="aiPanel" class="noprint"><div class="aih"><b>Помощник</b><span class="mut" style="font-size:12px">Claude</span><span style="flex:1"></span><button class="sm" onclick="aiClear()" title="Начать заново">Очистить</button><button class="sm" onclick="aiMin()" title="Свернуть">—</button><button class="sm" onclick="aiToggle()" title="Закрыть (F2)">✕</button></div>
    <div id="aiBody"></div><form class="aif" onsubmit="event.preventDefault();const t=$('#aiIn').value;$('#aiIn').value='';aiAsk(t)"><textarea id="aiIn" rows="2" placeholder="Спросите или поручите…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="pri" id="aiSend">➤</button></form></div>`); }
+
+/* ============================================================
+   КАТАЛОГ УСЛУГ (справочник «Услуги и работы» с категориями)
+   ============================================================ */
+const SVC_PRESET = [
+ ['Диагностика и ремонт компьютеров',[['Диагностика компьютера'],['Ремонт системного блока (диагностика и работа)'],['Замена блока питания ПК'],['Замена материнской платы'],['Установка или замена оперативной памяти'],['Установка или замена SSD / HDD'],['Замена видеокарты'],['Замена процессора'],['Чистка системного блока от пыли с заменой термопасты'],['Замена термопасты процессора'],['Замена кулера / вентилятора'],['Сборка компьютера под заказ'],['Апгрейд компьютера (подбор и установка комплектующих)'],['Ремонт после залития жидкостью']]],
+ ['Ноутбуки и моноблоки',[['Диагностика ноутбука'],['Чистка ноутбука от пыли с заменой термопасты'],['Замена матрицы (экрана) ноутбука'],['Замена клавиатуры ноутбука'],['Замена аккумулятора ноутбука'],['Ремонт разъёма питания ноутбука'],['Ремонт петель и корпуса ноутбука'],['Замена диска на SSD с переносом системы и данных'],['Ремонт материнской платы ноутбука (пайка, BGA)'],['Ремонт моноблока']]],
+ ['Программное обеспечение',[['Установка Windows с драйверами'],['Установка и активация Microsoft Office'],['Установка программы (за 1 программу)'],['Установка драйверов'],['Установка и настройка антивируса'],['Удаление вирусов и рекламы'],['Оптимизация и ускорение работы системы'],['Обновление BIOS / UEFI'],['Установка Linux'],['Установка и настройка 1С (клиент)'],['Настройка ЭЦП E-IMZO и госпорталов (my.gov.uz, soliq.uz)'],['Настройка электронной почты'],['Перенос данных и настроек на новый компьютер'],['Резервное копирование данных']]],
+ ['Восстановление данных',[['Восстановление удалённых файлов'],['Восстановление данных с жёсткого диска (HDD)'],['Восстановление данных с SSD, флешки, карты памяти'],['Восстановление данных после форматирования'],['Гарантированное уничтожение данных с носителя (по акту)']]],
+ ['Сети и интернет',[['Настройка Wi-Fi роутера'],['Настройка локальной сети','за 1 рабочее место'],['Монтаж и обжим розетки RJ45'],['Прокладка сетевого кабеля','м'],['Настройка общего доступа к папкам и принтерам'],['Настройка VPN / удалённого доступа'],['Настройка IP-телефонии'],['Настройка сервера (Windows Server, Active Directory)'],['Настройка точки доступа / Mesh-системы Wi-Fi'],['Диагностика и устранение неполадок сети']]],
+ ['Принтеры и оргтехника',[['Заправка лазерного картриджа (ч/б)'],['Заправка цветного картриджа'],['Восстановление картриджа (фотобарабан, ракель)'],['Замена чипа картриджа'],['Прошивка принтера'],['Диагностика принтера / МФУ'],['Ремонт принтера / МФУ'],['Профилактика и чистка принтера'],['Установка и настройка принтера / МФУ'],['Настройка сканирования в сеть или на почту'],['Ремонт сканера'],['Ремонт копировального аппарата']]],
+ ['Мониторы, ИБП и периферия',[['Диагностика и ремонт монитора'],['Ремонт блока питания монитора'],['Замена аккумуляторов ИБП'],['Ремонт ИБП'],['Ремонт проектора / замена лампы'],['Подключение и настройка периферии']]],
+ ['Видеонаблюдение и безопасность',[['Монтаж IP-камеры'],['Настройка видеорегистратора'],['Настройка удалённого просмотра с телефона'],['Обслуживание системы видеонаблюдения','мес'],['Монтаж считывателя или замка СКУД'],['Настройка СКУД']]],
+ ['Обслуживание и выезд',[['Абонентское обслуживание компьютеров','1 ПК в месяц'],['Выезд специалиста по городу'],['Срочный выезд (в течение 2 часов)'],['Работа специалиста','час'],['Удалённая консультация и помощь','час'],['Инвентаризация компьютерной техники'],['Акт технического состояния (для списания техники)'],['Утилизация техники (по акту)']]],
+];
+const SVC_CATS = SVC_PRESET.map(([c])=>c).concat(['Прочее']);
+function svcGuessCat(n){ n=String(n||'').toLowerCase();
+  if(/картридж|принтер|мфу|чип|фотобарабан|скан|копир/.test(n)) return 'Принтеры и оргтехника';
+  if(/ноутбук|моноблок/.test(n)) return 'Ноутбуки и моноблоки';
+  if(/windows|office|программ|драйвер|антивирус|вирус|1с|эцп|почт/.test(n)) return 'Программное обеспечение';
+  if(/сеть|сетев|wi-?fi|роутер|rj45|кабел|vpn/.test(n)) return 'Сети и интернет';
+  if(/камер|видео|скуд|регистратор/.test(n)) return 'Видеонаблюдение и безопасность';
+  if(/данн/.test(n)) return 'Восстановление данных';
+  if(/монитор|ибп|проектор/.test(n)) return 'Мониторы, ИБП и периферия';
+  if(/компьютер|пк|системн|термопаст|блок питания|память|ssd|hdd/.test(n)) return 'Диагностика и ремонт компьютеров';
+  if(/выезд|обслуживан|консультац|инвентаризац/.test(n)) return 'Обслуживание и выезд';
+  return 'Прочее'; }
+const svcPresetCount = () => SVC_PRESET.reduce((a,[,l])=>a+l.length,0);
+function svcSeed(){ if(!canRef('services')) return noRight(); const have=new Set(S.services.map(s=>s.name.toLowerCase())); let n=0;
+  SVC_PRESET.forEach(([cat,list])=>list.forEach(([name,unit])=>{ if(have.has(name.toLowerCase())) return; S.services.push({id:uid(),name,cat,unit:unit||'шт',price:0,note:''}); n++; }));
+  save(); render(); toast(n?`Добавлено услуг: ${n}. Проставьте цены — пустые подсвечены красным.`:'Все типовые услуги уже есть'); }
+let catTab='goods', svcF={q:'',cat:''};
+function svcList(){ const q=svcF.q.toLowerCase();
+  return sortBy(S.services).filter(s=>(!svcF.cat||(s.cat||svcGuessCat(s.name))===svcF.cat)&&(!q||(s.name+' '+(s.note||'')+' '+(s.cat||'')).toLowerCase().includes(q))); }
+function svcBox(pick){
+  const cats=[...new Set(S.services.map(s=>s.cat||svcGuessCat(s.name)))].sort((a,b)=>SVC_CATS.indexOf(a)-SVC_CATS.indexOf(b));
+  return `<div class="bar catbar"><input id="svcQ" type="search" placeholder="Поиск услуги…" value="${esc(svcF.q)}" oninput="svcF.q=this.value;clearTimeout(catT);catT=setTimeout(()=>{$('#svcRes').innerHTML=svcRows(${pick?1:0})},150)" style="flex:1;min-width:220px">
+   <select onchange="svcF.cat=this.value;$('#svcRes').innerHTML=svcRows(${pick?1:0})"><option value="">Все категории</option>${cats.map(c=>`<option ${svcF.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+   ${!pick&&canRef('services')?`<button class="pri" onclick="editRef('services')">+ Добавить услугу</button><button onclick="svcSeed()">Добавить типовые компьютерные услуги (${svcPresetCount()})</button>`:''}</div>
+   <div id="svcRes">${svcRows(pick)}</div>`; }
+function svcRows(pick){
+  const L=svcList(), edit=canRef('services')||can('set:prices'), cur=esc(S.settings.currency||'сум');
+  if(!S.services.length) return `<div class="card mut">Услуг пока нет. ${canRef('services')?'Нажмите «Добавить типовые компьютерные услуги» — появится готовый перечень по категориям, останется проставить цены.':''}</div>`;
+  let last='', rows='';
+  L.sort((a,b)=>SVC_CATS.indexOf(a.cat||svcGuessCat(a.name))-SVC_CATS.indexOf(b.cat||svcGuessCat(b.name))).forEach(s=>{ const c=s.cat||svcGuessCat(s.name);
+    if(c!==last){ rows+=`<tr class="kgrp"><td colspan="5"><b>${esc(c)}</b></td></tr>`; last=c; }
+    rows+=`<tr><td><b>${esc(s.name)}</b>${s.note?`<div class="cdesc">${esc(s.note)}</div>`:''}</td><td>${esc(s.unit||'шт')}</td>
+     <td class="n">${edit&&!pick?`<input class="num ${num(s.price)?'':'zero'}" style="width:120px" value="${num(s.price)||''}" placeholder="цена" onchange="svcPrice('${s.id}',this.value,this)">`:num(s.price)?fmt(s.price,0):'<span class="mut">не задана</span>'}</td>
+     <td style="white-space:nowrap">${pick?`<input class="num" id="sq_${s.id}" value="1" style="width:56px;padding:3px 5px"> <button class="sm pri" onclick="svcToKp('${s.id}',num($('#sq_${s.id}').value)||1)">Добавить</button>`
+       :`${Q&&can('kp:edit')?`<button class="sm pri" onclick="svcToKp('${s.id}',1)" title="Добавить в КП № ${esc(Q.number)}">+ В КП</button> `:''}${canRef('services')?`<button class="sm" onclick="editRef('services','${s.id}')">Изменить</button>`:''}`}</td></tr>`; });
+  return `<div class="hint" style="margin:-4px 0 6px">Услуг: <b>${L.length}</b>${L.filter(s=>!num(s.price)).length?` · без цены: <b class="neg">${L.filter(s=>!num(s.price)).length}</b>`:''}</div><div class="tw"><table><thead><tr><th>Услуга</th><th>Ед.</th><th class="n">Цена, ${cur}</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="4" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>`; }
+function svcPrice(id,v,el){ if(!(canRef('services')||can('set:prices'))) return noRight(); const s=srv(id); if(!s) return; s.price=num(v); el.classList.toggle('zero',!num(v)); save(); }
+function svcToKp(id,qty){ if(!Q) return toast('Сначала откройте коммерческое предложение',1); const s=srv(id);
+  Q.works.push({name:s.name,desc:s.note||'',unit:s.unit||'шт',qty:qty||1,price:num(s.price)}); kpSave(); toast('Добавлено в КП: '+s.name);
+  if(view==='kpedit'&&kpStep===2){ const f=$('#kpForm'); if(f) f.innerHTML=kpForm2(); kpChanged(); } }
+function svcPick(){ svcF.q=''; openDlg('Каталог услуг — работы в КП', svcBox(true), '<button onclick="closeDlg()">Готово</button>'); setTimeout(()=>$('#svcQ')?.focus(),50); }
+
+/* ============================================================
+   ВСПЛЫВАЮЩИЙ ПОМОЩНИК: перетаскиваемое окно, сводка дня, уведомления о новых документах
+   ============================================================ */
+function dailyBrief(){
+  const L=[];
+  if(can('see:money')&&can('view:debtors')){ let n=0,s=0,top=null; S.customers.forEach(c=>{ const g=aging(c.id); const old=g.c+g.d; if(old>0.004){ n++; s+=old; if(!top||g.total>top.t) top={c,t:g.total}; } });
+    if(n) L.push({ic:'💰',t:`${n} ${plural(n,['клиент должен','клиента должны','клиентов должны'])} дольше 60 дней: ${fmt(s,0)}`+(top?` (больше всех — ${top.c.name})`:''),go:'debtors',ask:'Кто должен дольше 60 дней и с какого числа? Предложи, кому позвонить в первую очередь.'}); }
+  if(can('view:jobs')){ const open=S.docs.filter(d=>d.type==='service'&&['accepted','work'].includes(d.status)); const old=open.filter(d=>daysBetween(d.date,today())>=3);
+    if(open.length) L.push({ic:'🛠',t:`Заказ-нарядов в работе: ${open.length}`+(old.length?`, из них ${old.length} — дольше 3 дней`:''),go:'jobs',ask:'Какие заказ-наряды висят дольше 3 дней?'}); }
+  if(can('view:rep:stock')){ const low=lowStock(); if(low.length) L.push({ic:'📦',t:`Ниже минимального остатка: ${low.slice(0,3).map(x=>x.i.name).join(', ')}${low.length>3?' и ещё '+(low.length-3):''}`,go:'rep:stock',ask:'Каких товаров не хватает на складе?'}); }
+  if(can('view:kp')){ const soon=S.quotes.filter(q=>q.status==='sent'&&daysBetween(today(),addDays(q.date,num(q.valid)||14))<=3); if(soon.length) L.push({ic:'📄',t:`КП заканчивают действие: ${soon.map(q=>q.number+' ('+kpCusName(q)+')').slice(0,3).join(', ')}`,go:'kp',ask:'Какие отправленные КП скоро истекают? Кому напомнить?'}); }
+  if(Store.mode==='local'&&AutoSave.state==='need') L.push({ic:'💾',t:'Автосохранение ждёт разрешения браузера',act:()=>AutoSave.grant()});
+  return L;
+}
+let popSeq=0;
+function popShow(html, ms){ let box=$('#popBox'); if(!box){ document.body.insertAdjacentHTML('beforeend','<div id="popBox" class="noprint"></div>'); box=$('#popBox'); }
+  const id='pop'+(++popSeq); box.insertAdjacentHTML('afterbegin',`<div class="pop" id="${id}"><button class="sm popx" onclick="this.parentNode.remove()">✕</button>${html}</div>`);
+  if(ms) setTimeout(()=>$('#'+id)?.remove(),ms); while(box.children.length>4) box.lastChild.remove(); }
+function briefPop(force){
+  if(!ME) return; const key='vzr_brief_'+ME.id+'_'+today(); if(!force&&localStorage.getItem(key)) return; localStorage.setItem(key,'1');
+  const L=dailyBrief(); if(!L.length){ if(force) popShow('<b>Помощник</b><div class="mut">Срочных дел нет 👍</div>',6000); return; }
+  window._brief=L;
+  const hr=new Date().getHours(), hi=hr<5?'Доброй ночи':hr<12?'Доброе утро':hr<18?'Добрый день':'Добрый вечер';
+  popShow(`<b>${hi}, ${esc(ME.name.split(' ')[0])}! Сводка на ${fd(today())}</b><ul>${L.map((x,i)=>`<li><a href="#" onclick="briefGo(${i});return false">${x.ic} ${esc(x.t)}</a></li>`).join('')}</ul>
+    ${can('ai:use')?'<button class="sm pri" onclick="this.closest(\'.pop\').remove();briefAsk()">Разобрать с помощником</button>':''}`);
+}
+function briefGo(i){ const x=window._brief?.[i]; if(!x) return; if(x.act) return x.act(); if(can('ai:use')&&x.ask&&Store.mode==='server'){ if(!AI.open) aiToggle(); aiAsk(x.ask); } else nav(x.go); }
+function briefAsk(){ if(!AI.open) aiToggle(); const L=window._brief||dailyBrief(); AI.view.push({who:'ai',text:'**Сводка на сегодня**\n'+L.map(x=>'- '+x.ic+' '+x.t).join('\n')+'\n\nВыберите, с чего начать, или спросите своё.'}); aiDraw();
+  const ch=$('#aiBody'); if(ch) ch.insertAdjacentHTML('beforeend',`<div class="aichips">${L.filter(x=>x.ask).map(x=>`<button class="sm" onclick="aiAsk(${esc(JSON.stringify(x.ask))})">${esc(x.ic+' '+x.t.slice(0,60))}</button>`).join('')}</div>`); }
+/* уведомления о документах коллег (сетевой режим) */
+function notifyNew(coll,obj,prev){
+  if(prev||!ME||!obj||obj.authorId===curUser()) return;
+  const who=emp(obj.authorId)?.name||'Коллега';
+  if(coll==='docs'&&(can('see:money')||canDoc(obj.type))){ const p=party(obj);
+    popShow(`<b>${esc(who)}</b> — ${esc(TYPES[obj.type].name)} ${esc(obj.number)}${p?'<br>'+esc(p.name):''}${obj.type==='service'?` · ${STATUS[obj.status]}`:''} <a href="#" onclick="editDoc('${obj.id}');return false">открыть</a>`,9000); }
+  if(coll==='quotes'&&can('view:kp')) popShow(`<b>${esc(who)}</b> — новое КП ${esc(obj.number)} ${esc(kpCusName(obj))} <a href="#" onclick="kpOpen('${obj.id}');return false">открыть</a>`,9000);
+}
+/* перетаскивание и сворачивание окна помощника */
+function aiDragInit(){ const p=$('#aiPanel'), h=p?.querySelector('.aih'); if(!h||h._drag) return; h._drag=1;
+  try{ const pos=JSON.parse(localStorage.getItem('vzr_ai_pos')||'null'); if(pos){ p.style.left=Math.min(pos.x,innerWidth-200)+'px'; p.style.top=Math.max(0,Math.min(pos.y,innerHeight-60))+'px'; p.style.right='auto'; p.style.bottom='auto'; if(pos.w) p.style.width=pos.w+'px'; if(pos.h) p.style.height=pos.h+'px'; } }catch(e){}
+  h.onpointerdown=e=>{ if(e.target.closest('button')) return; const r=p.getBoundingClientRect(), dx=e.clientX-r.left, dy=e.clientY-r.top; h.setPointerCapture(e.pointerId);
+    h.onpointermove=ev=>{ p.style.left=Math.max(0,Math.min(innerWidth-120,ev.clientX-dx))+'px'; p.style.top=Math.max(0,Math.min(innerHeight-44,ev.clientY-dy))+'px'; p.style.right='auto'; p.style.bottom='auto'; };
+    h.onpointerup=()=>{ h.onpointermove=null; aiPosSave(); }; };
+  new ResizeObserver(()=>{ if(AI.open&&!p.classList.contains('min')) aiPosSave(); }).observe(p); }
+function aiPosSave(){ const p=$('#aiPanel'), r=p.getBoundingClientRect(); if(p.style.left) localStorage.setItem('vzr_ai_pos',JSON.stringify({x:r.left,y:r.top,w:r.width,h:p.classList.contains('min')?undefined:r.height})); }
+function aiMin(){ $('#aiPanel').classList.toggle('min'); }
+document.addEventListener('keydown',e=>{ if(!ME||!can('ai:use')) return; if(e.key==='F2'||(e.ctrlKey&&e.key==='/')){ e.preventDefault(); aiToggle(); } });
 
 /* ============================================================
    СТАРТ
@@ -2185,6 +2406,7 @@ function aiMount(){ if($('#aiBtn')) return;
   if(Store.mode==='local') await authLocal();
   await AutoSave.init(); aiMount();
   render();
+  setTimeout(()=>briefPop(),1200);
 })();
 document.addEventListener('keydown',e=>{ if(e.key==='Insert'&&!$('#dlg').open) nav('new:service'); });
 </script>

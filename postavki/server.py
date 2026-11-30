@@ -27,11 +27,35 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
 COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes"}
-ROLES = {"admin", "manager", "employee"}
-# Поля настроек, которые меняет только администратор (реквизиты, печать, подпись)
-PROTECTED_SETTINGS = {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
-                      "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
-                      "backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin"}
+# ---------- Права (те же названия, что в программе: Сервис → Пользователи и права) ----------
+DOC_TYPES = ["receipt", "return", "payment", "refund", "opening", "service", "sale", "creturn", "cpay", "copening",
+             "defect", "writeoff", "transfer", "stockopen"]
+REF_COLLS = ["customers", "suppliers", "items", "services", "warehouses", "employees", "currencies"]
+VIEWS = ["home", "journal", "catalog", "jobs", "debtors", "act:cus", "rep:emp", "rep:sales", "rep:settle", "act:sup", "rep:vat",
+         "rep:stock", "rep:move", "kp", "import", "network"]
+ALL_PERMS = ([f"view:{v}" for v in VIEWS] + [f"view:ref:{c}" for c in REF_COLLS] + [f"edit:{c}" for c in REF_COLLS] + ["delref"]
+             + [f"doc:{t}" for t in DOC_TYPES] + [f"del:{t}" for t in DOC_TYPES] + ["kp:edit", "kp:del", "see:money", "set:prices",
+             "set:company", "set:server", "backup", "restore", "ai:use", "ai:act"])
+STOCK_DOCS = ["receipt", "return", "defect", "writeoff", "transfer", "stockopen"]
+DEFAULT_ROLES = {
+    "admin": {"name": "Администратор", "desc": "Всё, включая пользователей и права. Права администратора изменить нельзя", "fixed": True, "perms": []},
+    "manager": {"name": "Менеджер", "desc": "Все документы, справочники, отчёты, импорт, каталог и КП",
+                "perms": [p for p in ALL_PERMS if p not in ("set:company", "set:server", "restore")]},
+    "storekeeper": {"name": "Заведующий складом", "desc": "Приход, возврат поставщику, брак, списание, перемещение, остатки и номенклатура",
+                    "perms": ["view:home", "view:journal", "view:catalog", "view:rep:stock", "view:rep:move", "view:ref:items", "view:ref:warehouses",
+                              "view:ref:suppliers", "view:ref:services"] + [f"doc:{t}" for t in STOCK_DOCS] + ["edit:items", "edit:warehouses", "ai:use"]},
+    "employee": {"name": "Сотрудник", "desc": "Заказ-наряды и журнал работ, покупатели, каталог, КП",
+                 "perms": ["view:jobs", "view:catalog", "view:kp", "view:ref:customers", "view:ref:services", "view:ref:items", "doc:service",
+                           "edit:customers", "kp:edit", "ai:use", "ai:act"]},
+}
+# Поля настроек и право, которое нужно, чтобы их менять
+SET_FIELDS = {
+    "set:company": {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
+                    "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit"},
+    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin"},
+    "set:prices": {"catRate", "catMarkup", "kpPrices", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
+}
+FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
 SESSION_TTL = 14 * 24 * 3600
 PREFIX = {"receipt": "ПТ", "return": "ВП", "payment": "ОП", "refund": "ВД", "opening": "НП", "service": "ЗН", "sale": "РН",
           "creturn": "ВК", "cpay": "ПП", "copening": "НД", "defect": "АБ", "writeoff": "РТ", "transfer": "ПМ", "stockopen": "ОТ"}
@@ -100,32 +124,66 @@ class Store:
         row = self.db.execute("SELECT json FROM obj WHERE coll=? AND id=? AND deleted=0", (coll, oid)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def allowed_put(self, role, coll, obj):
-        """Права на запись: администратор — всё; менеджер — всё, кроме реквизитов/печати в настройках;
-        сотрудник — только заказ-наряды, покупатели и коммерческие предложения."""
+    # ---------- роли ----------
+    def roles(self):
+        saved = self.meta("roles", None) or {}
+        out = json.loads(json.dumps(DEFAULT_ROLES))
+        for k, r in saved.items():
+            if k == "admin" or not isinstance(r, dict) or not isinstance(r.get("perms"), list):
+                continue
+            out[k] = {"name": str(r.get("name") or k)[:60], "desc": str(r.get("desc") or "")[:300],
+                      "perms": [p for p in r["perms"] if p in ALL_PERMS]}
+        return out
+
+    def perms(self, role):
+        return set(ALL_PERMS) if role == "admin" else set(self.roles().get(role, {}).get("perms", []))
+
+    def allowed_put(self, role, coll, obj, perms=None):
+        """Права на запись проверяются здесь, на сервере, по таблице прав ролей."""
         if role == "admin":
             return obj
+        P = perms if perms is not None else self.perms(role)
         if coll == "settings":
-            if role != "manager":
-                return None
             old = self._get("settings", "main") or {}
-            merged = dict(obj)
-            for k in PROTECTED_SETTINGS:
-                if k in old: merged[k] = old[k]
-                else: merged.pop(k, None)
+            merged = dict(old)
+            for k in set(obj) | set(old):
+                if k == "id":
+                    continue
+                need = FIELD_PERM.get(k)
+                allowed = (need in P) if need else bool(P & {"set:prices", "set:company", "set:server", "backup", "restore"})
+                if obj.get(k) != old.get(k):
+                    if not allowed:
+                        return None
+                    if k in obj: merged[k] = obj[k]
+                    else: merged.pop(k, None)
+            merged["id"] = "main"
             return merged
-        if role == "manager":
-            return obj
-        if coll in ("customers", "quotes"):
-            return obj
+        if coll in REF_COLLS:
+            return obj if f"edit:{coll}" in P else None
+        if coll == "quotes":
+            return obj if "kp:edit" in P else None
         if coll == "docs":
             old = self._get("docs", str(obj.get("id")))
-            if obj.get("type") == "service" and (old is None or old.get("type") == "service"):
+            if f"doc:{obj.get('type')}" in P and (old is None or f"doc:{old.get('type')}" in P):
                 return obj
         return None
 
+    def allowed_del(self, role, coll, oid, perms=None):
+        if role == "admin":
+            return coll != "settings"
+        P = perms if perms is not None else self.perms(role)
+        if coll == "docs":
+            old = self._get("docs", oid)
+            return old is None or f"del:{old.get('type')}" in P
+        if coll == "quotes":
+            return "kp:del" in P
+        if coll in REF_COLLS:
+            return "delref" in P
+        return False
+
     def sync(self, puts, dels, role="admin"):
         fixes, rejected = [], []
+        perms = self.perms(role) if role != "admin" else None
         with self.lock:
             rev = self.rev()
             for p in puts:
@@ -133,7 +191,7 @@ class Store:
                 oid = str(obj.get("id") or "")
                 if coll not in COLLS or not oid:
                     continue
-                obj = self.allowed_put(role, coll, obj)
+                obj = self.allowed_put(role, coll, obj, perms)
                 if obj is None:
                     rejected.append({"coll": coll, "id": oid})
                     continue
@@ -151,7 +209,7 @@ class Store:
                                 (coll, oid, json.dumps(obj, ensure_ascii=False), rev))
             for d in dels:
                 if d.get("coll") in COLLS:
-                    if role == "employee" or (role == "manager" and d.get("coll") == "settings"):
+                    if not self.allowed_del(role, d.get("coll"), str(d.get("id")), perms):
                         rejected.append({"coll": d.get("coll"), "id": d.get("id")})
                         continue
                     rev += 1
@@ -197,6 +255,27 @@ class Store:
     def _user_row(self, r):
         return {"id": r[0], "login": r[1], "name": r[2], "role": r[3], "empId": r[4] or "", "active": bool(r[5])}
 
+    def save_roles(self, roles):
+        if not isinstance(roles, dict):
+            return "Неверные данные"
+        clean = {}
+        for k, r in roles.items():
+            if k == "admin" or not isinstance(r, dict):
+                continue
+            if not re.fullmatch(r"[A-Za-z0-9_]{2,40}", k):
+                return "Неверный код роли"
+            clean[k] = {"name": str(r.get("name") or k).strip()[:60], "desc": str(r.get("desc") or "")[:300],
+                        "perms": [p for p in (r.get("perms") or []) if p in ALL_PERMS]}
+        with self.lock:
+            used = {row[0] for row in self.db.execute("SELECT DISTINCT role FROM users")}
+        missing = [u for u in used if u != "admin" and u not in clean]
+        if missing:
+            return "Есть пользователи с удаляемой ролью — сначала смените им роль"
+        self.set_meta("roles", clean)
+        self.users_ver = getattr(self, "users_ver", 0) + 1
+        self.notify()
+        return None
+
     def users(self):
         with self.lock:
             return [self._user_row(r) for r in self.db.execute("SELECT id, login, name, role, emp_id, active FROM users ORDER BY login")]
@@ -206,7 +285,7 @@ class Store:
         role = u.get("role")
         if not re.fullmatch(r"[\w.\-@]{2,40}", login):
             return "Логин: 2–40 символов (буквы, цифры, точка, дефис)"
-        if role not in ROLES:
+        if role not in self.roles():
             return "Неизвестная роль"
         pw = u.get("password") or ""
         with self.lock:
@@ -544,6 +623,9 @@ def make_handler(store):
         def user(self):
             return store.session_user(self.token())
 
+        def me_payload(self, me):
+            return {"user": me, "roles": store.roles()}
+
         def body(self):
             length = int(self.headers.get("Content-Length") or 0)
             if length > 50_000_000: return None
@@ -565,7 +647,9 @@ def make_handler(store):
                 return self.send(200, {"ok": True, "auth": True})
             me = self.user()
             if u.path == "/api/me":
-                return self.send(200, {"user": me}) if me else self.send(401, {"setup": not store.has_users()})
+                return self.send(200, self.me_payload(me)) if me else self.send(401, {"setup": not store.has_users()})
+            if u.path == "/api/roles":
+                return self.send(200, {"roles": store.roles()})
             if not me:
                 return self.send(401, {"error": "auth"})
             if u.path == "/api/users":
@@ -580,11 +664,12 @@ def make_handler(store):
                 if wait and not self.user():              # пока ждали, пользователя отключили или сменили пароль
                     return self.send(401, {"error": "auth"})
                 res["kat"] = store.kat_ver
+                res["uv"] = getattr(store, "users_ver", 0)
                 return self.send(200, res)
             if u.path == "/api/ai/status":
                 return self.send(200, ai_status(store))
             if u.path == "/api/status":
-                if me["role"] != "admin":
+                if "set:server" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
                 return self.send(200, {"backup": store.meta("backup"), "rates": store.meta("rates"), "catalog": store.meta("catalog"),
                                        "ai": ai_status(store), "here": str(HERE), "db": str(Path(store.path).resolve())})
@@ -602,7 +687,8 @@ def make_handler(store):
                 err = store.save_user({"login": body.get("login"), "name": body.get("name"), "role": "admin", "password": body.get("password")})
                 if err: return self.send(400, {"error": err})
                 uid = store.check_login(body.get("login"), body.get("password"))
-                return self.send(200, {"user": store.session_user(tok := store.new_session(uid))}, cookie=tok)
+                tok = store.new_session(uid)
+                return self.send(200, self.me_payload(store.session_user(tok)), cookie=tok)
             if path == "/api/login":
                 f = FAILS.get(ip, [0, 0])
                 if f[1] > time.time():
@@ -616,7 +702,7 @@ def make_handler(store):
                     return self.send(401, {"error": "Неверный логин или пароль"})
                 FAILS.pop(ip, None)
                 tok = store.new_session(uid)
-                return self.send(200, {"user": store.session_user(tok)}, cookie=tok)
+                return self.send(200, self.me_payload(store.session_user(tok)), cookie=tok)
             if path == "/api/logout":
                 store.end_session(self.token())
                 return self.send(200, {"ok": True}, cookie="")
@@ -626,10 +712,17 @@ def make_handler(store):
             if path == "/api/sync":
                 return self.send(200, store.sync(body.get("puts") or [], body.get("dels") or [], me["role"]))
             if path == "/api/ai":
+                if "ai:use" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Помощник недоступен для вашей роли"})
                 code, res = ai_call(store, me, body)
                 return self.send(code, res)
-            if path in ("/api/backup/now", "/api/catalog/rebuild", "/api/rates/update", "/api/ai/config", "/api/dir/check"):
+            if path == "/api/roles":
                 if me["role"] != "admin":
+                    return self.send(403, {"error": "Права меняет только администратор"})
+                err = store.save_roles(body.get("roles"))
+                return self.send(400 if err else 200, {"error": err} if err else {"ok": True, "roles": store.roles()})
+            if path in ("/api/backup/now", "/api/catalog/rebuild", "/api/rates/update", "/api/ai/config", "/api/dir/check"):
+                if "set:server" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
                 if path == "/api/backup/now":
                     err = backup_now(store, "вручную")
