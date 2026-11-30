@@ -3,35 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Взаиморасчёты с поставщиками</title>
+<title>Учёт: поставщики, должники, склад</title>
 <style>
-:root{--bg:#f3f4f6;--panel:#fff;--text:#1f2329;--muted:#6b7280;--line:#e2e5ea;--acc:#E30613;--acc2:#b8000f;--soft:#fdecee;--ok:#15803d;--warn:#b45309;--side:#2b2d33;--sideText:#d7d9de;--r:8px}
+:root{--bg:#f3f4f6;--panel:#fff;--text:#1f2329;--muted:#6b7280;--line:#e2e5ea;--acc:#E30613;--acc2:#b8000f;--soft:#fdecee;--ok:#15803d;--side:#2b2d33;--sideText:#d7d9de;--r:8px}
 *{box-sizing:border-box}
 body{margin:0;font:14px/1.4 "Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
-aside{width:230px;background:var(--side);color:var(--sideText);flex:none;display:flex;flex-direction:column}
-aside .brand{padding:14px 16px;font-weight:700;color:#fff;border-bottom:1px solid #3a3d45}
+aside{width:240px;background:var(--side);color:var(--sideText);flex:none;display:flex;flex-direction:column;height:100vh}
+aside .brand{padding:12px 16px;font-weight:700;color:#fff;border-bottom:1px solid #3a3d45}
 aside .brand small{display:block;font-weight:400;color:#9aa0aa;font-size:12px;margin-top:2px}
-aside nav{padding:6px 0;overflow:auto;flex:1}
-aside .grp{padding:12px 16px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8b909a}
-aside a{display:block;padding:7px 16px;color:var(--sideText);text-decoration:none;cursor:pointer;border-left:3px solid transparent}
+aside .user{padding:8px 16px;border-bottom:1px solid #3a3d45;font-size:12px;color:#aeb3bc}
+aside .user select{width:100%;margin-top:3px;background:#3a3d45;color:#fff;border-color:#4a4d55}
+aside .mode{font-size:11px;margin-top:4px}
+aside nav{padding:4px 0 20px;overflow:auto;flex:1}
+aside .grp{padding:12px 16px 3px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8b909a}
+aside a{display:block;padding:6px 16px;color:var(--sideText);text-decoration:none;cursor:pointer;border-left:3px solid transparent;font-size:13.5px}
 aside a:hover{background:#363941}
 aside a.on{background:#3b3e47;border-left-color:var(--acc);color:#fff}
 main{flex:1;min-width:0;padding:18px 22px 40px;overflow:auto;height:100vh}
-h1{font-size:20px;margin:0 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+h1{font-size:20px;margin:0 0 14px}
 h2{font-size:16px;margin:18px 0 8px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .bar .sp{flex:1}
-button,.btn{font:inherit;border:1px solid var(--line);background:#fff;color:var(--text);padding:6px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
+button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--text);padding:6px 12px;border-radius:6px;cursor:pointer;white-space:nowrap}
 button:hover{border-color:#b9bec7}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 button.pri:hover{background:var(--acc2)}
 button.del{color:#b91c1c}
-button.sm{padding:3px 8px;font-size:12px}
+button.sm{padding:2px 8px;font-size:12px}
 input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:#fff;color:var(--text)}
 input:focus,select:focus,textarea:focus{outline:2px solid #f6a3aa;border-color:var(--acc)}
 input.num{text-align:right}
 label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
 label.f>*{color:var(--text);font-size:14px}
+label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
 .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin-bottom:12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
 .kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:16px}
@@ -45,51 +49,72 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
 tfoot td{font-weight:700;background:#f8f9fb}
 .neg{color:#b91c1c}.pos{color:var(--ok)}.mut{color:var(--muted)}
 .tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;border:1px solid currentColor;white-space:nowrap}
-.t-receipt{color:#1d4ed8}.t-return{color:#9333ea}.t-payment{color:#15803d}.t-refund{color:#0e7490}.t-defect{color:#b45309}.t-writeoff{color:#6b7280}.t-opening{color:#111}
-.lines input{width:100%;min-width:60px}
+.c-sup{color:#1d4ed8}.c-cus{color:#be185d}.c-money{color:#15803d}.c-stock{color:#b45309}.c-open{color:#111}
+.st-accepted{color:#6b7280}.st-work{color:#1d4ed8}.st-done{color:#15803d}.st-issued{color:#065f46;background:#ecfdf5}.st-cancel{color:#9ca3af;text-decoration:line-through}
+.lines input,.lines select{width:100%;min-width:60px}
 .lines td{padding:3px 4px}
 .tot{display:flex;gap:18px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px;font-size:15px}
 .tot b{font-variant-numeric:tabular-nums}
-dialog{border:none;border-radius:12px;padding:0;width:min(1100px,96vw);max-height:94vh;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog{border:none;border-radius:12px;padding:0;width:min(1150px,97vw);max-height:95vh;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 dialog::backdrop{background:rgba(15,18,25,.45)}
-.dh{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);background:#fafbfc;position:sticky;top:0;z-index:2}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);background:#fafbfc}
 .dh h3{margin:0;font-size:17px}
-.db{padding:14px 18px 18px;overflow:auto;max-height:calc(94vh - 112px)}
-.df{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:#fafbfc}
+.db{padding:14px 18px 18px;overflow:auto;max-height:calc(95vh - 112px)}
+.df{display:flex;gap:8px;justify-content:flex-end;padding:10px 18px;border-top:1px solid var(--line);background:#fafbfc;flex-wrap:wrap}
 .hint{font-size:12px;color:var(--muted)}
-.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;z-index:99}
+.sec{font-weight:600;margin:14px 0 6px;font-size:14px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;z-index:99;max-width:90vw}
 .toast.on{opacity:1}.toast.err{background:#b91c1c}
 .warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:8px 12px;border-radius:8px;margin-bottom:12px}
-@media (max-width:800px){body{flex-direction:column}aside{width:100%}aside nav{display:flex;flex-wrap:wrap}main{height:auto}}
+.infobox{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;padding:10px 14px;border-radius:8px;margin-bottom:12px}
+@media (max-width:800px){body{flex-direction:column}aside{width:100%;height:auto}main{height:auto}}
 @media print{aside,.bar,.noprint{display:none!important}main{padding:0;height:auto}body{background:#fff}}
 </style>
 </head>
 <body>
 <aside>
-  <div class="brand" id="brand">Взаиморасчёты<small>с поставщиками</small></div>
+  <div class="brand" id="brand"></div>
+  <div class="user" id="userbox"></div>
   <nav id="nav"></nav>
 </aside>
-<main id="main"></main>
+<main id="main"><p style="padding:20px">Загрузка…</p></main>
 <dialog id="dlg"><div class="dh"><h3 id="dlgT"></h3><button onclick="closeDlg()">✕</button></div><div class="db" id="dlgB"></div><div class="df" id="dlgF"></div></dialog>
 <div class="toast" id="toast"></div>
-<datalist id="dlItems"></datalist>
+<datalist id="dlItems"></datalist><datalist id="dlServices"></datalist>
 <script>
 'use strict';
-/* =================== ДАННЫЕ =================== */
+/* ============================================================
+   ВИДЫ ДОКУМЕНТОВ
+   side: sup — расчёты с поставщиком, cus — с покупателем
+   goods: строки товаров; priced: строки с ценой и НДС; money: только сумма; cur: валюта
+   ============================================================ */
 const TYPES = {
-  receipt: {name:'Поступление товаров', short:'Приход', pre:'ПТ', goods:true},
-  return:  {name:'Возврат поставщику', short:'Возврат', pre:'ВП', goods:true},
-  defect:  {name:'Акт о браке', short:'Брак', pre:'АБ', goods:true},
-  writeoff:{name:'Расход / списание товаров', short:'Расход', pre:'РТ', goods:true},
-  payment: {name:'Оплата поставщику', short:'Оплата', pre:'ОП', goods:false},
-  refund:  {name:'Возврат денег от поставщика', short:'Возврат денег', pre:'ВД', goods:false},
-  opening: {name:'Ввод начальных остатков', short:'Нач. остаток', pre:'НО', goods:false},
+  receipt:  {name:'Поступление товаров', short:'Приход', pre:'ПТ', side:'sup', goods:true, priced:true, cur:true, cls:'c-sup'},
+  return:   {name:'Возврат поставщику', short:'Возврат пост.', pre:'ВП', side:'sup', goods:true, priced:true, cur:true, cls:'c-sup'},
+  payment:  {name:'Оплата поставщику', short:'Оплата пост.', pre:'ОП', side:'sup', money:true, cur:true, cls:'c-money'},
+  refund:   {name:'Возврат денег от поставщика', short:'Возврат денег', pre:'ВД', side:'sup', money:true, cur:true, cls:'c-money'},
+  opening:  {name:'Начальный долг/аванс поставщика', short:'Нач. сальдо пост.', pre:'НП', side:'sup', money:true, cur:true, open:true, cls:'c-open'},
+  service:  {name:'Заказ-наряд (работы, заправка, ремонт)', short:'Работы', pre:'ЗН', side:'cus', service:true, cls:'c-cus'},
+  sale:     {name:'Реализация товаров', short:'Продажа', pre:'РН', side:'cus', goods:true, priced:true, cur:true, cls:'c-cus'},
+  creturn:  {name:'Возврат от покупателя', short:'Возврат пок.', pre:'ВК', side:'cus', goods:true, priced:true, cls:'c-cus'},
+  cpay:     {name:'Оплата от покупателя', short:'Оплата пок.', pre:'ПП', side:'cus', money:true, cur:true, cls:'c-money'},
+  copening: {name:'Начальный долг покупателя', short:'Нач. долг пок.', pre:'НД', side:'cus', money:true, open:true, cls:'c-open'},
+  defect:   {name:'Акт о браке', short:'Брак', pre:'АБ', goods:true, cls:'c-stock'},
+  writeoff: {name:'Расход / списание товаров', short:'Списание', pre:'РТ', goods:true, cls:'c-stock'},
+  transfer: {name:'Перемещение между складами', short:'Перемещение', pre:'ПМ', goods:true, cls:'c-stock'},
+  stockopen:{name:'Ввод начальных остатков товаров', short:'Нач. остатки', pre:'ОТ', goods:true, priced:true, cls:'c-open'},
 };
 const PAY = {cash:'Наличные', bank:'Безналичные'};
 const VATM = {incl:'Цена включает НДС', excl:'НДС сверху', none:'Без НДС'};
-let S = null; // state
-const blank = () => ({ver:1, settings:{company:'Моя фирма', inn:'', vat:12, currency:'сум', costNoVat:true, lastBackup:null},
-  suppliers:[], items:[], docs:[], seq:{}});
+const STATUS = {accepted:'Принят', work:'В работе', done:'Выполнен', issued:'Выдан', cancel:'Отменён'};
+const BILLED = s => s==='done' || s==='issued';      // заказ-наряд начисляет долг и списывает материалы
+const KIND = {budget:'Бюджетная организация', company:'Организация', person:'Физ. лицо'};
+const COLLS = ['suppliers','customers','items','services','warehouses','employees','currencies','docs'];
+
+let S = null;
+const blankSettings = () => ({company:'Моя фирма', inn:'', address:'', phone:'', bank:'', account:'', mfo:'', oked:'', director:'', accountant:'', vat:12, currency:'сум', costNoVat:true, lastBackup:null});
+const blank = () => ({ver:2, settings:blankSettings(), suppliers:[], customers:[], items:[], services:[],
+  warehouses:[{id:'wh_main', name:'Основной склад'}], employees:[], currencies:[], docs:[]});
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const r2 = x => Math.round((+x||0)*100)/100;
@@ -97,24 +122,77 @@ const fmt = (x, d=2) => (+x||0).toLocaleString('ru-RU',{minimumFractionDigits:d,
 const fq = x => (+x||0).toLocaleString('ru-RU',{maximumFractionDigits:3});
 const fd = s => s ? s.split('-').reverse().join('.') : '';
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const num = v => { const x = parseFloat(String(v??'').replace(/\s/g,'').replace(',','.')); return isFinite(x)?x:0; };
+const num = v => { const x = parseFloat(String(v??'').replace(/[\s  ]/g,'').replace(',','.')); return isFinite(x)?x:0; };
 const $ = s => document.querySelector(s);
-const sup = id => S.suppliers.find(x=>x.id===id);
-const itm = id => S.items.find(x=>x.id===id);
+const byId = (coll,id) => S[coll].find(x=>x.id===id);
+const sup = id => byId('suppliers',id), cus = id => byId('customers',id), itm = id => byId('items',id), srv = id => byId('services',id), wh = id => byId('warehouses',id), emp = id => byId('employees',id);
+const party = d => TYPES[d.type].side==='sup' ? sup(d.supplierId) : TYPES[d.type].side==='cus' ? cus(d.customerId) : null;
+const daysBetween = (a,b) => Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+const addDays = (s,n) => { const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+const monthStart = () => today().slice(0,8)+'01';
+const sortBy = (arr,k='name') => arr.slice().sort((a,b)=>String(a[k]).localeCompare(String(b[k]),'ru'));
 
-/* ---- хранилище IndexedDB (с запасным localStorage) ---- */
-const DB = {
-  db:null,
-  open(){ return new Promise(res=>{ try{ const r=indexedDB.open('vzaimoraschety',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>{this.db=r.result;res();}; r.onerror=()=>res(); }catch(e){res();} }); },
-  get(){ return new Promise(res=>{ if(!this.db){ try{res(JSON.parse(localStorage.getItem('vzr_state')||'null'));}catch(e){res(null);} return; }
-    const t=this.db.transaction('kv').objectStore('kv').get('state'); t.onsuccess=()=>res(t.result||null); t.onerror=()=>res(null); }); },
-  put(v){ return new Promise(res=>{ const js=JSON.stringify(v); try{localStorage.setItem('vzr_state_mirror_ts', new Date().toISOString());}catch(e){}
-    if(!this.db){ try{localStorage.setItem('vzr_state',js);}catch(e){toast('Не удалось сохранить!',1);} res(); return; }
-    const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(JSON.parse(js),'state'); tx.oncomplete=res; tx.onerror=()=>{toast('Ошибка сохранения',1);res();}; }); }
+/* ============================================================
+   ХРАНЕНИЕ: офлайн (IndexedDB) или сетевой режим (server.py)
+   ============================================================ */
+const Store = {
+  mode:'local', db:null, rev:0, shadow:null, pollTimer:null, pendingRender:false,
+  async init(){
+    if(location.protocol.startsWith('http')){
+      try{ const r=await fetch('api/ping',{cache:'no-store'}); if(r.ok){ this.mode='server'; return this.loadServer(); } }catch(e){}
+    }
+    await new Promise(res=>{ try{ const r=indexedDB.open('vzaimoraschety',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>{this.db=r.result;res();}; r.onerror=()=>res(); }catch(e){res();} });
+    let st=null;
+    if(this.db) st=await new Promise(res=>{ const t=this.db.transaction('kv').objectStore('kv').get('state'); t.onsuccess=()=>res(t.result||null); t.onerror=()=>res(null); });
+    else { try{ st=JSON.parse(localStorage.getItem('vzr_state')||'null'); }catch(e){} }
+    if(navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    return st;
+  },
+  async loadServer(){
+    const r=await (await fetch('api/all',{cache:'no-store'})).json(); this.rev=r.rev;
+    const st={ver:2, settings:null};
+    COLLS.forEach(c=>st[c]=r.data[c]||[]);
+    st.settings=(r.data.settings||[]).find(x=>x.id==='main')||null;
+    if(st.settings) delete st.settings.id;
+    this.pollTimer=setInterval(()=>this.poll(),4000);
+    return st;
+  },
+  snap(o=S){ const m={}; COLLS.forEach(c=>{ m[c]=new Map((o[c]||[]).map(x=>[x.id,JSON.stringify(x)])); }); m.settings=JSON.stringify(o.settings); return m; },
+  async save(){
+    if(this.mode==='local'){
+      if(this.db){ await new Promise(res=>{ const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(JSON.parse(JSON.stringify(S)),'state'); tx.oncomplete=res; tx.onerror=()=>{toast('Ошибка сохранения!',1);res();}; }); }
+      else { try{ localStorage.setItem('vzr_state',JSON.stringify(S)); }catch(e){ toast('Не удалось сохранить!',1); } }
+      return;
+    }
+    const puts=[], dels=[];
+    COLLS.forEach(c=>{ const old=this.shadow[c], seen=new Set();
+      S[c].forEach(o=>{ seen.add(o.id); const js=JSON.stringify(o); if(old.get(o.id)!==js) puts.push({coll:c,obj:o}); });
+      old.forEach((_,id)=>{ if(!seen.has(id)) dels.push({coll:c,id}); }); });
+    if(JSON.stringify(S.settings)!==this.shadow.settings) puts.push({coll:'settings',obj:{...S.settings,id:'main'}});
+    if(!puts.length && !dels.length) return;
+    try{
+      const r=await (await fetch('api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({puts,dels})})).json();
+      (r.fixes||[]).forEach(f=>{ const d=S.docs.find(x=>x.id===f.id); if(d){ d.number=f.number; toast('Номер документа изменён на '+f.number+' (номер был занят)'); } });
+      this.shadow=this.snap();
+    }catch(e){ toast('Нет связи с сервером — изменения не сохранены!',1); }
+  },
+  async poll(){
+    try{
+      const r=await (await fetch('api/changes?since='+this.rev,{cache:'no-store'})).json();
+      if(!r.puts.length && !r.dels.length){ this.rev=r.rev; return; }
+      r.puts.forEach(({coll,obj})=>{ if(coll==='settings'){ const o={...obj}; delete o.id; S.settings=Object.assign(blankSettings(),o); return; }
+        const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else a.push(obj); });
+      r.dels.forEach(({coll,id})=>{ if(S[coll]) S[coll]=S[coll].filter(x=>x.id!==id); });
+      this.rev=r.rev; this.shadow=this.snap();
+      if($('#dlg').open) this.pendingRender=true; else render();
+    }catch(e){}
+  }
 };
-const save = () => DB.put(S);
+const save = () => Store.save();
 
-/* =================== РАСЧЁТЫ =================== */
+/* ============================================================
+   РАСЧЁТЫ
+   ============================================================ */
 function lineCalc(qty, price, mode, rate){
   const base = r2(num(qty)*num(price)); let net, vat, tot;
   if(mode==='incl'){ tot=base; vat=r2(base*rate/(100+rate)); net=r2(tot-vat); }
@@ -122,404 +200,754 @@ function lineCalc(qty, price, mode, rate){
   else { net=tot=base; vat=0; }
   return {net, vat, tot};
 }
+/* Все строки документа с ценой: для заказ-наряда — работы + оплачиваемые материалы */
+function pricedLines(d){
+  if(d.type==='service') return [...(d.works||[]).map(w=>({qty:w.qty,price:w.price})), ...(d.materials||[]).filter(m=>num(m.price)>0).map(m=>({qty:m.qty,price:m.price}))];
+  if(TYPES[d.type].priced) return d.lines||[];
+  return [];
+}
+/* Итоги в базовой валюте (сум). rate — курс валюты документа */
 function docTotals(d){
-  if(!TYPES[d.type].goods) return {net:num(d.amount), vat:0, tot:num(d.amount), qty:0};
-  const rate = num(d.vatRate ?? S.settings.vat); let net=0,vat=0,tot=0,qty=0;
-  for(const l of d.lines||[]){ const c=lineCalc(l.qty,l.price,d.vatMode||'incl',rate); net+=c.net; vat+=c.vat; tot+=c.tot; qty+=num(l.qty); }
-  return {net:r2(net), vat:r2(vat), tot:r2(tot), qty};
+  const T=TYPES[d.type], k=num(d.rate)||1;
+  if(T.money) return {net:r2(num(d.amount)*k), vat:0, tot:r2(num(d.amount)*k), qty:0, cur:num(d.amount)};
+  const rate=num(d.vatRate ?? S.settings.vat), mode = d.type==='stockopen' ? 'none' : (d.vatMode||'incl');
+  let net=0,vat=0,tot=0,qty=0;
+  for(const l of pricedLines(d)){ const c=lineCalc(l.qty,l.price,mode,rate); net+=c.net; vat+=c.vat; tot+=c.tot; }
+  for(const l of (d.lines||[])) qty+=num(l.qty);
+  if(d.type==='service') (d.works||[]).forEach(w=>qty+=num(w.qty));
+  return {net:r2(net*k), vat:r2(vat*k), tot:r2(tot*k), qty, cur:r2(tot)};
 }
 const sortDocs = arr => arr.slice().sort((a,b)=> a.date<b.date?-1: a.date>b.date?1: (a.created||0)-(b.created||0));
-/* Влияние документа на долг перед поставщиком (+ увеличивает наш долг) */
-function debtEffect(d){
+/* Влияние на долг: поставщик — (+) мы должны больше; покупатель — (+) он должен нам больше */
+function effect(d){
+  const T=TYPES[d.type]; if(!T.side) return 0;
+  if(d.type==='service' && !BILLED(d.status)) return 0;
   const t=docTotals(d).tot;
   switch(d.type){
-    case 'receipt': return t;
-    case 'return': return -t;
-    case 'payment': return -t;
-    case 'refund': return t;
-    case 'opening': return num(d.amount)*(d.dir==='advance'?-1:1);
-    default: return 0;
+    case 'receipt': case 'refund': case 'sale': case 'service': return t;
+    case 'return': case 'payment': case 'creturn': case 'cpay': return -t;
+    case 'opening': case 'copening': return t*(d.dir==='advance'?-1:1);
   }
+  return 0;
 }
-/* Остатки товаров (средняя себестоимость), по дату включительно */
+const partyId = d => TYPES[d.type].side==='sup' ? d.supplierId : d.customerId;
+/* Остатки: по товару (общая средняя себестоимость) и по складам */
 function stock(toDate){
-  const st={}; const rate=num(S.settings.vat);
-  const g=id=> st[id]||(st[id]={good:0,bad:0,val:0,in:0,out:0});
+  const st={}; const g=id=> st[id]||(st[id]={good:0,bad:0,val:0,wh:{}});
+  const W=(s,w)=> s.wh[w]||(s.wh[w]={good:0,bad:0});
   for(const d of sortDocs(S.docs)){
     if(toDate && d.date>toDate) break;
-    if(!TYPES[d.type].goods) continue;
-    for(const l of d.lines||[]){
-      if(!l.itemId) continue; const s=g(l.itemId), q=num(l.qty);
-      const c=lineCalc(q,l.price,d.vatMode||'incl',num(d.vatRate??rate));
+    const T=TYPES[d.type];
+    let lines = d.lines||[];
+    if(d.type==='service'){ if(!BILLED(d.status)) continue; lines=d.materials||[]; }
+    else if(!T.goods) continue;
+    const k=num(d.rate)||1, rate=num(d.vatRate??S.settings.vat);
+    for(const l of lines){
+      if(!l.itemId) continue; const s=g(l.itemId), q=num(l.qty), w=W(s,d.whId||'wh_main');
       const avg=(s.good+s.bad)>0? s.val/(s.good+s.bad):0;
-      if(d.type==='receipt'){ s.good+=q; s.in+=q; s.val+= S.settings.costNoVat? c.net : c.tot; }
-      else if(d.type==='return'){ if(d.fromDefect) s.bad-=q; else s.good-=q; s.out+=q; s.val-=avg*q; }
-      else if(d.type==='writeoff'){ s.good-=q; s.out+=q; s.val-=avg*q; }
-      else if(d.type==='defect'){ s.good-=q; s.bad+=q; }
+      switch(d.type){
+        case 'receipt': { const c=lineCalc(q,l.price,d.vatMode||'incl',rate); w.good+=q; s.good+=q; s.val+=(S.settings.costNoVat?c.net:c.tot)*k; break; }
+        case 'stockopen': w.good+=q; s.good+=q; s.val+=q*num(l.price); break;
+        case 'return': if(d.fromDefect){w.bad-=q;s.bad-=q;} else {w.good-=q;s.good-=q;} s.val-=avg*q; break;
+        case 'writeoff': case 'sale': case 'service': w.good-=q; s.good-=q; s.val-=avg*q; break;
+        case 'defect': w.good-=q; w.bad+=q; s.good-=q; s.bad+=q; break;
+        case 'transfer': { const w2=W(s,d.toWhId); w.good-=q; w2.good+=q; break; }
+        case 'creturn': { const c=lineCalc(q,l.price,d.vatMode||'incl',rate); w.good+=q; s.good+=q; s.val+= avg>0? avg*q : c.net; break; }
+      }
       if(Math.abs(s.good+s.bad)<1e-9) s.val=0;
     }
   }
   return st;
 }
-/* Взаиморасчёты по поставщику за период */
-function settle(supId, from, to){
-  let open=0, inc=0, dec=0, recCash=0, recBank=0, payCash=0, payBank=0, vat=0, ret=0;
+/* Взаиморасчёты с контрагентом за период */
+function settle(side, id, from, to){
+  let open=0, inc=0, dec=0; const by={rec:{cash:0,bank:0}, pay:{cash:0,bank:0}}; let vat=0, ret=0, lastPay=null;
   const rows=[];
   for(const d of sortDocs(S.docs)){
-    if(d.supplierId!==supId) continue; const e=debtEffect(d); if(!e && d.type!=='receipt') continue;
+    if(TYPES[d.type].side!==side || partyId(d)!==id) continue;
     if(to && d.date>to) continue;
+    const e=effect(d); if(!e) continue;
     if(from && d.date<from){ open+=e; continue; }
     const t=docTotals(d);
     if(e>0) inc+=e; else dec+=-e;
-    if(d.type==='receipt'){ if(d.pay==='cash') recCash+=t.tot; else recBank+=t.tot; vat+=t.vat; }
-    if(d.type==='payment'){ if(d.pay==='cash') payCash+=t.tot; else payBank+=t.tot; }
-    if(d.type==='return') ret+=t.tot;
+    if(['receipt','sale','service'].includes(d.type)){ by.rec[d.pay==='cash'?'cash':'bank']+=t.tot; vat+=t.vat; }
+    if(['payment','cpay'].includes(d.type)){ by.pay[d.pay==='cash'?'cash':'bank']+=t.tot; lastPay=d.date; }
+    if(['return','creturn'].includes(d.type)) ret+=t.tot;
     rows.push({d,e});
   }
-  return {open:r2(open), inc:r2(inc), dec:r2(dec), close:r2(open+inc-dec), recCash:r2(recCash), recBank:r2(recBank), payCash:r2(payCash), payBank:r2(payBank), vat:r2(vat), ret:r2(ret), rows};
+  return {open:r2(open), inc:r2(inc), dec:r2(dec), close:r2(open+inc-dec), by, vat:r2(vat), ret:r2(ret), rows, lastPay};
 }
-const balTxt = v => v>0.004? `<span class="neg">Долг ${fmt(v)}</span>` : v<-0.004? `<span class="pos">Аванс ${fmt(-v)}</span>` : '<span class="mut">0,00</span>';
+/* Старение долга покупателя (FIFO: оплаты гасят самые старые начисления) */
+function aging(cid, asOf){
+  asOf=asOf||today(); const charges=[]; let credit=0;
+  for(const d of sortDocs(S.docs)){ if(TYPES[d.type].side!=='cus'||d.customerId!==cid||d.date>asOf) continue; const e=effect(d); if(e>0) charges.push({d,left:e}); else credit+=-e; }
+  for(const c of charges){ const x=Math.min(c.left,credit); c.left-=x; credit-=x; }
+  const b={a:0,b:0,c:0,d:0,total:0,oldest:null,open:[]};
+  for(const c of charges){ if(c.left<0.005) continue; const age=daysBetween(c.d.date,asOf); b.total+=c.left; b.open.push({...c,age});
+    if(age<=30) b.a+=c.left; else if(age<=60) b.b+=c.left; else if(age<=90) b.c+=c.left; else b.d+=c.left; if(!b.oldest||c.d.date<b.oldest) b.oldest=c.d.date; }
+  b.prepaid=r2(credit); return b;
+}
+const balSup = v => v>0.004? `<span class="neg">Долг ${fmt(v)}</span>` : v<-0.004? `<span class="pos">Аванс ${fmt(-v)}</span>` : '<span class="mut">0,00</span>';
+const balCus = v => v>0.004? `<span class="neg">Должен ${fmt(v)}</span>` : v<-0.004? `<span class="pos">Предоплата ${fmt(-v)}</span>` : '<span class="mut">0,00</span>';
+const bal = (side,v) => side==='sup'? balSup(v) : balCus(v);
 
-/* =================== UI ОБЩЕЕ =================== */
-function toast(m,err){ const t=$('#toast'); t.textContent=m; t.className='toast on'+(err?' err':''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast',2600); }
+/* Сумма прописью (сум, тийин) */
+function words(n){
+  const ones=[['','один','два','три','четыре','пять','шесть','семь','восемь','девять'],['','одна','две','три','четыре','пять','шесть','семь','восемь','девять']];
+  const teens=['десять','одиннадцать','двенадцать','тринадцать','четырнадцать','пятнадцать','шестнадцать','семнадцать','восемнадцать','девятнадцать'];
+  const tens=['','','двадцать','тридцать','сорок','пятьдесят','шестьдесят','семьдесят','восемьдесят','девяносто'];
+  const hund=['','сто','двести','триста','четыреста','пятьсот','шестьсот','семьсот','восемьсот','девятьсот'];
+  const forms=[['','',''],['тысяча','тысячи','тысяч'],['миллион','миллиона','миллионов'],['миллиард','миллиарда','миллиардов']];
+  const plural=(n,f)=>{ n%=100; if(n>=11&&n<=19) return f[2]; n%=10; return n===1?f[0]:(n>=2&&n<=4)?f[1]:f[2]; };
+  let int=Math.floor(Math.abs(n)), tiyin=Math.round((Math.abs(n)-int)*100); if(int===0) return 'ноль сум '+String(tiyin).padStart(2,'0')+' тийин';
+  const parts=[]; let i=0;
+  while(int>0){ const tri=int%1000; if(tri){ const h=Math.floor(tri/100), t=Math.floor(tri%100/10), o=tri%10; const w=[hund[h]];
+      if(t===1) w.push(teens[o]); else { w.push(tens[t]); w.push(ones[i===1?1:0][o]); }
+      if(i>0) w.push(plural(tri,forms[i])); parts.unshift(w.filter(Boolean).join(' ')); }
+    int=Math.floor(int/1000); i++; }
+  const s=parts.join(' '); return s.charAt(0).toUpperCase()+s.slice(1)+' сум '+String(tiyin).padStart(2,'0')+' тийин';
+}
+
+/* ============================================================
+   UI ОБЩЕЕ
+   ============================================================ */
+function toast(m,err){ const t=$('#toast'); t.textContent=m; t.className='toast on'+(err?' err':''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast',3000); }
 function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').innerHTML=body; $('#dlgF').innerHTML=foot||''; if(!$('#dlg').open) $('#dlg').showModal(); }
-function closeDlg(){ $('#dlg').close(); }
+function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
-  ['Главное',[['home','Рабочий стол']]],
-  ['Документы',[['journal','Журнал документов'],['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:refund','+ Возврат денег'],['new:opening','+ Начальные остатки']]],
-  ['Отчёты',[['rep:settle','Взаиморасчёты'],['rep:act','Акт сверки'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам'],['rep:vat','НДС и формы оплаты']]],
-  ['Справочники',[['suppliers','Поставщики'],['items','Номенклатура']]],
-  ['Сервис',[['settings','Настройки и резервная копия']]],
+  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов']]],
+  ['Покупатели и должники',[['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
+  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['rep:vat','НДС и формы оплаты']]],
+  ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам']]],
+  ['Справочники',[['ref:customers','Покупатели'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
+  ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['network','Работа по сети']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){
-  if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; }
-  view=v; viewArg=arg; render();
-}
+function nav(v,arg){ if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; render(); $('#main').scrollTop=0; }
+const curUser = () => localStorage.getItem('vzr_user')||'';
 function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>`<div class="grp">${g}</div>`+its.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join('')).join('');
-  $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Взаиморасчёты с поставщиками</small>`;
+  $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
+  $('#userbox').innerHTML = `Пользователь:<select onchange="localStorage.setItem('vzr_user',this.value);render()"><option value="">— не выбран —</option>${sortBy(S.employees).map(e=>`<option value="${e.id}" ${e.id===curUser()?'selected':''}>${esc(e.name)}</option>`).join('')}</select>
+   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div>`;
 }
 function render(){
   renderNav();
-  const m=$('#main');
-  const V={home:vHome, journal:vJournal, suppliers:vSuppliers, items:vItems, settings:vSettings,
-    'rep:settle':vSettle, 'rep:act':vAct, 'rep:stock':vStock, 'rep:move':vMove, 'rep:vat':vVat};
-  m.innerHTML = (V[view]||vHome)();
-  refreshDatalist();
+  const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
+    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
+    import:vImport, settings:vSettings, network:vNetwork};
+  $('#main').innerHTML = view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)();
+  $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
+  $('#dlServices').innerHTML = S.services.map(i=>`<option value="${esc(i.name)}">`).join('');
 }
-function refreshDatalist(){ $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join(''); }
-const supOptions = (sel, all) => (all?`<option value="">— все поставщики —</option>`:`<option value="">— выберите —</option>`)+S.suppliers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
-const monthStart = () => today().slice(0,8)+'01';
+const opts = (arr, sel, empty='— выберите —') => (empty!==null?`<option value="">${empty}</option>`:'')+sortBy(arr).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
+const whOpts = sel => sortBy(S.warehouses).map(w=>`<option value="${w.id}" ${w.id===sel?'selected':''}>${esc(w.name)}</option>`).join('');
+const curOpts = sel => `<option value="">${esc(S.settings.currency)} (основная)</option>`+S.currencies.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('');
+let rf={from:monthStart(), to:today()};
+const period = () => `<input type="date" value="${rf.from}" onchange="rf.from=this.value;render()"> — <input type="date" value="${rf.to}" onchange="rf.to=this.value;render()">`;
 
-/* =================== РАБОЧИЙ СТОЛ =================== */
+/* ============================================================
+   РАБОЧИЙ СТОЛ
+   ============================================================ */
 function vHome(){
-  let debt=0, adv=0, nDebt=0;
-  const list = S.suppliers.map(s=>({s, b:settle(s.id).close})).sort((a,b)=>b.b-a.b);
-  list.forEach(x=>{ if(x.b>0){debt+=x.b;nDebt++;} else adv+=-x.b; });
-  const st=stock(); let val=0, bad=0; Object.entries(st).forEach(([id,s])=>{val+=s.val; bad+=s.bad;});
-  const ms=monthStart(); let mRec=0, mPay=0;
-  S.docs.forEach(d=>{ if(d.date>=ms){ if(d.type==='receipt') mRec+=docTotals(d).tot; if(d.type==='payment') mPay+=num(d.amount);} });
-  const backupWarn = (!S.settings.lastBackup || (Date.now()-new Date(S.settings.lastBackup))>7*864e5) && S.docs.length ? `<div class="warnbox">Резервная копия не делалась больше недели. <button class="sm" onclick="exportJSON()">Сохранить копию сейчас</button></div>`:'';
-  return `<h1>Рабочий стол</h1>${backupWarn}
+  let sDebt=0, sAdv=0, cDebt=0, overdue=0, nDebtors=0;
+  S.suppliers.forEach(s=>{ const b=settle('sup',s.id).close; if(b>0) sDebt+=b; else sAdv+=-b; });
+  const debtors=S.customers.map(c=>({c, a:aging(c.id)})).filter(x=>x.a.total>0.004).sort((a,b)=>b.a.total-a.a.total);
+  debtors.forEach(x=>{ cDebt+=x.a.total; overdue+=x.a.c+x.a.d; nDebtors++; });
+  const ms=monthStart(); let mJobs=0, mJobsSum=0, open=0;
+  S.docs.forEach(d=>{ if(d.type!=='service') return; if(['accepted','work'].includes(d.status)) open++; if(d.date>=ms&&BILLED(d.status)){ mJobs++; mJobsSum+=docTotals(d).tot; } });
+  const backupWarn = Store.mode==='local' && (!S.settings.lastBackup || (Date.now()-new Date(S.settings.lastBackup))>7*864e5) && S.docs.length ? `<div class="warnbox">Резервная копия не делалась больше недели. <button class="sm" onclick="exportJSON()">Сохранить копию сейчас</button></div>`:'';
+  const noUser = !curUser() && S.employees.length ? `<div class="infobox">Выберите себя в поле «Пользователь» слева — тогда в документах будет видно, кто их оформил.</div>` : '';
+  return `<h1>Рабочий стол</h1>${backupWarn}${noUser}
   <div class="kpis">
-    <div class="card kpi"><div class="l">Наш долг поставщикам</div><div class="v neg">${fmt(debt)}</div><div class="hint">${nDebt} поставщ.</div></div>
-    <div class="card kpi"><div class="l">Авансы поставщикам</div><div class="v pos">${fmt(adv)}</div></div>
-    <div class="card kpi"><div class="l">Приход за месяц</div><div class="v">${fmt(mRec)}</div></div>
-    <div class="card kpi"><div class="l">Оплачено за месяц</div><div class="v">${fmt(mPay)}</div></div>
-    <div class="card kpi"><div class="l">Стоимость остатков</div><div class="v">${fmt(val)}</div><div class="hint">${S.settings.costNoVat?'без НДС':'с НДС'}</div></div>
-    <div class="card kpi"><div class="l">Брак на складе, ед.</div><div class="v ${bad>0?'neg':''}">${fq(bad)}</div></div>
+    <div class="card kpi"><div class="l">Нам должны (должники)</div><div class="v neg">${fmt(cDebt)}</div><div class="hint">${nDebtors} организ., из них >60 дн.: ${fmt(overdue,0)}</div></div>
+    <div class="card kpi"><div class="l">Мы должны поставщикам</div><div class="v">${fmt(sDebt)}</div><div class="hint">авансы поставщикам: ${fmt(sAdv,0)}</div></div>
+    <div class="card kpi"><div class="l">Работ выполнено за месяц</div><div class="v">${mJobs}</div><div class="hint">на сумму ${fmt(mJobsSum,0)}</div></div>
+    <div class="card kpi"><div class="l">Заказов в работе</div><div class="v">${open}</div><div class="hint">статус «Принят» / «В работе»</div></div>
   </div>
-  <div class="bar"><button class="pri" onclick="nav('new:receipt')">+ Поступление</button><button onclick="nav('new:payment')">+ Оплата</button><button onclick="nav('new:return')">+ Возврат</button><button onclick="nav('new:defect')">+ Брак</button><button onclick="nav('new:writeoff')">+ Расход</button></div>
-  <h2>Расчёты с поставщиками</h2>
-  ${list.length? `<div class="tw"><table><thead><tr><th>Поставщик</th><th>Телефон</th><th class="n">Сальдо</th><th></th></tr></thead><tbody>
-  ${list.map(x=>`<tr class="click" onclick="nav('rep:act','${x.s.id}')"><td>${esc(x.s.name)}</td><td>${esc(x.s.phone||'')}</td><td class="n">${balTxt(x.b)}</td><td class="mut">акт сверки →</td></tr>`).join('')}</tbody></table></div>`
-  : `<div class="card">Начните с добавления поставщиков и товаров: <button onclick="nav('suppliers')">Поставщики</button> <button onclick="nav('items')">Номенклатура</button> <button onclick="loadDemo()">Загрузить пример данных</button></div>`}
-  <h2>Последние документы</h2>${docTable(sortDocs(S.docs).reverse().slice(0,10))}`;
+  <div class="bar"><button class="pri" onclick="nav('new:service')">+ Заказ-наряд (работы)</button><button onclick="nav('new:cpay')">+ Оплата от покупателя</button><button onclick="nav('new:sale')">+ Реализация</button><button onclick="nav('new:receipt')">+ Поступление</button><button onclick="nav('new:payment')">+ Оплата поставщику</button></div>
+  <h2>Главные должники</h2>
+  ${debtors.length? `<div class="tw"><table><thead><tr><th>Организация</th><th class="n">Долг</th><th class="n">из них старше 60 дн.</th><th>Самый старый долг</th><th></th></tr></thead><tbody>
+  ${debtors.slice(0,10).map(x=>`<tr class="click" onclick="nav('act:cus','${x.c.id}')"><td>${esc(x.c.name)}</td><td class="n neg">${fmt(x.a.total)}</td><td class="n">${x.a.c+x.a.d?fmt(x.a.c+x.a.d):''}</td><td>${fd(x.a.oldest)} <span class="mut">(${daysBetween(x.a.oldest,today())} дн.)</span></td><td class="mut">акт сверки →</td></tr>`).join('')}</tbody></table></div>`
+  : `<div class="card mut">Должников нет. ${S.docs.length?'':`Начните со справочников или <button onclick="loadDemo()">загрузите пример данных</button>.`}</div>`}
+  <h2>Последние документы</h2>${docTable(sortDocs(S.docs).reverse().slice(0,12))}`;
 }
 
-/* =================== ЖУРНАЛ =================== */
-let jf={type:'',sup:'',from:'',to:'',q:''};
+/* ============================================================
+   ЖУРНАЛЫ
+   ============================================================ */
+let jf={type:'',party:'',from:'',to:'',q:''};
 function vJournal(){
-  let docs=sortDocs(S.docs).reverse().filter(d=>(!jf.type||d.type===jf.type)&&(!jf.sup||d.supplierId===jf.sup)&&(!jf.from||d.date>=jf.from)&&(!jf.to||d.date<=jf.to));
-  if(jf.q){ const q=jf.q.toLowerCase(); docs=docs.filter(d=>(d.number+' '+(d.comment||'')+' '+(sup(d.supplierId)?.name||'')+' '+(d.lines||[]).map(l=>itm(l.itemId)?.name||'').join(' ')).toLowerCase().includes(q)); }
+  let docs=sortDocs(S.docs).reverse().filter(d=>(!jf.type||d.type===jf.type)&&(!jf.party||partyId(d)===jf.party)&&(!jf.from||d.date>=jf.from)&&(!jf.to||d.date<=jf.to));
+  if(jf.q){ const q=jf.q.toLowerCase(); docs=docs.filter(d=>docText(d).includes(q)); }
   return `<h1>Журнал документов</h1>
   <div class="bar">
     <select onchange="jf.type=this.value;render()"><option value="">Все виды</option>${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${jf.type===k?'selected':''}>${v.name}</option>`).join('')}</select>
-    <select onchange="jf.sup=this.value;render()">${supOptions(jf.sup,true)}</select>
+    <select onchange="jf.party=this.value;render()"><option value="">— все контрагенты —</option><optgroup label="Покупатели">${opts(S.customers,jf.party,null)}</optgroup><optgroup label="Поставщики">${opts(S.suppliers,jf.party,null)}</optgroup></select>
     <input type="date" value="${jf.from}" onchange="jf.from=this.value;render()"> — <input type="date" value="${jf.to}" onchange="jf.to=this.value;render()">
     <input placeholder="Поиск…" value="${esc(jf.q)}" onchange="jf.q=this.value;render()">
-    <span class="sp"></span><button class="pri" onclick="nav('new:receipt')">+ Создать</button>
   </div>${docTable(docs, true)}`;
 }
+const docText = d => (d.number+' '+(d.comment||'')+' '+(party(d)?.name||'')+' '+(d.lines||[]).map(l=>itm(l.itemId)?.name||'').join(' ')+' '+(d.works||[]).map(w=>(srv(w.serviceId)?.name||'')+' '+(w.device||'')).join(' ')).toLowerCase();
 function docTable(docs, foot){
   if(!docs.length) return '<div class="card mut">Документов нет</div>';
-  let sum=0;
-  const rows=docs.map(d=>{ const t=docTotals(d); sum+=t.tot; const T=TYPES[d.type];
-    return `<tr class="click" onclick="editDoc('${d.id}')"><td>${fd(d.date)}</td><td><span class="tag t-${d.type}">${T.short}</span></td><td>${esc(d.number)}</td>
-    <td>${esc(sup(d.supplierId)?.name||'')}</td><td>${d.pay?PAY[d.pay]:''}</td><td class="n">${['writeoff','defect'].includes(d.type)?`<span class="mut">${fq(t.qty)} ед.</span>`:fmt(t.tot)}</td><td class="n mut">${t.vat?fmt(t.vat):''}</td><td class="mut">${esc(d.comment||'')}</td></tr>`;}).join('');
-  return `<div class="tw"><table><thead><tr><th>Дата</th><th>Вид</th><th>Номер</th><th>Поставщик</th><th>Оплата</th><th class="n">Сумма</th><th class="n">НДС</th><th>Комментарий</th></tr></thead><tbody>${rows}</tbody>${foot?`<tfoot><tr><td colspan="5">Документов: ${docs.length}</td><td class="n">${fmt(sum)}</td><td colspan="2"></td></tr></tfoot>`:''}</table></div>`;
+  const rows=docs.map(d=>{ const t=docTotals(d), T=TYPES[d.type]; const amt = T.priced||T.money||d.type==='service' ? fmt(t.tot) : `<span class="mut">${fq(t.qty)} ед.</span>`;
+    return `<tr class="click" onclick="editDoc('${d.id}')"><td>${fd(d.date)}</td><td><span class="tag ${T.cls}">${T.short}</span>${d.type==='service'?` <span class="tag st-${d.status}">${STATUS[d.status]}</span>`:''}</td><td>${esc(d.number)}</td>
+    <td>${esc(party(d)?.name||'')}</td><td>${d.pay?PAY[d.pay]:''}</td><td class="n">${amt}</td><td class="mut">${esc(emp(d.authorId)?.name||'')}</td><td class="mut">${esc(d.comment||'')}</td></tr>`;}).join('');
+  return `<div class="tw"><table><thead><tr><th>Дата</th><th>Вид</th><th>Номер</th><th>Контрагент</th><th>Оплата</th><th class="n">Сумма</th><th>Оформил</th><th>Комментарий</th></tr></thead><tbody>${rows}</tbody>${foot?`<tfoot><tr><td colspan="8">Документов: ${docs.length}</td></tr></tfoot>`:''}</table></div>`;
 }
+/* Журнал работ — главный экран сотрудника приёмки */
+let jb={status:'',cus:'',master:'',from:'',to:'',q:'',unpaid:false};
+function vJobs(){
+  let docs=sortDocs(S.docs.filter(d=>d.type==='service')).reverse()
+    .filter(d=>(!jb.status||d.status===jb.status)&&(!jb.cus||d.customerId===jb.cus)&&(!jb.master||d.masterId===jb.master)&&(!jb.from||d.date>=jb.from)&&(!jb.to||d.date<=jb.to));
+  if(jb.q){ const q=jb.q.toLowerCase(); docs=docs.filter(d=>docText(d).includes(q)); }
+  const unpaidSet=new Set(); S.customers.forEach(c=>aging(c.id).open.forEach(o=>unpaidSet.add(o.d.id)));
+  if(jb.unpaid) docs=docs.filter(d=>unpaidSet.has(d.id));
+  let sum=0;
+  const rows=docs.map(d=>{ const t=docTotals(d); if(BILLED(d.status)) sum+=t.tot;
+    const works=(d.works||[]).map(w=>`${esc(srv(w.serviceId)?.name||'')}${w.device?` <span class="mut">(${esc(w.device)})</span>`:''}${num(w.qty)>1?' ×'+fq(w.qty):''}`).join('<br>');
+    return `<tr><td class="click" onclick="editDoc('${d.id}')">${fd(d.date)}<br><span class="mut">${esc(d.number)}</span></td><td class="click" onclick="editDoc('${d.id}')"><b>${esc(cus(d.customerId)?.name||'')}</b></td><td>${works}</td>
+    <td>${esc(emp(d.masterId)?.name||'')}</td><td class="mut">${esc(emp(d.authorId)?.name||'')}</td><td class="n">${fmt(t.tot)}</td>
+    <td><select class="sm" onchange="setStatus('${d.id}',this.value)">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${d.status===k?'selected':''}>${v}</option>`).join('')}</select></td>
+    <td>${BILLED(d.status)?(unpaidSet.has(d.id)?'<span class="neg">не оплачен</span>':'<span class="pos">оплачен</span>'):'<span class="mut">—</span>'}</td>
+    <td class="noprint"><button class="sm" onclick="printDoc('${d.id}','act')">Акт</button> <button class="sm" onclick="printDoc('${d.id}','invoice')">Счёт</button></td></tr>`;}).join('');
+  return `<h1>Журнал работ: заправка и ремонт</h1>
+  <div class="bar"><button class="pri" onclick="nav('new:service')">+ Новый заказ-наряд</button>
+    <select onchange="jb.status=this.value;render()"><option value="">Все статусы</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${jb.status===k?'selected':''}>${v}</option>`).join('')}</select>
+    <select onchange="jb.cus=this.value;render()">${opts(S.customers,jb.cus,'— все организации —')}</select>
+    <select onchange="jb.master=this.value;render()">${opts(S.employees,jb.master,'— все исполнители —')}</select>
+    <input type="date" value="${jb.from}" onchange="jb.from=this.value;render()"> — <input type="date" value="${jb.to}" onchange="jb.to=this.value;render()">
+    <input placeholder="Поиск: модель, инв. №…" value="${esc(jb.q)}" onchange="jb.q=this.value;render()">
+    <label class="chk"><input type="checkbox" ${jb.unpaid?'checked':''} onchange="jb.unpaid=this.checked;render()"> только неоплаченные</label>
+    <span class="sp"></span><button onclick="csvTable('rep','zhurnal_rabot')">Excel</button></div>
+  ${docs.length?`<div class="tw"><table id="rep"><thead><tr><th>Дата / №</th><th>Организация</th><th>Работы (устройство)</th><th>Исполнитель</th><th>Принял</th><th class="n">Сумма</th><th>Статус</th><th>Оплата</th><th class="noprint"></th></tr></thead><tbody>${rows}</tbody>
+  <tfoot><tr><td colspan="5">Заказов: ${docs.length}</td><td class="n">${fmt(sum)}</td><td colspan="3"></td></tr></tfoot></table></div>`:'<div class="card mut">Заказ-нарядов нет</div>'}
+  <p class="hint">Долг начисляется, а материалы списываются со склада, когда заказ в статусе «Выполнен» или «Выдан». «Принят» и «В работе» — ещё не начислены.</p>`;
+}
+function setStatus(id,s){ const d=S.docs.find(x=>x.id===id); const old=d.status; d.status=s;
+  if(BILLED(s)&&!BILLED(old)){ const err=stockCheck(d); if(err){ d.status=old; toast(err,1); render(); return; } }
+  d.editedBy=curUser(); save(); render(); toast('Статус: '+STATUS[s]); }
 
-/* =================== ДОКУМЕНТ =================== */
-let D=null; // редактируемый документ
-function nextNum(type){ const p=TYPES[type].pre; const n=(S.seq[type]||0)+1; return {n, s:`${p}-${String(n).padStart(5,'0')}`}; }
+/* ============================================================
+   ДОКУМЕНТ: создание и редактирование
+   ============================================================ */
+let D=null;
+function nextNum(type){ const p=TYPES[type].pre; let n=0; S.docs.forEach(d=>{ if(d.type===type){ const m=/(\d+)\s*$/.exec(d.number||''); if(m) n=Math.max(n,+m[1]); } }); return `${p}-${String(n+1).padStart(5,'0')}`; }
 function editDoc(id, type){
   if(id){ D=JSON.parse(JSON.stringify(S.docs.find(d=>d.id===id))); }
-  else { const nn=nextNum(type); D={id:null,type,number:nn.s,date:today(),supplierId:'',pay:'bank',vatMode:'incl',vatRate:num(S.settings.vat),lines:[],amount:'',comment:'',reason:'Брак',fromDefect:false,dir:'debt'};
-    if(TYPES[type].goods) D.lines=[{itemId:'',qty:'',price:''}]; }
+  else { D={id:null,type,number:nextNum(type),date:today(),supplierId:'',customerId:'',pay:'bank',vatMode:'incl',vatRate:num(S.settings.vat),
+      whId:S.warehouses[0]?.id||'wh_main',toWhId:'',curId:'',rate:1,lines:[],amount:'',comment:'',reason:'Брак',fromDefect:true,dir:'debt'};
+    if(TYPES[type].goods) D.lines=[{itemId:'',qty:'',price:''}];
+    if(type==='service'){ D.status='done'; D.masterId=curUser(); D.works=[{serviceId:'',device:'',qty:1,price:''}]; D.materials=[]; D.pay='bank'; }
+    if(type==='stockopen') D.vatMode='none';
+  }
   renderDoc();
 }
 function renderDoc(){
-  const T=TYPES[D.type], g=T.goods;
-  const needSup = !['writeoff'].includes(D.type) && !(D.type==='defect');
-  let h=`<div class="grid">
-    <label class="f">Номер<input value="${esc(D.number)}" onchange="D.number=this.value"></label>
-    <label class="f">Дата<input type="date" value="${D.date}" onchange="D.date=this.value"></label>
-    <label class="f">Поставщик${needSup?' *':' (необязательно)'}<select onchange="D.supplierId=this.value;fillPrices();renderDoc()">${supOptions(D.supplierId)}</select></label>`;
-  if(['receipt','return','payment','refund'].includes(D.type)) h+=`<label class="f">Форма оплаты<select onchange="D.pay=this.value;fillPrices();renderDoc()">${Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${D.pay===k?'selected':''}>${v}</option>`).join('')}</select></label>`;
-  if(['receipt','return'].includes(D.type)) h+=`<label class="f">НДС<select onchange="D.vatMode=this.value;renderDoc()">${Object.entries(VATM).map(([k,v])=>`<option value="${k}" ${D.vatMode===k?'selected':''}>${v}</option>`).join('')}</select></label>
-    <label class="f">Ставка НДС, %<input class="num" value="${D.vatRate}" onchange="D.vatRate=num(this.value);renderDoc()"></label>`;
-  if(D.type==='return') h+=`<label class="f">Причина<select onchange="D.reason=this.value;D.fromDefect=this.value==='Брак';renderDoc()">${['Брак','Пересорт','Излишки','Не подошло','Прочее'].map(r=>`<option ${D.reason===r?'selected':''}>${r}</option>`).join('')}</select></label>
-    <label class="f">Списать с остатка<select onchange="D.fromDefect=this.value==='1'"><option value="1" ${D.fromDefect?'selected':''}>Бракованного</option><option value="0" ${!D.fromDefect?'selected':''}>Годного</option></select></label>`;
-  if(D.type==='opening') h+=`<label class="f">Вид остатка<select onchange="D.dir=this.value"><option value="debt" ${D.dir==='debt'?'selected':''}>Наш долг поставщику</option><option value="advance" ${D.dir==='advance'?'selected':''}>Аванс (поставщик должен нам)</option></select></label>`;
-  if(!g) h+=`<label class="f">Сумма *<input class="num" value="${D.amount}" onchange="D.amount=num(this.value)" placeholder="0,00"></label>`;
-  h+=`</div>`;
-  if(D.type==='payment' && D.supplierId){ const b=settle(D.supplierId).close - (D.id? debtEffect(S.docs.find(x=>x.id===D.id)):0); h+=`<div class="hint" style="margin-bottom:8px">Сальдо до этого документа: ${balTxt(b)}. Если оплата больше долга — разница станет авансом.</div>`; }
-  if(g){
-    const rate=num(D.vatRate), st=stock();
-    h+=`<div class="tw"><table class="lines"><thead><tr><th style="width:34%">Товар</th><th class="n">Кол-во</th><th>Ед.</th><th class="n">Цена</th><th class="n">Сумма без НДС</th><th class="n">НДС</th><th class="n">Всего</th><th class="n">Остаток</th><th></th></tr></thead><tbody>`;
-    D.lines.forEach((l,i)=>{ const it=itm(l.itemId); const c=lineCalc(l.qty,l.price,D.vatMode||'incl',rate); const s=st[l.itemId];
-      const showPrice = ['receipt','return'].includes(D.type);
-      h+=`<tr><td><input list="dlItems" value="${esc(it?.name||l._name||'')}" onchange="setItem(${i},this.value)" placeholder="Начните вводить…"></td>
+  const T=TYPES[D.type], f=[];
+  const sel=(label,inner,onch)=>`<label class="f">${label}<select onchange="${onch}">${inner}</select></label>`;
+  f.push(`<label class="f">Номер<input value="${esc(D.number)}" onchange="D.number=this.value"></label>`);
+  f.push(`<label class="f">Дата<input type="date" value="${D.date}" onchange="D.date=this.value;renderDoc()"></label>`);
+  if(T.side==='sup') f.push(sel('Поставщик *',opts(S.suppliers,D.supplierId),"D.supplierId=this.value;fillPrices();renderDoc()"));
+  if(T.side==='cus') f.push(sel(D.type==='service'?'Организация (заказчик) *':'Покупатель *',opts(S.customers,D.customerId),"D.customerId=this.value;fillPrices();renderDoc()"));
+  if(['defect'].includes(D.type)) f.push(sel('Поставщик (необязательно)',opts(S.suppliers,D.supplierId,'—'),"D.supplierId=this.value"));
+  if(T.goods||D.type==='service') f.push(sel(D.type==='transfer'?'Со склада':'Склад',whOpts(D.whId),"D.whId=this.value;renderDoc()"));
+  if(D.type==='transfer') f.push(sel('На склад *',`<option value="">— выберите —</option>`+whOpts(D.toWhId),"D.toWhId=this.value"));
+  if(['receipt','return','payment','refund','sale','cpay','service','creturn'].includes(D.type)) f.push(sel('Форма оплаты',Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${D.pay===k?'selected':''}>${v}</option>`).join(''),"D.pay=this.value;fillPrices();renderDoc()"));
+  if(T.priced&&D.type!=='stockopen'||D.type==='service'){ f.push(sel('НДС',Object.entries(VATM).map(([k,v])=>`<option value="${k}" ${D.vatMode===k?'selected':''}>${v}</option>`).join(''),"D.vatMode=this.value;renderDoc()"));
+    f.push(`<label class="f">Ставка НДС, %<input class="num" value="${D.vatRate}" onchange="D.vatRate=num(this.value);renderDoc()"></label>`); }
+  if(T.cur && S.currencies.length){ f.push(sel('Валюта',curOpts(D.curId),"D.curId=this.value;D.rate=this.value?num(byId('currencies',this.value).rate):1;renderDoc()"));
+    if(D.curId) f.push(`<label class="f">Курс к ${esc(S.settings.currency)}<input class="num" value="${D.rate}" onchange="D.rate=num(this.value);renderDoc()"></label>`); }
+  if(D.type==='return') f.push(sel('Причина',['Брак','Пересорт','Излишки','Не подошло','Прочее'].map(r=>`<option ${D.reason===r?'selected':''}>${r}</option>`).join(''),"D.reason=this.value;D.fromDefect=this.value==='Брак';renderDoc()"),
+    sel('Списать с остатка',`<option value="1" ${D.fromDefect?'selected':''}>Бракованного</option><option value="0" ${!D.fromDefect?'selected':''}>Годного</option>`,"D.fromDefect=this.value==='1'"));
+  if(D.type==='opening') f.push(sel('Вид остатка',`<option value="debt" ${D.dir!=='advance'?'selected':''}>Мы должны поставщику</option><option value="advance" ${D.dir==='advance'?'selected':''}>Аванс (поставщик должен нам)</option>`,"D.dir=this.value"));
+  if(D.type==='copening') f.push(sel('Вид остатка',`<option value="debt" ${D.dir!=='advance'?'selected':''}>Покупатель должен нам</option><option value="advance" ${D.dir==='advance'?'selected':''}>Предоплата покупателя</option>`,"D.dir=this.value"));
+  if(D.type==='service'){ f.push(sel('Статус',Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${D.status===k?'selected':''}>${v}</option>`).join(''),"D.status=this.value;renderDoc()"));
+    f.push(sel('Исполнитель (мастер)',opts(S.employees,D.masterId,'—'),"D.masterId=this.value"));
+    f.push(`<label class="f">Ответственное лицо заказчика<input value="${esc(D.contact||'')}" onchange="D.contact=this.value" placeholder="ФИО, кто сдал"></label>`); }
+  if(T.money) f.push(`<label class="f">Сумма${D.curId?' (в валюте)':''} *<input class="num" value="${D.amount}" onchange="D.amount=num(this.value);renderDoc()" placeholder="0,00"></label>`);
+  let h=`<div class="grid">${f.join('')}</div>`;
+  if(T.side && partyId(D)){ const b=settle(T.side,partyId(D)).close-(D.id?effect(S.docs.find(x=>x.id===D.id)):0); h+=`<div class="hint" style="margin-bottom:8px">Сальдо до этого документа: ${bal(T.side,b)}${['payment','cpay'].includes(D.type)?'. Если оплата больше долга — разница станет авансом.':''}</div>`; }
+  const st=stock();
+  const stockCell = (itemId, whId) => { const s=st[itemId]?.wh[whId||D.whId]; return s?fq(s.good)+(s.bad?` / брак ${fq(s.bad)}`:''):'0'; };
+  const rate=num(D.vatRate), mode=D.type==='stockopen'?'none':(D.vatMode||'incl');
+  if(D.type==='service'){
+    h+=`<div class="sec">Выполненные работы</div><div class="tw"><table class="lines"><thead><tr><th style="width:32%">Работа / услуга</th><th style="width:26%">Устройство: модель, инв./серийный №</th><th class="n">Кол-во</th><th class="n">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>`;
+    D.works.forEach((w,i)=>{ const c=lineCalc(w.qty,w.price,mode,rate);
+      h+=`<tr><td><input list="dlServices" value="${esc(srv(w.serviceId)?.name||w._name||'')}" onchange="setService(${i},this.value)" placeholder="Заправка картриджа…"></td>
+      <td><input value="${esc(w.device||'')}" onchange="D.works[${i}].device=this.value" placeholder="HP 85A, инв. 0123"></td>
+      <td><input class="num" value="${w.qty}" onchange="D.works[${i}].qty=num(this.value);renderDoc()"></td><td><input class="num" value="${w.price}" onchange="D.works[${i}].price=num(this.value);renderDoc()"></td>
+      <td class="n"><b>${fmt(c.tot)}</b></td><td><button class="sm del" onclick="D.works.splice(${i},1);renderDoc()">✕</button></td></tr>`; });
+    h+=`</tbody></table></div><div class="bar" style="margin-top:6px"><button onclick="D.works.push({serviceId:'',device:'',qty:1,price:''});renderDoc()">+ Работа</button><button onclick="quickRef('services')">+ Новая услуга в справочник</button></div>`;
+    h+=`<div class="sec">Использованные материалы (тонер, фотобарабан, чип…) — списываются со склада</div><div class="tw"><table class="lines"><thead><tr><th style="width:40%">Материал</th><th class="n">Кол-во</th><th>Ед.</th><th class="n">Цена для заказчика</th><th class="n">Сумма</th><th class="n">На складе</th><th></th></tr></thead><tbody>`;
+    D.materials.forEach((m,i)=>{ const it=itm(m.itemId), c=lineCalc(m.qty,m.price,mode,rate);
+      h+=`<tr><td><input list="dlItems" value="${esc(it?.name||m._name||'')}" onchange="setItem('materials',${i},this.value)" placeholder="Тонер…"></td>
+      <td><input class="num" value="${m.qty}" onchange="D.materials[${i}].qty=num(this.value);renderDoc()"></td><td class="mut">${esc(it?.unit||'')}</td>
+      <td><input class="num" value="${m.price}" onchange="D.materials[${i}].price=num(this.value);renderDoc()" placeholder="0 = входит в работу"></td>
+      <td class="n">${fmt(c.tot)}</td><td class="n mut">${m.itemId?stockCell(m.itemId):''}</td><td><button class="sm del" onclick="D.materials.splice(${i},1);renderDoc()">✕</button></td></tr>`; });
+    h+=`</tbody></table></div><div class="bar" style="margin-top:6px"><button onclick="D.materials.push({itemId:'',qty:1,price:0});renderDoc()">+ Материал</button><span class="hint">Цена 0 — материал входит в стоимость работы (только списание со склада).</span></div>`;
+  } else if(T.goods){
+    const priced=T.priced;
+    h+=`<div class="tw"><table class="lines"><thead><tr><th style="width:34%">Товар</th><th class="n">Кол-во</th><th>Ед.</th>${priced?`<th class="n">${D.type==='stockopen'?'Себестоимость':'Цена'}</th><th class="n">Без НДС</th><th class="n">НДС</th><th class="n">Всего</th>`:''}<th class="n">Остаток на складе</th><th></th></tr></thead><tbody>`;
+    D.lines.forEach((l,i)=>{ const it=itm(l.itemId); const c=lineCalc(l.qty,l.price,mode,rate);
+      h+=`<tr><td><input list="dlItems" value="${esc(it?.name||l._name||'')}" onchange="setItem('lines',${i},this.value)" placeholder="Начните вводить…"></td>
       <td><input class="num" value="${l.qty}" onchange="D.lines[${i}].qty=num(this.value);renderDoc()"></td><td class="mut">${esc(it?.unit||'')}</td>
-      <td>${showPrice?`<input class="num" value="${l.price}" onchange="D.lines[${i}].price=num(this.value);renderDoc()">`:'<span class="mut">—</span>'}</td>
-      <td class="n">${showPrice?fmt(c.net):''}</td><td class="n">${showPrice?fmt(c.vat):''}</td><td class="n"><b>${showPrice?fmt(c.tot):''}</b></td>
-      <td class="n mut">${s?fq(s.good)+(s.bad?` / брак ${fq(s.bad)}`:''):''}</td><td><button class="sm del" onclick="D.lines.splice(${i},1);renderDoc()">✕</button></td></tr>`; });
-    h+=`</tbody></table></div><div class="bar" style="margin-top:8px"><button onclick="D.lines.push({itemId:'',qty:'',price:''});renderDoc()">+ Строка</button><button onclick="quickItem()">+ Новый товар</button></div>`;
-    if(['receipt','return'].includes(D.type)){ const t=docTotals(D); h+=`<div class="tot"><span>Кол-во: <b>${fq(t.qty)}</b></span><span>Без НДС: <b>${fmt(t.net)}</b></span><span>НДС ${D.vatRate}%: <b>${fmt(t.vat)}</b></span><span>Итого: <b style="font-size:18px">${fmt(t.tot)}</b></span></div>`; }
+      ${priced?`<td><input class="num" value="${l.price}" onchange="D.lines[${i}].price=num(this.value);renderDoc()"></td><td class="n">${fmt(c.net)}</td><td class="n">${fmt(c.vat)}</td><td class="n"><b>${fmt(c.tot)}</b></td>`:''}
+      <td class="n mut">${l.itemId?stockCell(l.itemId):''}</td><td><button class="sm del" onclick="D.lines.splice(${i},1);renderDoc()">✕</button></td></tr>`; });
+    h+=`</tbody></table></div><div class="bar" style="margin-top:8px"><button onclick="D.lines.push({itemId:'',qty:'',price:''});renderDoc()">+ Строка</button><button onclick="quickRef('items')">+ Новый товар</button></div>`;
   }
+  if(T.priced||D.type==='service'||(T.money&&D.curId)){ const t=docTotals(D);
+    h+=`<div class="tot">${T.money?'':`<span>Без НДС: <b>${fmt(t.net)}</b></span><span>НДС ${D.vatRate}%: <b>${fmt(t.vat)}</b></span>`}<span>Итого: <b style="font-size:18px">${fmt(t.tot)} ${esc(S.settings.currency)}</b></span>${D.curId?`<span class="mut">(${fmt(t.cur)} ${esc(byId('currencies',D.curId)?.name||'')})</span>`:''}</div>`; }
   h+=`<label class="f" style="margin-top:12px">Комментарий<textarea rows="2" onchange="D.comment=this.value">${esc(D.comment||'')}</textarea></label>`;
-  const foot=`${D.id?`<button class="del" onclick="delDoc()">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button onclick="saveDoc(true)">Записать и печать</button><button class="pri" onclick="saveDoc()">Провести и закрыть</button>`;
+  if(D.id) h+=`<p class="hint">Оформил: ${esc(emp(D.authorId)?.name||'—')}${D.editedBy&&D.editedBy!==D.authorId?`, изменил: ${esc(emp(D.editedBy)?.name||'')}`:''}</p>`;
+  const forms=printForms(D.type);
+  const foot=`${D.id?`<button class="del" onclick="delDoc()">Удалить</button><button onclick="copyDoc()">Скопировать</button><span style="flex:1"></span>`:''}${D.id?forms.map(([k,t])=>`<button onclick="printDoc('${D.id}','${k}')">🖨 ${t}</button>`).join(''):''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveDoc()">Провести и закрыть</button>`;
   openDlg(`${T.name}${D.id?' '+D.number:' (новый)'}`, h, foot);
 }
-function setItem(i,name){ const it=S.items.find(x=>x.name.toLowerCase()===name.trim().toLowerCase()); const l=D.lines[i];
-  if(it){ l.itemId=it.id; delete l._name; if(!num(l.qty)) l.qty=1; if(!num(l.price)) l.price=lastPrice(it.id); }
-  else { l.itemId=''; l._name=name; if(name.trim()) toast('Товар не найден — создайте его кнопкой «+ Новый товар»',1); }
-  if(i===D.lines.length-1 && it) D.lines.push({itemId:'',qty:'',price:''});
+function setItem(arr,i,name){ const it=S.items.find(x=>x.name.toLowerCase()===name.trim().toLowerCase()); const l=D[arr][i];
+  if(it){ l.itemId=it.id; delete l._name; if(!num(l.qty)) l.qty=1; if(!num(l.price) && arr==='lines') l.price=autoPrice(it.id); }
+  else { l.itemId=''; l._name=name; if(name.trim()) toast('Товар не найден — добавьте его кнопкой «+ Новый товар»',1); }
+  if(arr==='lines' && i===D.lines.length-1 && it) D.lines.push({itemId:'',qty:'',price:''});
   renderDoc(); }
-function lastPrice(itemId){ // последняя цена прихода у этого поставщика и формы оплаты, иначе из карточки
-  const it=itm(itemId); const docs=sortDocs(S.docs).reverse();
-  for(const d of docs){ if(d.type!=='receipt'||d.id===D.id) continue; if(D.supplierId&&d.supplierId!==D.supplierId) continue; if(d.pay!==D.pay) continue;
+function setService(i,name){ const s=S.services.find(x=>x.name.toLowerCase()===name.trim().toLowerCase()); const w=D.works[i];
+  if(s){ w.serviceId=s.id; delete w._name; if(!num(w.price)) w.price=num(s.price); if(!num(w.qty)) w.qty=1; } else { w.serviceId=''; w._name=name; if(name.trim()) toast('Услуга не найдена — добавьте её в справочник',1); }
+  if(i===D.works.length-1 && s) D.works.push({serviceId:'',device:'',qty:1,price:''});
+  renderDoc(); }
+/* Цена по умолчанию: закупка — последняя цена у поставщика по форме оплаты; продажа — цена продажи */
+function autoPrice(itemId){
+  const it=itm(itemId);
+  if(['sale','creturn'].includes(D.type)) return num(it?.salePrice);
+  if(D.type==='stockopen') return 0;
+  for(const d of sortDocs(S.docs).reverse()){ if(d.type!=='receipt'||d.id===D.id) continue; if(D.supplierId&&d.supplierId!==D.supplierId) continue; if(d.pay!==D.pay) continue;
     const l=(d.lines||[]).find(x=>x.itemId===itemId); if(l) return num(l.price); }
   return D.pay==='cash'? num(it?.priceCash) : num(it?.priceBank);
 }
-function fillPrices(){ if(!TYPES[D.type].goods) return; D.lines.forEach(l=>{ if(l.itemId && !num(l.price)) l.price=lastPrice(l.itemId); }); }
-function quickItem(){ const n=prompt('Наименование нового товара:'); if(!n||!n.trim()) return; if(S.items.some(x=>x.name.toLowerCase()===n.trim().toLowerCase())) return toast('Такой товар уже есть',1);
-  const it={id:uid(),name:n.trim(),unit:'шт',sku:'',priceCash:0,priceBank:0}; S.items.push(it); save(); refreshDatalist();
-  const empty=D.lines.findIndex(l=>!l.itemId); const i= empty>=0? empty : D.lines.push({})-1; D.lines[i]={itemId:it.id,qty:1,price:0}; renderDoc(); }
+function fillPrices(){ if(!TYPES[D.type].goods) return; D.lines.forEach(l=>{ if(l.itemId && !num(l.price)) l.price=autoPrice(l.itemId); }); }
+function quickRef(coll){ const n=prompt(coll==='items'?'Наименование нового товара:':'Наименование услуги/работы:'); if(!n||!n.trim()) return;
+  if(S[coll].some(x=>x.name.toLowerCase()===n.trim().toLowerCase())) return toast('Такая позиция уже есть',1);
+  if(coll==='items'){ const it={id:uid(),name:n.trim(),unit:'шт',sku:'',priceCash:0,priceBank:0,salePrice:0}; S.items.push(it);
+    const arr=D.type==='service'?'materials':'lines'; const i=D[arr].findIndex(l=>!l.itemId); const row={itemId:it.id,qty:1,price:0}; if(i>=0) D[arr][i]=row; else D[arr].push(row); }
+  else { const p=num(prompt('Цена услуги:','0')); const s={id:uid(),name:n.trim(),price:p}; S.services.push(s); const i=D.works.findIndex(w=>!w.serviceId); const row={serviceId:s.id,device:'',qty:1,price:p}; if(i>=0) D.works[i]={...D.works[i],...row,device:D.works[i].device||''}; else D.works.push(row); }
+  save(); render(); renderDoc(); }
+function stockCheck(d){
+  const T=TYPES[d.type]; const out = d.type==='service' ? (BILLED(d.status)?d.materials:[]) : (['return','writeoff','defect','transfer','sale'].includes(d.type)? d.lines : []);
+  if(!out||!out.length) return null;
+  const bak=S.docs; S.docs=bak.filter(x=>x.id!==d.id); const st=stock(d.date); S.docs=bak;
+  const need={}; out.forEach(l=>{ if(l.itemId) need[l.itemId]=(need[l.itemId]||0)+num(l.qty); });
+  for(const [id,q] of Object.entries(need)){ const w=st[id]?.wh[d.whId]||{good:0,bad:0}; const bad=d.type==='return'&&d.fromDefect; const have=bad?w.bad:w.good;
+    if(q>have+1e-9) return `Недостаточно «${itm(id)?.name}»${bad?' (брак)':''} на складе «${wh(d.whId)?.name}»: есть ${fq(have)}, нужно ${fq(q)}`; }
+  return null;
+}
 function validate(d){
   const T=TYPES[d.type];
   if(!d.date) return 'Укажите дату';
-  if(!['writeoff','defect'].includes(d.type) && !d.supplierId) return 'Выберите поставщика';
-  if(T.goods){ d.lines=d.lines.filter(l=>l.itemId&&num(l.qty)); if(!d.lines.length) return 'Добавьте хотя бы одну строку с товаром и количеством';
-    if(d.lines.some(l=>num(l.qty)<0||num(l.price)<0)) return 'Количество и цена не могут быть отрицательными';
-    if(d.type!=='receipt'){ // контроль остатков
-      const others=S.docs.filter(x=>x.id!==d.id); const bak=S.docs; S.docs=others; const st=stock(d.date); S.docs=bak;
-      const need={}; d.lines.forEach(l=>need[l.itemId]=(need[l.itemId]||0)+num(l.qty));
-      for(const [id,q] of Object.entries(need)){ const s=st[id]||{good:0,bad:0}; const have= (d.type==='return'&&d.fromDefect)? s.bad : s.good;
-        if(q>have+1e-9) return `Недостаточно «${itm(id)?.name}» ${d.type==='return'&&d.fromDefect?'(брак)':''}: есть ${fq(have)}, нужно ${fq(q)}`; } }
-  } else if(!(num(d.amount)>0)) return 'Укажите сумму больше нуля';
-  return null;
+  if(T.side==='sup' && !d.supplierId) return 'Выберите поставщика';
+  if(T.side==='cus' && !d.customerId) return d.type==='service'?'Выберите организацию':'Выберите покупателя';
+  if(d.type==='transfer'){ if(!d.toWhId) return 'Выберите склад-получатель'; if(d.toWhId===d.whId) return 'Склады должны различаться'; }
+  if(d.type==='service'){ d.works=d.works.filter(w=>w.serviceId&&num(w.qty)); d.materials=d.materials.filter(m=>m.itemId&&num(m.qty));
+    if(!d.works.length && !d.materials.length) return 'Добавьте хотя бы одну работу'; }
+  else if(T.goods){ d.lines=d.lines.filter(l=>l.itemId&&num(l.qty)); if(!d.lines.length) return 'Добавьте хотя бы одну строку с товаром и количеством'; }
+  else if(!(num(d.amount)>0)) return 'Укажите сумму больше нуля';
+  if((d.lines||[]).concat(d.works||[],d.materials||[]).some(l=>num(l.qty)<0||num(l.price)<0)) return 'Количество и цена не могут быть отрицательными';
+  if(S.docs.some(x=>x.id!==d.id&&x.type===d.type&&x.number===d.number)) return 'Документ с таким номером уже есть';
+  return stockCheck(d);
 }
-function saveDoc(print){
+function saveDoc(){
   const err=validate(D); if(err){ toast(err,1); return; }
-  if(!TYPES[D.type].goods){ D.amount=r2(num(D.amount)); D.lines=[]; }
+  if(TYPES[D.type].money){ D.amount=r2(num(D.amount)); D.lines=[]; }
+  if(!D.curId){ D.rate=1; }
+  D.editedBy=curUser();
   if(D.id){ const i=S.docs.findIndex(x=>x.id===D.id); S.docs[i]=D; }
-  else { D.id=uid(); D.created=Date.now(); const nn=nextNum(D.type); S.seq[D.type]=nn.n; S.docs.push(D); }
-  // запомнить последнюю цену в карточке
-  if(D.type==='receipt') D.lines.forEach(l=>{ const it=itm(l.itemId); if(it){ if(D.pay==='cash') it.priceCash=num(l.price); else it.priceBank=num(l.price);} });
-  save(); closeDlg(); toast('Документ проведён'); const d=D; render(); if(print) printDoc(d.id);
+  else { D.id=uid(); D.created=Date.now(); D.authorId=curUser(); S.docs.push(D); }
+  if(D.type==='receipt') D.lines.forEach(l=>{ const it=itm(l.itemId); if(it&&!D.curId){ if(D.pay==='cash') it.priceCash=num(l.price); else it.priceBank=num(l.price);} });
+  save(); closeDlg(); toast('Документ проведён'); render();
 }
+function copyDoc(){ const c=JSON.parse(JSON.stringify(D)); c.id=null; c.number=nextNum(c.type); c.date=today(); delete c.authorId; delete c.editedBy; if(c.type==='service') c.status='done'; D=c; renderDoc(); toast('Создана копия — проверьте и проведите'); }
 function delDoc(){ if(!confirm('Удалить документ '+D.number+'? Остатки и долги будут пересчитаны.')) return; S.docs=S.docs.filter(x=>x.id!==D.id); save(); closeDlg(); toast('Удалено'); render(); }
 
-/* =================== ПЕЧАТЬ =================== */
+/* ============================================================
+   ПЕЧАТНЫЕ ФОРМЫ
+   ============================================================ */
+function printForms(type){
+  if(type==='service') return [['act','Акт выполненных работ'],['invoice','Счёт на оплату'],['sf','Счёт-фактура']];
+  if(type==='sale') return [['nakl','Накладная'],['invoice','Счёт на оплату'],['sf','Счёт-фактура']];
+  return [['doc','Печать']];
+}
 function printHTML(title, body){
   const w=window.open('','_blank'); if(!w){ toast('Разрешите всплывающие окна для печати',1); return; }
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px Arial,sans-serif;margin:24px;color:#000}h2{margin:0 0 6px;font-size:18px}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #444;padding:4px 6px}th{background:#eee}td.n{text-align:right;white-space:nowrap}.sig{display:flex;justify-content:space-between;margin-top:40px}.sig div{width:45%;border-top:1px solid #000;padding-top:4px}.r{text-align:right}</style></head><body>${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px Arial,sans-serif;margin:24px;color:#000}h2{margin:0 0 6px;font-size:18px;text-align:center}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #444;padding:4px 6px}th{background:#eee}td.n{text-align:right;white-space:nowrap}.sig{display:flex;justify-content:space-between;margin-top:40px;gap:30px}.sig div{flex:1;border-top:1px solid #000;padding-top:4px}.r{text-align:right}.req td{border:none;padding:2px 4px;vertical-align:top}.req{margin-top:0}</style></head><body>${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
   w.document.close();
 }
-function printDoc(id){
-  const d=S.docs.find(x=>x.id===id); const T=TYPES[d.type], t=docTotals(d), s=sup(d.supplierId);
-  let b=`<h2>${T.name} № ${esc(d.number)} от ${fd(d.date)}</h2><div>Организация: <b>${esc(S.settings.company)}</b>${S.settings.inn?', ИНН '+esc(S.settings.inn):''}</div>
-  ${s?`<div>Поставщик: <b>${esc(s.name)}</b>${s.inn?', ИНН '+esc(s.inn):''}${s.contract?', договор '+esc(s.contract):''}</div>`:''}${d.pay?`<div>Форма оплаты: ${PAY[d.pay]}</div>`:''}${d.type==='return'?`<div>Причина возврата: ${esc(d.reason)}</div>`:''}`;
-  if(T.goods){ const rate=num(d.vatRate); b+=`<table><tr><th>№</th><th>Товар</th><th>Ед.</th><th>Кол-во</th>${['receipt','return'].includes(d.type)?'<th>Цена</th><th>Без НДС</th><th>НДС</th><th>Всего</th>':''}</tr>`+
-    d.lines.map((l,i)=>{const it=itm(l.itemId), c=lineCalc(l.qty,l.price,d.vatMode,rate); return `<tr><td>${i+1}</td><td>${esc(it?.name)}</td><td>${esc(it?.unit)}</td><td class="n">${fq(l.qty)}</td>${['receipt','return'].includes(d.type)?`<td class="n">${fmt(l.price)}</td><td class="n">${fmt(c.net)}</td><td class="n">${fmt(c.vat)}</td><td class="n">${fmt(c.tot)}</td>`:''}</tr>`;}).join('')+
-    (['receipt','return'].includes(d.type)?`<tr><td colspan="5" class="r"><b>Итого</b></td><td class="n"><b>${fmt(t.net)}</b></td><td class="n"><b>${fmt(t.vat)}</b></td><td class="n"><b>${fmt(t.tot)}</b></td></tr>`:'')+`</table>`;
-    if(['receipt','return'].includes(d.type)) b+=`<p>Всего на сумму <b>${fmt(t.tot)} ${esc(S.settings.currency)}</b>, в т.ч. НДС ${rate}% — ${fmt(t.vat)}.</p>`; }
-  else b+=`<p style="font-size:16px">Сумма: <b>${fmt(t.tot)} ${esc(S.settings.currency)}</b></p>`;
-  if(d.comment) b+=`<p>Комментарий: ${esc(d.comment)}</p>`;
-  b+=`<div class="sig"><div>Сдал</div><div>Принял</div></div>`;
+function reqBlock(p, label){
+  if(!p) return '';
+  return `<tr><td style="width:120px"><b>${label}:</b></td><td><b>${esc(p.name)}</b>${p.address?', '+esc(p.address):''}${p.inn?'<br>ИНН: '+esc(p.inn):''}${p.oked?', ОКЭД: '+esc(p.oked):''}${p.bank||p.account?'<br>'+[p.account?'р/с '+esc(p.account):'',p.bank?esc(p.bank):'',p.mfo?'МФО '+esc(p.mfo):''].filter(Boolean).join(', '):''}${p.treasury?'<br>Лицевой счёт (казначейство): '+esc(p.treasury):''}${p.phone?'<br>Тел.: '+esc(p.phone):''}</td></tr>`;
+}
+function rowsFor(d){ // строки для печати: [название, ед, кол-во, цена, net, vat, tot]
+  const rate=num(d.vatRate), mode=d.type==='stockopen'?'none':(d.vatMode||'incl'), k=num(d.rate)||1, out=[];
+  if(d.type==='service'){ (d.works||[]).forEach(w=>{ const c=lineCalc(w.qty,w.price,mode,rate); out.push([(srv(w.serviceId)?.name||'')+(w.device?' ('+w.device+')':''),'усл.',w.qty,w.price,c.net,c.vat,c.tot]); });
+    (d.materials||[]).filter(m=>num(m.price)>0).forEach(m=>{ const it=itm(m.itemId), c=lineCalc(m.qty,m.price,mode,rate); out.push([it?.name,it?.unit,m.qty,m.price,c.net,c.vat,c.tot]); }); }
+  else (d.lines||[]).forEach(l=>{ const it=itm(l.itemId), c=lineCalc(l.qty,l.price,mode,rate); out.push([it?.name,it?.unit,l.qty,l.price*k,c.net*k,c.vat*k,c.tot*k]); });
+  return out;
+}
+function printDoc(id, form){
+  const d=S.docs.find(x=>x.id===id), T=TYPES[d.type], t=docTotals(d), p=party(d), me={...S.settings, name:S.settings.company};
+  const cur=esc(S.settings.currency), rate=num(d.vatRate);
+  const tbl=(rows,priced=true)=>`<table><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th>${priced?'<th>Цена</th><th>Стоимость без НДС</th><th>НДС '+rate+'%</th><th>Всего с НДС</th>':''}</tr>`+
+    rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r[0])}</td><td>${esc(r[1]||'')}</td><td class="n">${fq(r[2])}</td>${priced?`<td class="n">${fmt(r[3])}</td><td class="n">${fmt(r[4])}</td><td class="n">${fmt(r[5])}</td><td class="n">${fmt(r[6])}</td>`:''}</tr>`).join('')+
+    (priced?`<tr><td colspan="5" class="r"><b>Итого</b></td><td class="n"><b>${fmt(t.net)}</b></td><td class="n"><b>${fmt(t.vat)}</b></td><td class="n"><b>${fmt(t.tot)}</b></td></tr>`:'')+`</table>`;
+  const total=`<p>Всего к оплате: <b>${fmt(t.tot)} ${cur}</b> (${words(t.tot)}), в т.ч. НДС ${rate}%: ${fmt(t.vat)} ${cur}.</p>`;
+  let b='';
+  if(form==='invoice'){
+    b=`<h2>СЧЁТ НА ОПЛАТУ № ${esc(d.number)} от ${fd(d.date)}</h2><table class="req">${reqBlock(me,'Поставщик')}${reqBlock(p,'Плательщик')}${S.settings.contractNote?'':''}${p?.contract?`<tr><td><b>Договор:</b></td><td>${esc(p.contract)}</td></tr>`:''}</table>
+      ${tbl(rowsFor(d))}${total}<div class="sig"><div>Руководитель ${esc(S.settings.director||'')}</div><div>Главный бухгалтер ${esc(S.settings.accountant||'')}</div></div>`;
+  } else if(form==='act'){
+    b=`<h2>АКТ ВЫПОЛНЕННЫХ РАБОТ (ОКАЗАННЫХ УСЛУГ) № ${esc(d.number)} от ${fd(d.date)}</h2><table class="req">${reqBlock(me,'Исполнитель')}${reqBlock(p,'Заказчик')}${p?.contract?`<tr><td><b>Договор:</b></td><td>${esc(p.contract)}</td></tr>`:''}</table>
+      <p>Исполнитель выполнил, а Заказчик принял следующие работы (услуги):</p>${tbl(rowsFor(d))}${total}
+      ${(d.materials||[]).length?`<p class="hint">Использованные материалы: ${(d.materials||[]).map(m=>esc(itm(m.itemId)?.name)+' — '+fq(m.qty)+' '+esc(itm(m.itemId)?.unit||'')).join('; ')}.</p>`:''}
+      <p>Работы выполнены полностью и в срок. Заказчик претензий по объёму, качеству и срокам не имеет.</p>
+      <div class="sig"><div>Исполнитель: ${esc(S.settings.company)}<br><br>${esc(emp(d.masterId)?.name||'')}</div><div>Заказчик: ${esc(p?.name||'')}<br><br>${esc(d.contact||'')}</div></div>`;
+  } else if(form==='sf'){
+    b=`<h2>СЧЁТ-ФАКТУРА № ${esc(d.number)} от ${fd(d.date)}</h2><table class="req">${reqBlock(me,'Поставщик')}${reqBlock(p,'Покупатель')}${p?.contract?`<tr><td><b>К договору:</b></td><td>${esc(p.contract)}</td></tr>`:''}</table>
+      ${tbl(rowsFor(d))}${total}<div class="sig"><div>Руководитель ${esc(S.settings.director||'')}</div><div>Главный бухгалтер ${esc(S.settings.accountant||'')}</div><div>Получил</div></div>
+      <p class="hint">Официальная электронная счёт-фактура оформляется в системе ЭСФ (soliq.uz / Didox и т. п.).</p>`;
+  } else {
+    const priced = T.priced || d.type==='service';
+    b=`<h2>${T.name} № ${esc(d.number)} от ${fd(d.date)}</h2><table class="req">${reqBlock(me,'Организация')}${p?reqBlock(p,T.side==='sup'?'Поставщик':'Покупатель'):''}</table>
+     ${d.pay?`<div>Форма оплаты: ${PAY[d.pay]}</div>`:''}${T.goods||d.type==='service'?`<div>Склад: ${esc(wh(d.whId)?.name||'')}${d.type==='transfer'?' → '+esc(wh(d.toWhId)?.name||''):''}</div>`:''}${d.type==='return'?`<div>Причина возврата: ${esc(d.reason)}</div>`:''}`;
+    if(T.goods||d.type==='service') b+=tbl(rowsFor(d),priced)+(priced?total:'');
+    else b+=`<p style="font-size:16px">Сумма: <b>${fmt(t.tot)} ${cur}</b> (${words(t.tot)})</p>`;
+    if(d.comment) b+=`<p>Комментарий: ${esc(d.comment)}</p>`;
+    b+=`<div class="sig"><div>Сдал</div><div>Принял</div></div>`;
+  }
   printHTML(d.number, b);
 }
 
-/* =================== ОТЧЁТЫ =================== */
-let rf={from:monthStart(), to:today(), sup:'', item:''};
-const period = () => `<input type="date" value="${rf.from}" onchange="rf.from=this.value;render()"> — <input type="date" value="${rf.to}" onchange="rf.to=this.value;render()">`;
+/* ============================================================
+   ОТЧЁТЫ
+   ============================================================ */
+function vDebtors(){
+  const asOf=rf.to||today(); let T={a:0,b:0,c:0,d:0,total:0,pre:0};
+  const list=S.customers.map(c=>({c, a:aging(c.id,asOf), last:settle('cus',c.id,null,asOf).lastPay})).filter(x=>x.a.total>0.004||x.a.prepaid>0.004).sort((x,y)=>y.a.total-x.a.total);
+  const rows=list.map(x=>{ ['a','b','c','d','total'].forEach(k=>T[k]+=x.a[k]); T.pre+=x.a.prepaid;
+    return `<tr class="click" onclick="nav('act:cus','${x.c.id}')"><td><b>${esc(x.c.name)}</b><br><span class="mut">${esc(KIND[x.c.kind]||'')}${x.c.phone?' · '+esc(x.c.phone):''}</span></td>
+    <td class="n">${x.a.a?fmt(x.a.a):''}</td><td class="n">${x.a.b?fmt(x.a.b):''}</td><td class="n">${x.a.c?fmt(x.a.c):''}</td><td class="n neg">${x.a.d?fmt(x.a.d):''}</td>
+    <td class="n"><b class="${x.a.total?'neg':''}">${fmt(x.a.total)}</b></td><td class="n pos">${x.a.prepaid?fmt(x.a.prepaid):''}</td><td>${x.a.oldest?fd(x.a.oldest)+` <span class="mut">(${daysBetween(x.a.oldest,asOf)} дн.)</span>`:''}</td><td>${fd(x.last)||'<span class="mut">не было</span>'}</td></tr>`; }).join('');
+  return `<h1>Должники</h1><div class="bar">на дату <input type="date" value="${asOf}" onchange="rf.to=this.value;render()"><span class="sp"></span><button onclick="csvTable('rep','dolzhniki')">Excel</button><button onclick="print()">Печать</button></div>
+  <div class="tw"><table id="rep"><thead><tr><th>Организация</th><th class="n">до 30 дней</th><th class="n">31–60</th><th class="n">61–90</th><th class="n">более 90</th><th class="n">Всего долг</th><th class="n">Предоплата</th><th>Самый старый долг</th><th>Последняя оплата</th></tr></thead>
+  <tbody>${rows||'<tr><td colspan="9" class="mut">Должников нет</td></tr>'}</tbody><tfoot><tr><td>Итого</td><td class="n">${fmt(T.a)}</td><td class="n">${fmt(T.b)}</td><td class="n">${fmt(T.c)}</td><td class="n">${fmt(T.d)}</td><td class="n">${fmt(T.total)}</td><td class="n">${fmt(T.pre)}</td><td colspan="2"></td></tr></tfoot></table></div>
+  <p class="hint">Оплаты гасят самые старые долги (FIFO). Сроки считаются от даты заказ-наряда или реализации. Нажмите на организацию — откроется акт сверки с перечнем неоплаченных документов.</p>`;
+}
+function vAct(side){
+  const coll= side==='sup'?'suppliers':'customers'; const id = viewArg && byId(coll,viewArg) ? viewArg : (rf['act_'+side]||''); rf['act_'+side]=id;
+  let h=`<h1>Акт сверки с ${side==='sup'?'поставщиком':'покупателем'}</h1><div class="bar"><select onchange="viewArg=this.value;rf.act_${side}=this.value;render()">${opts(S[coll],id)}</select>${period()}<span class="sp"></span>${id?`<button onclick="printAct('${side}','${id}')">Печать акта</button><button onclick="csvTable('rep','akt_sverki')">Excel</button>`:''}</div>`;
+  if(!id) return h+'<div class="card mut">Выберите контрагента</div>';
+  const r=settle(side,id,rf.from,rf.to); let b=r.open;
+  const rows=r.rows.map(({d,e})=>{ b+=e; return `<tr class="click" onclick="editDoc('${d.id}')"><td>${fd(d.date)}</td><td>${TYPES[d.type].name} ${esc(d.number)}${d.pay?' ('+PAY[d.pay].toLowerCase()+')':''}${d.type==='service'?' — '+(d.works||[]).map(w=>esc(srv(w.serviceId)?.name||'')).join(', '):''}</td>
+    <td class="n">${side==='sup'?(e<0?fmt(-e):''):(e>0?fmt(e):'')}</td><td class="n">${side==='sup'?(e>0?fmt(e):''):(e<0?fmt(-e):'')}</td><td class="n">${bal(side,b)}</td></tr>`; }).join('');
+  h+=`<div class="tw"><table id="rep"><thead><tr><th>Дата</th><th>Документ</th><th class="n">${side==='sup'?'Дебет (оплаты, возвраты)':'Дебет (начислено)'}</th><th class="n">${side==='sup'?'Кредит (поступления)':'Кредит (оплачено)'}</th><th class="n">Сальдо</th></tr></thead>
+  <tbody><tr><td>${fd(rf.from)}</td><td><b>Сальдо на начало</b></td><td></td><td></td><td class="n">${bal(side,r.open)}</td></tr>${rows}</tbody>
+  <tfoot><tr><td></td><td>Обороты за период</td><td class="n">${fmt(side==='sup'?r.dec:r.inc)}</td><td class="n">${fmt(side==='sup'?r.inc:r.dec)}</td><td class="n">${bal(side,r.close)}</td></tr></tfoot></table></div>`;
+  if(side==='cus'){ const a=aging(id); if(a.open.length) h+=`<h2>Неоплаченные документы</h2><div class="tw"><table><thead><tr><th>Дата</th><th>Документ</th><th class="n">Сумма</th><th class="n">Остаток долга</th><th class="n">Дней</th><th></th></tr></thead><tbody>${a.open.map(o=>`<tr><td>${fd(o.d.date)}</td><td>${esc(o.d.number)}</td><td class="n">${fmt(effect(o.d))}</td><td class="n neg">${fmt(o.left)}</td><td class="n">${o.age}</td><td><button class="sm" onclick="printDoc('${o.d.id}','invoice')">Счёт</button></td></tr>`).join('')}</tbody></table></div>`; }
+  return h;
+}
+function printAct(side,id){
+  const p=side==='sup'?sup(id):cus(id), r=settle(side,id,rf.from,rf.to); let b=r.open;
+  const word=v=> side==='sup' ? (v>0.004?`${fmt(v)} в пользу ${esc(p.name)}`:v<-0.004?`${fmt(-v)} в пользу ${esc(S.settings.company)}`:'0,00')
+                              : (v>0.004?`${fmt(v)} в пользу ${esc(S.settings.company)}`:v<-0.004?`${fmt(-v)} в пользу ${esc(p.name)}`:'0,00');
+  const rows=r.rows.map(({d,e})=>{ b+=e; const deb= side==='sup'?(e<0?-e:0):(e>0?e:0), cr= side==='sup'?(e>0?e:0):(e<0?-e:0);
+    return `<tr><td>${fd(d.date)}</td><td>${TYPES[d.type].name} № ${esc(d.number)}</td><td class="n">${deb?fmt(deb):''}</td><td class="n">${cr?fmt(cr):''}</td></tr>`; }).join('');
+  printHTML('Акт сверки', `<h2>АКТ СВЕРКИ ВЗАИМОРАСЧЁТОВ</h2><p style="text-align:center">за период с ${fd(rf.from)} по ${fd(rf.to)}<br>между <b>${esc(S.settings.company)}</b> и <b>${esc(p.name)}</b>${p.contract?' по договору '+esc(p.contract):''}</p>
+  <table><tr><th>Дата</th><th>Документ</th><th>Дебет</th><th>Кредит</th></tr><tr><td colspan="2"><b>Сальдо на начало периода</b></td><td colspan="2" class="n">${word(r.open)}</td></tr>${rows}
+  <tr><td colspan="2"><b>Обороты за период</b></td><td class="n"><b>${fmt(side==='sup'?r.dec:r.inc)}</b></td><td class="n"><b>${fmt(side==='sup'?r.inc:r.dec)}</b></td></tr><tr><td colspan="2"><b>Сальдо на конец периода</b></td><td colspan="2" class="n"><b>${word(r.close)}</b></td></tr></table>
+  <p>По данным ${esc(S.settings.company)} на ${fd(rf.to)} задолженность: <b>${word(r.close)} ${esc(S.settings.currency)}</b>.</p>
+  <div class="sig"><div>От ${esc(S.settings.company)}<br><br>${esc(S.settings.director||'')}</div><div>От ${esc(p.name)}</div></div>`);
+}
 function vSettle(){
-  let T={open:0,inc:0,dec:0,close:0,recCash:0,recBank:0,payCash:0,payBank:0};
-  const rows=S.suppliers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>{const r=settle(s.id,rf.from,rf.to); for(const k in T) T[k]+=r[k]; return {s,r};}).filter(x=>x.r.rows.length||Math.abs(x.r.open)>0.004);
-  const tr=(o,cls='')=>`<td class="n">${balTxt(o.open)}</td><td class="n">${fmt(o.recCash)}</td><td class="n">${fmt(o.recBank)}</td><td class="n">${fmt(o.inc)}</td><td class="n">${fmt(o.payCash)}</td><td class="n">${fmt(o.payBank)}</td><td class="n">${fmt(o.dec)}</td><td class="n">${balTxt(o.close)}</td>`;
-  return `<h1>Взаиморасчёты с поставщиками</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','vzaimoraschety')">Excel (CSV)</button><button onclick="print()">Печать</button></div>
+  const K=['open','cash','bank','inc','pcash','pbank','dec','close']; const T=Object.fromEntries(K.map(k=>[k,0]));
+  const rows=sortBy(S.suppliers).map(s=>{const r=settle('sup',s.id,rf.from,rf.to); const o={open:r.open,cash:r.by.rec.cash,bank:r.by.rec.bank,inc:r.inc,pcash:r.by.pay.cash,pbank:r.by.pay.bank,dec:r.dec,close:r.close};
+    if(!r.rows.length&&Math.abs(r.open)<0.005) return ''; K.forEach(k=>T[k]+=o[k]);
+    return `<tr class="click" onclick="nav('act:sup','${s.id}')"><td>${esc(s.name)}</td>${tr(o)}</tr>`;}).join('');
+  function tr(o){ return `<td class="n">${balSup(o.open)}</td><td class="n">${fmt(o.cash)}</td><td class="n">${fmt(o.bank)}</td><td class="n">${fmt(o.inc)}</td><td class="n">${fmt(o.pcash)}</td><td class="n">${fmt(o.pbank)}</td><td class="n">${fmt(o.dec)}</td><td class="n">${balSup(o.close)}</td>`; }
+  return `<h1>Взаиморасчёты с поставщиками</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','vzaimoraschety')">Excel</button><button onclick="print()">Печать</button></div>
   <div class="tw"><table id="rep"><thead><tr><th>Поставщик</th><th class="n">Сальдо на начало</th><th class="n">Приход нал</th><th class="n">Приход безнал</th><th class="n">Увеличение долга</th><th class="n">Оплата нал</th><th class="n">Оплата безнал</th><th class="n">Уменьшение долга</th><th class="n">Сальдо на конец</th></tr></thead>
-  <tbody>${rows.map(x=>`<tr class="click" onclick="rf.sup='${x.s.id}';nav('rep:act','${x.s.id}')"><td>${esc(x.s.name)}</td>${tr(x.r)}</tr>`).join('')||'<tr><td colspan="9" class="mut">Нет движений</td></tr>'}</tbody>
-  <tfoot><tr><td>Итого</td>${tr(T)}</tr></tfoot></table></div>
-  <p class="hint">«Долг» — мы должны поставщику, «Аванс» — переплата (поставщик должен нам товар или деньги). Увеличение долга = приходы + возвраты денег от поставщика; уменьшение = оплаты + возвраты товара.</p>`;
+  <tbody>${rows||'<tr><td colspan="9" class="mut">Нет движений</td></tr>'}</tbody><tfoot><tr><td>Итого</td>${tr(T)}</tr></tfoot></table></div>
+  <p class="hint">«Долг» — мы должны поставщику, «Аванс» — переплата. Суммы в валюте пересчитаны по курсу документа.</p>`;
 }
-function vAct(){
-  const sid = viewArg || rf.sup; rf.sup=sid||'';
-  let h=`<h1>Акт сверки взаиморасчётов</h1><div class="bar"><select onchange="viewArg=this.value;rf.sup=this.value;render()">${supOptions(sid)}</select>${period()}<span class="sp"></span>${sid?`<button onclick="printAct()">Печать акта</button><button onclick="csvTable('rep','akt_sverki')">Excel (CSV)</button>`:''}</div>`;
-  if(!sid) return h+'<div class="card mut">Выберите поставщика</div>';
-  h+=actTable(sid); return h;
-}
-function actTable(sid){
-  const r=settle(sid,rf.from,rf.to); let bal=r.open;
-  const rows=r.rows.map(({d,e})=>{ bal+=e; const T=TYPES[d.type];
-    return `<tr class="click" onclick="editDoc('${d.id}')"><td>${fd(d.date)}</td><td>${T.name} ${esc(d.number)}${d.pay?' ('+PAY[d.pay].toLowerCase()+')':''}${d.type==='return'?' — '+esc(d.reason):''}</td><td class="n">${e<0?fmt(-e):''}</td><td class="n">${e>0?fmt(e):''}</td><td class="n">${balTxt(bal)}</td></tr>`;}).join('');
-  return `<div class="tw"><table id="rep"><thead><tr><th>Дата</th><th>Документ</th><th class="n">Дебет (оплаты, возвраты)</th><th class="n">Кредит (поступления)</th><th class="n">Сальдо</th></tr></thead>
-  <tbody><tr><td>${fd(rf.from)}</td><td><b>Сальдо на начало</b></td><td></td><td></td><td class="n">${balTxt(r.open)}</td></tr>${rows}</tbody>
-  <tfoot><tr><td></td><td>Обороты за период</td><td class="n">${fmt(r.dec)}</td><td class="n">${fmt(r.inc)}</td><td class="n">${balTxt(r.close)}</td></tr></tfoot></table></div>
-  <div class="kpis" style="margin-top:12px"><div class="card kpi"><div class="l">Приход нал / безнал</div><div class="v" style="font-size:16px">${fmt(r.recCash)} / ${fmt(r.recBank)}</div></div>
-  <div class="card kpi"><div class="l">Оплачено нал / безнал</div><div class="v" style="font-size:16px">${fmt(r.payCash)} / ${fmt(r.payBank)}</div></div>
-  <div class="card kpi"><div class="l">Возвраты товара</div><div class="v" style="font-size:16px">${fmt(r.ret)}</div></div>
-  <div class="card kpi"><div class="l">НДС в поступлениях</div><div class="v" style="font-size:16px">${fmt(r.vat)}</div></div></div>`;
-}
-function printAct(){
-  const s=sup(rf.sup), r=settle(rf.sup,rf.from,rf.to); let bal=r.open;
-  const fmtB=v=>v>0.004?`${fmt(v)} (наш долг)`:v<-0.004?`${fmt(-v)} (аванс)`:'0,00';
-  const rows=r.rows.map(({d,e})=>{bal+=e;return `<tr><td>${fd(d.date)}</td><td>${TYPES[d.type].name} № ${esc(d.number)}</td><td class="n">${e<0?fmt(-e):''}</td><td class="n">${e>0?fmt(e):''}</td></tr>`;}).join('');
-  printHTML('Акт сверки', `<h2>Акт сверки взаиморасчётов</h2><div>за период с ${fd(rf.from)} по ${fd(rf.to)}</div><div>между <b>${esc(S.settings.company)}</b> и <b>${esc(s.name)}</b>${s.contract?' по договору '+esc(s.contract):''}</div>
-  <table><tr><th>Дата</th><th>Документ</th><th>Дебет</th><th>Кредит</th></tr><tr><td colspan="2"><b>Сальдо на начало периода</b></td><td colspan="2" class="n">${fmtB(r.open)}</td></tr>${rows}
-  <tr><td colspan="2"><b>Обороты за период</b></td><td class="n"><b>${fmt(r.dec)}</b></td><td class="n"><b>${fmt(r.inc)}</b></td></tr><tr><td colspan="2"><b>Сальдо на конец периода</b></td><td colspan="2" class="n"><b>${fmtB(r.close)}</b></td></tr></table>
-  <p>По данным ${esc(S.settings.company)} на ${fd(rf.to)} ${r.close>0.004?`задолженность в пользу ${esc(s.name)} составляет <b>${fmt(r.close)} ${esc(S.settings.currency)}</b>`:r.close<-0.004?`задолженность ${esc(s.name)} (аванс) составляет <b>${fmt(-r.close)} ${esc(S.settings.currency)}</b>`:'задолженность отсутствует'}.</p>
-  <div class="sig"><div>От ${esc(S.settings.company)}</div><div>От ${esc(s.name)}</div></div>`);
-}
+let stWh='';
 function vStock(){
   const to=rf.to||today(); const st=stock(to); let tv=0;
-  const rows=S.items.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(it=>{const s=st[it.id]; if(!s||(!s.good&&!s.bad)) return ''; tv+=s.val; const avg=(s.good+s.bad)?s.val/(s.good+s.bad):0;
-    return `<tr><td>${esc(it.name)}</td><td>${esc(it.sku||'')}</td><td>${esc(it.unit)}</td><td class="n">${fq(s.good)}</td><td class="n ${s.bad?'neg':''}">${s.bad?fq(s.bad):''}</td><td class="n">${fmt(avg)}</td><td class="n">${fmt(s.val)}</td></tr>`;}).join('');
-  return `<h1>Остатки товаров</h1><div class="bar">на дату <input type="date" value="${to}" onchange="rf.to=this.value;render()"><span class="sp"></span><button onclick="csvTable('rep','ostatki')">Excel (CSV)</button><button onclick="print()">Печать</button></div>
-  <div class="tw"><table id="rep"><thead><tr><th>Товар</th><th>Артикул</th><th>Ед.</th><th class="n">Годный</th><th class="n">Брак</th><th class="n">Ср. себестоимость</th><th class="n">Сумма</th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="mut">Остатков нет</td></tr>'}</tbody>
-  <tfoot><tr><td colspan="6">Итого (${S.settings.costNoVat?'без НДС':'с НДС'})</td><td class="n">${fmt(tv)}</td></tr></tfoot></table></div>`;
+  const rows=sortBy(S.items).map(it=>{const s=st[it.id]; if(!s) return ''; const w= stWh? (s.wh[stWh]||{good:0,bad:0}) : s; if(!w.good&&!w.bad) return '';
+    const avg=(s.good+s.bad)?s.val/(s.good+s.bad):0, val=avg*(w.good+w.bad); tv+=val;
+    const det= stWh?'':Object.entries(s.wh).filter(([,x])=>x.good||x.bad).map(([k,x])=>`${esc(wh(k)?.name||'?')}: ${fq(x.good)}${x.bad?'+'+fq(x.bad)+'бр':''}`).join('; ');
+    return `<tr><td>${esc(it.name)}</td><td>${esc(it.sku||'')}</td><td>${esc(it.unit)}</td><td class="n">${fq(w.good)}</td><td class="n ${w.bad?'neg':''}">${w.bad?fq(w.bad):''}</td><td class="n">${fmt(avg)}</td><td class="n">${fmt(val)}</td>${S.warehouses.length>1&&!stWh?`<td class="mut">${det}</td>`:''}</tr>`;}).join('');
+  return `<h1>Остатки товаров</h1><div class="bar">на дату <input type="date" value="${to}" onchange="rf.to=this.value;render()"><select onchange="stWh=this.value;render()"><option value="">Все склады</option>${whOpts(stWh)}</select><span class="sp"></span><button onclick="csvTable('rep','ostatki')">Excel</button><button onclick="print()">Печать</button></div>
+  <div class="tw"><table id="rep"><thead><tr><th>Товар</th><th>Артикул</th><th>Ед.</th><th class="n">Годный</th><th class="n">Брак</th><th class="n">Ср. себестоимость</th><th class="n">Сумма</th>${S.warehouses.length>1&&!stWh?'<th>По складам</th>':''}</tr></thead><tbody>${rows||'<tr><td colspan="8" class="mut">Остатков нет</td></tr>'}</tbody>
+  <tfoot><tr><td colspan="6">Итого (${S.settings.costNoVat?'без НДС':'с НДС'})</td><td class="n">${fmt(tv)}</td>${S.warehouses.length>1&&!stWh?'<td></td>':''}</tr></tfoot></table></div>`;
 }
 function vMove(){
-  const pre=stock(addDays(rf.from,-1)), end=stock(rf.to); const mv={};
-  for(const d of S.docs){ if(d.date<rf.from||d.date>rf.to||!TYPES[d.type].goods) continue; if(rf.sup&&d.supplierId!==rf.sup) continue;
-    for(const l of d.lines){ const m=mv[l.itemId]||(mv[l.itemId]={rec:0,ret:0,def:0,wo:0}); const q=num(l.qty);
-      if(d.type==='receipt') m.rec+=q; if(d.type==='return') m.ret+=q; if(d.type==='defect') m.def+=q; if(d.type==='writeoff') m.wo+=q; } }
-  const rows=S.items.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(it=>{const a=pre[it.id]||{good:0,bad:0}, b=end[it.id]||{good:0,bad:0}, m=mv[it.id]||{rec:0,ret:0,def:0,wo:0};
-    if(!a.good&&!a.bad&&!b.good&&!b.bad&&!m.rec&&!m.ret&&!m.def&&!m.wo) return '';
-    return `<tr><td>${esc(it.name)}</td><td class="n">${fq(a.good+a.bad)}</td><td class="n">${fq(m.rec)}</td><td class="n">${fq(m.wo)}</td><td class="n">${fq(m.ret)}</td><td class="n">${fq(m.def)}</td><td class="n"><b>${fq(b.good+b.bad)}</b></td><td class="n ${b.bad?'neg':''}">${b.bad?fq(b.bad):''}</td></tr>`;}).join('');
-  return `<h1>Ведомость по товарам</h1><div class="bar">${period()}<select onchange="rf.sup=this.value;render()">${supOptions(rf.sup,true)}</select><span class="sp"></span><button onclick="csvTable('rep','vedomost')">Excel (CSV)</button><button onclick="print()">Печать</button></div>
-  <div class="tw"><table id="rep"><thead><tr><th>Товар</th><th class="n">Нач. остаток</th><th class="n">Приход</th><th class="n">Расход</th><th class="n">Возврат пост.</th><th class="n">Выявлено брака</th><th class="n">Кон. остаток</th><th class="n">в т.ч. брак</th></tr></thead><tbody>${rows||'<tr><td colspan="8" class="mut">Нет данных</td></tr>'}</tbody></table></div>
-  <p class="hint">Фильтр по поставщику применяется к движениям за период; остатки — по всем поставщикам.</p>`;
+  const pre=stock(addDays(rf.from,-1)), end=stock(rf.to); const mv={}; const z=()=>({rec:0,out:0,sale:0,ret:0,def:0,tr:0});
+  for(const d of S.docs){ if(d.date<rf.from||d.date>rf.to) continue; let lines=d.lines||[];
+    if(d.type==='service'){ if(!BILLED(d.status)) continue; lines=d.materials||[]; } else if(!TYPES[d.type].goods) continue;
+    for(const l of lines){ const m=mv[l.itemId]||(mv[l.itemId]=z()); const q=num(l.qty);
+      ({receipt:()=>m.rec+=q, stockopen:()=>m.rec+=q, creturn:()=>m.rec+=q, writeoff:()=>m.out+=q, service:()=>m.out+=q, sale:()=>m.sale+=q, return:()=>m.ret+=q, defect:()=>m.def+=q, transfer:()=>m.tr+=q})[d.type]?.(); } }
+  const rows=sortBy(S.items).map(it=>{const a=pre[it.id]||{good:0,bad:0}, b=end[it.id]||{good:0,bad:0}, m=mv[it.id]||z();
+    if(!a.good&&!a.bad&&!b.good&&!b.bad&&!Object.values(m).some(Boolean)) return '';
+    return `<tr><td>${esc(it.name)}</td><td class="n">${fq(a.good+a.bad)}</td><td class="n">${fq(m.rec)}</td><td class="n">${fq(m.sale)}</td><td class="n">${fq(m.out)}</td><td class="n">${fq(m.ret)}</td><td class="n">${fq(m.def)}</td><td class="n">${fq(m.tr)}</td><td class="n"><b>${fq(b.good+b.bad)}</b></td><td class="n ${b.bad?'neg':''}">${b.bad?fq(b.bad):''}</td></tr>`;}).join('');
+  return `<h1>Ведомость по товарам</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','vedomost')">Excel</button><button onclick="print()">Печать</button></div>
+  <div class="tw"><table id="rep"><thead><tr><th>Товар</th><th class="n">Нач. остаток</th><th class="n">Приход</th><th class="n">Продано</th><th class="n">Израсходовано / в работах</th><th class="n">Возврат пост.</th><th class="n">Выявлен брак</th><th class="n">Перемещено</th><th class="n">Кон. остаток</th><th class="n">в т.ч. брак</th></tr></thead><tbody>${rows||'<tr><td colspan="10" class="mut">Нет данных</td></tr>'}</tbody></table></div>`;
 }
 function vVat(){
-  const agg={}; let T={netC:0,vatC:0,totC:0,netB:0,vatB:0,totB:0,retV:0};
-  for(const d of S.docs){ if(d.date<rf.from||d.date>rf.to) continue; if(!['receipt','return'].includes(d.type)) continue; const t=docTotals(d); const a=agg[d.supplierId]||(agg[d.supplierId]={netC:0,vatC:0,totC:0,netB:0,vatB:0,totB:0,retV:0}); const k=d.type==='return'?-1:1;
+  const agg={}; const T={netC:0,vatC:0,totC:0,netB:0,vatB:0,totB:0};
+  for(const d of S.docs){ if(d.date<rf.from||d.date>rf.to||!['receipt','return'].includes(d.type)) continue; const t=docTotals(d); const a=agg[d.supplierId]||(agg[d.supplierId]={netC:0,vatC:0,totC:0,netB:0,vatB:0,totB:0}); const k=d.type==='return'?-1:1;
     if(d.pay==='cash'){a.netC+=k*t.net;a.vatC+=k*t.vat;a.totC+=k*t.tot;} else {a.netB+=k*t.net;a.vatB+=k*t.vat;a.totB+=k*t.tot;} }
+  const outV={net:0,vat:0,tot:0}; for(const d of S.docs){ if(d.date<rf.from||d.date>rf.to) continue; if(['sale','service'].includes(d.type)&&effect(d)){ const t=docTotals(d); outV.net+=t.net; outV.vat+=t.vat; outV.tot+=t.tot; } if(d.type==='creturn'){ const t=docTotals(d); outV.net-=t.net; outV.vat-=t.vat; outV.tot-=t.tot; } }
   const rows=Object.entries(agg).map(([id,a])=>{for(const k in T) T[k]+=a[k]; return `<tr><td>${esc(sup(id)?.name||'')}</td><td class="n">${fmt(a.netC)}</td><td class="n">${fmt(a.vatC)}</td><td class="n">${fmt(a.totC)}</td><td class="n">${fmt(a.netB)}</td><td class="n">${fmt(a.vatB)}</td><td class="n">${fmt(a.totB)}</td><td class="n"><b>${fmt(a.totC+a.totB)}</b></td></tr>`;}).join('');
-  return `<h1>НДС и формы оплаты (закупки)</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','nds')">Excel (CSV)</button><button onclick="print()">Печать</button></div>
-  <div class="tw"><table id="rep"><thead><tr><th rowspan="2">Поставщик</th><th class="n" colspan="3">Наличные</th><th class="n" colspan="3">Безналичные</th><th class="n" rowspan="2">Всего</th></tr><tr><th class="n">Без НДС</th><th class="n">НДС</th><th class="n">С НДС</th><th class="n">Без НДС</th><th class="n">НДС</th><th class="n">С НДС</th></tr></thead>
+  return `<h1>НДС и формы оплаты</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','nds')">Excel</button><button onclick="print()">Печать</button></div>
+  <div class="kpis"><div class="card kpi"><div class="l">НДС к зачёту (закупки)</div><div class="v">${fmt(T.vatC+T.vatB)}</div></div><div class="card kpi"><div class="l">НДС начисленный (продажи и работы)</div><div class="v">${fmt(outV.vat)}</div></div><div class="card kpi"><div class="l">Разница (к уплате)</div><div class="v">${fmt(outV.vat-T.vatC-T.vatB)}</div></div></div>
+  <h2>Закупки по поставщикам</h2><div class="tw"><table id="rep"><thead><tr><th rowspan="2">Поставщик</th><th class="n" colspan="3">Наличные</th><th class="n" colspan="3">Безналичные</th><th class="n" rowspan="2">Всего</th></tr><tr><th class="n">Без НДС</th><th class="n">НДС</th><th class="n">С НДС</th><th class="n">Без НДС</th><th class="n">НДС</th><th class="n">С НДС</th></tr></thead>
   <tbody>${rows||'<tr><td colspan="8" class="mut">Нет поступлений</td></tr>'}</tbody><tfoot><tr><td>Итого</td><td class="n">${fmt(T.netC)}</td><td class="n">${fmt(T.vatC)}</td><td class="n">${fmt(T.totC)}</td><td class="n">${fmt(T.netB)}</td><td class="n">${fmt(T.vatB)}</td><td class="n">${fmt(T.totB)}</td><td class="n">${fmt(T.totC+T.totB)}</td></tr></tfoot></table></div>
-  <p class="hint">Поступления минус возвраты поставщикам. НДС к зачёту — колонка «НДС».</p>`;
+  <p class="hint">Расчёт справочный. Поступления за вычетом возвратов поставщикам; начисленный НДС — по реализациям и выполненным работам за вычетом возвратов покупателей.</p>`;
 }
-function addDays(s,n){ const d=new Date(s+'T00:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
+function vEmp(){
+  const agg={};
+  S.docs.forEach(d=>{ if(d.type!=='service'||!BILLED(d.status)||d.date<rf.from||d.date>rf.to) return; const a=agg[d.masterId||'']||(agg[d.masterId||'']={n:0,works:0,sum:0}); a.n++; a.sum+=docTotals(d).tot; (d.works||[]).forEach(w=>a.works+=num(w.qty)); });
+  const reg={}; S.docs.forEach(d=>{ if(d.date<rf.from||d.date>rf.to) return; reg[d.authorId||'']=(reg[d.authorId||'']||0)+1; });
+  const rows=Object.entries(agg).sort((a,b)=>b[1].sum-a[1].sum).map(([id,a])=>`<tr><td>${esc(emp(id)?.name||'(не указан)')}</td><td class="n">${a.n}</td><td class="n">${fq(a.works)}</td><td class="n">${fmt(a.sum)}</td></tr>`).join('');
+  const rows2=Object.entries(reg).sort((a,b)=>b[1]-a[1]).map(([id,n])=>`<tr><td>${esc(emp(id)?.name||'(не указан)')}</td><td class="n">${n}</td></tr>`).join('');
+  return `<h1>Работы по сотрудникам</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','raboty_sotrudnikov')">Excel</button></div>
+  <h2>Выполнено (исполнитель)</h2><div class="tw"><table id="rep"><thead><tr><th>Сотрудник</th><th class="n">Заказ-нарядов</th><th class="n">Работ (шт.)</th><th class="n">Сумма</th></tr></thead><tbody>${rows||'<tr><td colspan="4" class="mut">Нет данных</td></tr>'}</tbody></table></div>
+  <h2>Оформлено документов (кто вносил)</h2><div class="tw"><table><thead><tr><th>Сотрудник</th><th class="n">Документов</th></tr></thead><tbody>${rows2||'<tr><td colspan="2" class="mut">Нет данных</td></tr>'}</tbody></table></div>`;
+}
+function vSales(){
+  const agg={}; const T={svc:0,sale:0,ret:0,pay:0};
+  S.docs.forEach(d=>{ if(d.date<rf.from||d.date>rf.to||TYPES[d.type].side!=='cus') return; const a=agg[d.customerId]||(agg[d.customerId]={svc:0,sale:0,ret:0,pay:0}); const e=effect(d);
+    if(d.type==='service') a.svc+=e; if(d.type==='sale') a.sale+=e; if(d.type==='creturn') a.ret+=-e; if(d.type==='cpay') a.pay+=-e; });
+  const rows=Object.entries(agg).map(([id,a])=>{ for(const k in T) T[k]+=a[k]; return `<tr class="click" onclick="nav('act:cus','${id}')"><td>${esc(cus(id)?.name||'')}</td><td class="n">${fmt(a.svc)}</td><td class="n">${fmt(a.sale)}</td><td class="n">${fmt(a.ret)}</td><td class="n"><b>${fmt(a.svc+a.sale-a.ret)}</b></td><td class="n">${fmt(a.pay)}</td></tr>`; }).join('');
+  return `<h1>Продажи и услуги</h1><div class="bar">${period()}<span class="sp"></span><button onclick="csvTable('rep','prodazhi')">Excel</button></div>
+  <div class="tw"><table id="rep"><thead><tr><th>Покупатель</th><th class="n">Работы/услуги</th><th class="n">Товары</th><th class="n">Возвраты</th><th class="n">Итого начислено</th><th class="n">Оплачено</th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="mut">Нет данных</td></tr>'}</tbody>
+  <tfoot><tr><td>Итого</td><td class="n">${fmt(T.svc)}</td><td class="n">${fmt(T.sale)}</td><td class="n">${fmt(T.ret)}</td><td class="n">${fmt(T.svc+T.sale-T.ret)}</td><td class="n">${fmt(T.pay)}</td></tr></tfoot></table></div>`;
+}
 function csvTable(id,name){
   const t=document.getElementById(id); if(!t) return;
-  const rows=[...t.querySelectorAll('tr')].map(tr=>[...tr.children].map(td=>'"'+td.innerText.replace(/ | /g,' ').replace(/"/g,'""').trim()+'"').join(';'));
+  const rows=[...t.querySelectorAll('tr')].map(tr=>[...tr.children].filter(td=>!td.classList.contains('noprint')).map(td=>'"'+td.innerText.replace(/[  ]/g,' ').replace(/"/g,'""').trim()+'"').join(';'));
   download('﻿'+rows.join('\r\n'), `${name}_${today()}.csv`, 'text/csv');
 }
 function download(content, name, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([content],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
 
-/* =================== СПРАВОЧНИКИ =================== */
-function vSuppliers(){
-  const rows=S.suppliers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>`<tr class="click" onclick="editSup('${s.id}')"><td>${esc(s.name)}</td><td>${esc(s.inn||'')}</td><td>${esc(s.phone||'')}</td><td>${esc(s.contract||'')}</td><td class="n">${balTxt(settle(s.id).close)}</td></tr>`).join('');
-  return `<h1>Поставщики</h1><div class="bar"><button class="pri" onclick="editSup()">+ Добавить</button></div><div class="tw"><table><thead><tr><th>Наименование</th><th>ИНН</th><th>Телефон</th><th>Договор</th><th class="n">Сальдо</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="mut">Список пуст</td></tr>'}</tbody></table></div>`;
+/* ============================================================
+   СПРАВОЧНИКИ (универсальный редактор)
+   ============================================================ */
+const REF = {
+  customers:{title:'Покупатели (заказчики)', one:'Покупатель', fields:[['name','Наименование *'],['kind','Тип',KIND],['inn','ИНН'],['phone','Телефон'],['contact','Контактное лицо'],['contract','Договор №, дата'],['address','Адрес'],['bank','Банк'],['account','Расчётный счёт'],['mfo','МФО'],['treasury','Лицевой счёт (казначейство)'],['note','Примечание']],
+    cols:[['name','Наименование'],['kind','Тип',v=>KIND[v]||''],['inn','ИНН'],['phone','Телефон'],['contract','Договор']], bal:'cus'},
+  suppliers:{title:'Поставщики', one:'Поставщик', fields:[['name','Наименование *'],['inn','ИНН'],['phone','Телефон'],['contract','Договор №, дата'],['address','Адрес'],['bank','Банк'],['account','Расчётный счёт'],['mfo','МФО'],['note','Примечание']],
+    cols:[['name','Наименование'],['inn','ИНН'],['phone','Телефон'],['contract','Договор']], bal:'sup'},
+  items:{title:'Номенклатура (товары и материалы)', one:'Товар', fields:[['name','Наименование *'],['sku','Артикул / код'],['unit','Ед. изм.'],['priceCash','Цена закупки нал','num'],['priceBank','Цена закупки безнал','num'],['salePrice','Цена продажи','num']],
+    cols:[['name','Наименование'],['sku','Артикул'],['unit','Ед.'],['priceCash','Закупка нал','num'],['priceBank','Закупка безнал','num'],['salePrice','Продажа','num']], stock:true},
+  services:{title:'Услуги и работы', one:'Услуга', fields:[['name','Наименование *'],['price','Цена','num'],['note','Описание']], cols:[['name','Наименование'],['price','Цена','num'],['note','Описание']]},
+  warehouses:{title:'Склады', one:'Склад', fields:[['name','Наименование *'],['note','Адрес / примечание']], cols:[['name','Наименование'],['note','Примечание']]},
+  employees:{title:'Сотрудники', one:'Сотрудник', fields:[['name','ФИО *'],['role','Должность'],['phone','Телефон']], cols:[['name','ФИО'],['role','Должность'],['phone','Телефон']]},
+  currencies:{title:'Валюты', one:'Валюта', fields:[['name','Код (USD, EUR, RUB) *'],['rate','Курс к основной валюте','num']], cols:[['name','Валюта'],['rate','Курс','num']]},
+};
+let refQ='';
+function vRef(coll){
+  const R=REF[coll]; const st=R.stock?stock():null; const q=refQ.toLowerCase();
+  const list=sortBy(S[coll]).filter(o=>!q||JSON.stringify(o).toLowerCase().includes(q));
+  const rows=list.map(o=>`<tr class="click" onclick="editRef('${coll}','${o.id}')">${R.cols.map(([k,,f])=>`<td class="${f==='num'?'n':''}">${f==='num'?fmt(o[k]):typeof f==='function'?esc(f(o[k])):esc(o[k]||'')}</td>`).join('')}${R.bal?`<td class="n">${bal(R.bal,settle(R.bal,o.id).close)}</td>`:''}${st?`<td class="n">${st[o.id]?fq(st[o.id].good):''}</td><td class="n ${st[o.id]?.bad?'neg':''}">${st[o.id]?.bad?fq(st[o.id].bad):''}</td>`:''}</tr>`).join('');
+  const nc=R.cols.length+(R.bal?1:0)+(st?2:0);
+  return `<h1>${R.title}</h1><div class="bar"><button class="pri" onclick="editRef('${coll}')">+ Добавить</button><input placeholder="Поиск…" value="${esc(refQ)}" onchange="refQ=this.value;render()"><span class="sp"></span><button onclick="nav('import')">Импорт из Excel</button><button onclick="csvTable('rep','${coll}')">Excel</button></div>
+  <div class="tw"><table id="rep"><thead><tr>${R.cols.map(([,t,f])=>`<th class="${f==='num'?'n':''}">${t}</th>`).join('')}${R.bal?'<th class="n">Сальдо</th>':''}${st?'<th class="n">Остаток</th><th class="n">Брак</th>':''}</tr></thead><tbody>${rows||`<tr><td colspan="${nc}" class="mut">Список пуст</td></tr>`}</tbody></table></div>
+  ${coll==='currencies'?'<p class="hint">Основная валюта задаётся в настройках. Курс подставляется в документ и может быть изменён в нём.</p>':''}`;
 }
-function editSup(id){
-  const s=id?sup(id):{name:'',inn:'',phone:'',contract:'',address:'',bank:'',note:''};
-  const f=(k,l)=>`<label class="f">${l}<input id="sf_${k}" value="${esc(s[k]||'')}"></label>`;
-  openDlg(id?'Поставщик':'Новый поставщик', `<div class="grid">${f('name','Наименование *')}${f('inn','ИНН')}${f('phone','Телефон')}${f('contract','Договор №, дата')}${f('address','Адрес')}${f('bank','Банк, р/с, МФО')}</div><label class="f">Примечание<textarea id="sf_note" rows="2">${esc(s.note||'')}</textarea></label>`,
-    `${id?`<button class="del" onclick="delSup('${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveSup('${id||''}')">Сохранить</button>`);
+function editRef(coll,id){
+  const R=REF[coll], o=id?byId(coll,id):{unit:'шт',kind:'budget'};
+  const fl=R.fields.map(([k,l,t])=>t&&typeof t==='object'? `<label class="f">${l}<select id="rf_${k}">${Object.entries(t).map(([v,n])=>`<option value="${v}" ${o[k]===v?'selected':''}>${n}</option>`).join('')}</select></label>`
+    : `<label class="f">${l}<input id="rf_${k}" class="${t==='num'?'num':''}" value="${esc(o[k]??'')}"></label>`).join('');
+  openDlg(id?R.one:'Новый: '+R.one.toLowerCase(), `<div class="grid">${fl}</div>`,
+   `${id?`<button class="del" onclick="delRef('${coll}','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveRef('${coll}','${id||''}')">Сохранить</button>`);
 }
-function saveSup(id){ const g=k=>document.getElementById('sf_'+k).value.trim(); const o={name:g('name'),inn:g('inn'),phone:g('phone'),contract:g('contract'),address:g('address'),bank:g('bank'),note:g('note')};
-  if(!o.name) return toast('Введите наименование',1);
-  if(id) Object.assign(sup(id),o); else S.suppliers.push({id:uid(),...o}); save(); closeDlg(); render(); }
-function delSup(id){ if(S.docs.some(d=>d.supplierId===id)) return toast('Есть документы с этим поставщиком — удалить нельзя',1); if(!confirm('Удалить поставщика?')) return; S.suppliers=S.suppliers.filter(x=>x.id!==id); save(); closeDlg(); render(); }
-function vItems(){
-  const st=stock();
-  const rows=S.items.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(i=>{const s=st[i.id]; return `<tr class="click" onclick="editItem('${i.id}')"><td>${esc(i.name)}</td><td>${esc(i.sku||'')}</td><td>${esc(i.unit)}</td><td class="n">${fmt(i.priceCash)}</td><td class="n">${fmt(i.priceBank)}</td><td class="n">${s?fq(s.good):''}</td><td class="n ${s&&s.bad?'neg':''}">${s&&s.bad?fq(s.bad):''}</td></tr>`;}).join('');
-  return `<h1>Номенклатура</h1><div class="bar"><button class="pri" onclick="editItem()">+ Добавить</button></div><div class="tw"><table><thead><tr><th>Наименование</th><th>Артикул</th><th>Ед.</th><th class="n">Цена закупки нал</th><th class="n">Цена закупки безнал</th><th class="n">Остаток</th><th class="n">Брак</th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="mut">Список пуст</td></tr>'}</tbody></table></div>
-  <p class="hint">Цены нал/безнал подставляются в документы автоматически: сначала последняя цена у этого поставщика по этой форме оплаты, иначе из карточки товара.</p>`;
+function saveRef(coll,id){
+  const R=REF[coll], o={}; R.fields.forEach(([k,,t])=>{ const v=document.getElementById('rf_'+k).value.trim(); o[k]= t==='num'? num(v) : v; });
+  if(!o.name) return toast('Заполните наименование',1);
+  if(S[coll].some(x=>x.id!==id&&x.name.toLowerCase()===o.name.toLowerCase())) return toast('Запись с таким наименованием уже есть',1);
+  if(id) Object.assign(byId(coll,id),o); else S[coll].push({id:uid(),...o});
+  save(); closeDlg(); render();
 }
-function editItem(id){
-  const i=id?itm(id):{name:'',sku:'',unit:'шт',priceCash:0,priceBank:0};
-  openDlg(id?'Товар':'Новый товар', `<div class="grid"><label class="f">Наименование *<input id="if_name" value="${esc(i.name)}"></label><label class="f">Артикул<input id="if_sku" value="${esc(i.sku||'')}"></label>
-  <label class="f">Ед. изм.<input id="if_unit" value="${esc(i.unit||'шт')}" list="units"></label><label class="f">Цена закупки нал<input id="if_pc" class="num" value="${i.priceCash||''}"></label><label class="f">Цена закупки безнал<input id="if_pb" class="num" value="${i.priceBank||''}"></label></div>
-  <datalist id="units"><option>шт</option><option>кг</option><option>м</option><option>л</option><option>упак</option><option>компл</option></datalist>`,
-  `${id?`<button class="del" onclick="delItem('${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="saveItem('${id||''}')">Сохранить</button>`);
+function delRef(coll,id){
+  const used=S.docs.some(d=>[d.supplierId,d.customerId,d.whId,d.toWhId,d.masterId,d.authorId,d.curId].includes(id)||(d.lines||[]).concat(d.materials||[]).some(l=>l.itemId===id)||(d.works||[]).some(w=>w.serviceId===id));
+  if(used) return toast('Есть документы с этой записью — удалить нельзя',1);
+  if(coll==='warehouses'&&S.warehouses.length<2) return toast('Должен остаться хотя бы один склад',1);
+  if(!confirm('Удалить?')) return; S[coll]=S[coll].filter(x=>x.id!==id); save(); closeDlg(); render();
 }
-function saveItem(id){ const g=k=>document.getElementById('if_'+k).value.trim(); const o={name:g('name'),sku:g('sku'),unit:g('unit')||'шт',priceCash:num(g('pc')),priceBank:num(g('pb'))};
-  if(!o.name) return toast('Введите наименование',1); if(S.items.some(x=>x.id!==id&&x.name.toLowerCase()===o.name.toLowerCase())) return toast('Товар с таким названием уже есть',1);
-  if(id) Object.assign(itm(id),o); else S.items.push({id:uid(),...o}); save(); closeDlg(); render(); }
-function delItem(id){ if(S.docs.some(d=>(d.lines||[]).some(l=>l.itemId===id))) return toast('Товар есть в документах — удалить нельзя',1); if(!confirm('Удалить товар?')) return; S.items=S.items.filter(x=>x.id!==id); save(); closeDlg(); render(); }
 
-/* =================== НАСТРОЙКИ / КОПИИ =================== */
+/* ============================================================
+   ИМПОРТ ИЗ EXCEL (.xlsx) / CSV / 1С
+   ============================================================ */
+const IMP = {
+  items:{t:'Номенклатура (товары)', map:{name:['наименование','номенклатура','товар','название','name'],sku:['артикул','код','sku'],unit:['ед','ед. изм.','ед.изм.','единица','единица измерения'],priceCash:['цена нал','цена закупки нал','цена закупки'],priceBank:['цена безнал','цена закупки безнал'],salePrice:['цена продажи','розничная цена','цена']}},
+  customers:{t:'Покупатели (организации)', map:{name:['наименование','организация','покупатель','контрагент','название'],inn:['инн'],phone:['телефон'],contract:['договор'],address:['адрес'],account:['р/с','расчетный счет','расчётный счёт'],mfo:['мфо'],bank:['банк'],treasury:['лицевой счет','лицевой счёт']}},
+  suppliers:{t:'Поставщики', map:{name:['наименование','поставщик','контрагент','название'],inn:['инн'],phone:['телефон'],contract:['договор'],address:['адрес'],account:['р/с','расчетный счет','расчётный счёт'],mfo:['мфо'],bank:['банк']}},
+  services:{t:'Услуги', map:{name:['наименование','услуга','работа','название'],price:['цена','стоимость','сумма']}},
+  stock:{t:'Начальные остатки товаров', map:{name:['наименование','номенклатура','товар','название'],qty:['количество','кол-во','остаток','конечный остаток'],price:['себестоимость','цена','цена закупки'],unit:['ед','ед. изм.','единица']}},
+  cdebt:{t:'Начальные долги покупателей', map:{name:['наименование','организация','покупатель','контрагент'],amount:['сумма','долг','сальдо','задолженность']}},
+  sdebt:{t:'Начальные долги поставщикам', map:{name:['наименование','поставщик','контрагент'],amount:['сумма','долг','сальдо','задолженность']}},
+};
+let impKind='items', impRows=null, impMap=null, impWh='';
+function vImport(){
+  let h=`<h1>Импорт из Excel / 1С</h1><div class="infobox">Как выгрузить из 1С: откройте список (номенклатура, контрагенты, остатки, ведомость по взаиморасчётам) → <b>Ещё → Вывести список…</b> или отчёт → <b>Сохранить как Excel (.xlsx)</b>. Первая строка файла должна содержать заголовки столбцов («Наименование», «ИНН», «Количество», «Цена»…).</div>
+  <div class="card"><div class="grid"><label class="f">Что загружаем<select onchange="impKind=this.value;impRows=null;render()">${Object.entries(IMP).map(([k,v])=>`<option value="${k}" ${impKind===k?'selected':''}>${v.t}</option>`).join('')}</select></label>
+  ${impKind==='stock'?`<label class="f">На склад<select onchange="impWh=this.value">${whOpts(impWh||S.warehouses[0].id)}</select></label>`:''}
+  <label class="f">Файл (.xlsx или .csv)<input type="file" accept=".xlsx,.csv,.txt" onchange="readImport(this.files[0])"></label></div>
+  <p class="hint">Распознаваемые столбцы: ${Object.values(IMP[impKind].map).map(a=>'«'+a[0]+'»').join(', ')}. Существующие записи с тем же наименованием обновляются.</p></div>`;
+  if(impRows){
+    const hdr=impRows[0]; const body=impRows.slice(1).filter(r=>r.some(c=>String(c??'').trim()));
+    h+=`<h2>Сопоставление столбцов</h2><div class="grid">${Object.keys(IMP[impKind].map).map(k=>`<label class="f">${k}<select onchange="impMap['${k}']=this.value===''?-1:+this.value;render()"><option value="">— нет —</option>${hdr.map((c,i)=>`<option value="${i}" ${impMap[k]===i?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="tw" style="max-height:340px"><table><thead><tr>${Object.keys(IMP[impKind].map).map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>${body.slice(0,30).map(r=>`<tr>${Object.keys(IMP[impKind].map).map(k=>`<td>${impMap[k]>=0?esc(r[impMap[k]]??''):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="bar" style="margin-top:10px"><span>Строк: ${body.length}${body.length>30?' (показаны первые 30)':''}</span><span class="sp"></span><button class="pri" onclick="doImport()">Загрузить ${body.length} строк</button></div>`;
+  }
+  return h;
+}
+async function readImport(f){
+  if(!f) return;
+  try{
+    const rows = /\.xlsx$/i.test(f.name) ? await readXlsx(await f.arrayBuffer()) : parseCSV(await readText(f));
+    let hi=rows.findIndex(r=>r.filter(c=>String(c??'').trim()).length>=2); if(hi<0) throw new Error('Пустой файл');
+    impRows=rows.slice(hi).map(r=>Array.from({length:Math.max(...rows.map(x=>x.length))},(_,i)=>r[i]??''));
+    impMap={}; const hdr=impRows[0].map(c=>String(c).trim().toLowerCase().replace(/ё/g,'е'));
+    for(const [k,alts] of Object.entries(IMP[impKind].map)){ impMap[k]=-1; for(const a of alts){ const i=hdr.findIndex(c=>c===a.replace(/ё/g,'е')); if(i>=0){impMap[k]=i;break;} }
+      if(impMap[k]<0) for(const a of alts){ const i=hdr.findIndex(c=>c.startsWith(a.replace(/ё/g,'е'))); if(i>=0){impMap[k]=i;break;} } }
+    render();
+  }catch(e){ toast('Не удалось прочитать файл: '+e.message,1); }
+}
+async function readText(f){ const buf=await f.arrayBuffer(); let t=new TextDecoder('utf-8').decode(buf); if(t.includes('�')) t=new TextDecoder('windows-1251').decode(buf); return t.replace(/^﻿/,''); }
+function parseCSV(t){
+  const first=t.split('\n')[0]; const sep=[';','\t',','].map(s=>[s,first.split(s).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[]; let row=[], cell='', q=false;
+  for(let i=0;i<t.length;i++){ const c=t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){cell+='"';i++;} else q=false; } else cell+=c; }
+    else if(c==='"') q=true; else if(c===sep){ row.push(cell); cell=''; } else if(c==='\n'){ row.push(cell.replace(/\r$/,'')); rows.push(row); row=[]; cell=''; } else cell+=c; }
+  if(cell||row.length){ row.push(cell); rows.push(row); }
+  return rows;
+}
+async function readXlsx(buf){
+  const dv=new DataView(buf); let eocd=-1; for(let i=buf.byteLength-22;i>=0;i--) if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}
+  if(eocd<0) throw new Error('это не .xlsx');
+  const n=dv.getUint16(eocd+10,true); let p=dv.getUint32(eocd+16,true); const files={};
+  for(let k=0;k<n;k++){ const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lho=dv.getUint32(p+42,true);
+    files[new TextDecoder().decode(new Uint8Array(buf,p+46,nl))]={method,csize,lho}; p+=46+nl+el+cl; }
+  const get=async name=>{ const f=files[name]; if(!f) return null; const nl=dv.getUint16(f.lho+26,true), el=dv.getUint16(f.lho+28,true); const data=new Uint8Array(buf,f.lho+30+nl+el,f.csize);
+    if(f.method===0) return new TextDecoder().decode(data);
+    const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); return new TextDecoder().decode(out); };
+  const strings=[]; const ss=await get('xl/sharedStrings.xml');
+  if(ss){ const x=new DOMParser().parseFromString(ss,'application/xml'); for(const si of x.getElementsByTagName('si')) strings.push([...si.getElementsByTagName('t')].map(t=>t.textContent).join('')); }
+  const sheet=Object.keys(files).filter(f=>/^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)))[0];
+  const sx=new DOMParser().parseFromString(await get(sheet),'application/xml'); const rows=[];
+  const colIdx=ref=>{ let c=0; for(const ch of ref.replace(/\d+/g,'')) c=c*26+(ch.charCodeAt(0)-64); return c-1; };
+  for(const r of sx.getElementsByTagName('row')){ const ri=(+r.getAttribute('r')||rows.length+1)-1; const row=[];
+    for(const c of r.getElementsByTagName('c')){ const t=c.getAttribute('t'); let v=c.getElementsByTagName('v')[0]?.textContent??'';
+      if(t==='s') v=strings[+v]??''; else if(t==='inlineStr') v=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');
+      row[colIdx(c.getAttribute('r')||'A')]=v; }
+    rows[ri]=row; }
+  return Array.from(rows,r=>r||[]);
+}
+function doImport(){
+  const body=impRows.slice(1).filter(r=>r.some(c=>String(c??'').trim())); const g=(r,k)=> impMap[k]>=0? String(r[impMap[k]]??'').trim() : '';
+  let add=0, upd=0, skip=0; const date=today();
+  const upsert=(coll,o)=>{ const ex=S[coll].find(x=>x.name.toLowerCase()===o.name.toLowerCase()); if(ex){ for(const k in o) if(o[k]!==''&&o[k]!==undefined) ex[k]=o[k]; upd++; return ex; } const n={id:uid(),...o}; S[coll].push(n); add++; return n; };
+  if(['items','customers','suppliers','services'].includes(impKind)){
+    body.forEach(r=>{ const name=g(r,'name'); if(!name){skip++;return;} const o={name};
+      Object.keys(IMP[impKind].map).forEach(k=>{ if(k==='name'||impMap[k]<0) return; const v=g(r,k); o[k]= ['priceCash','priceBank','salePrice','price'].includes(k)? num(v) : v; });
+      if(impKind==='items'&&!o.unit) o.unit='шт'; if(impKind==='customers'&&!o.kind) o.kind='budget'; upsert(impKind,o); });
+  } else if(impKind==='stock'){
+    const lines=[]; body.forEach(r=>{ const name=g(r,'name'), q=num(g(r,'qty')); if(!name||!(q>0)){skip++;return;} const it=upsert('items',{name, unit:g(r,'unit')||undefined}); lines.push({itemId:it.id,qty:q,price:num(g(r,'price'))}); });
+    if(lines.length) S.docs.push({id:uid(),created:Date.now(),type:'stockopen',number:nextNum('stockopen'),date,whId:impWh||S.warehouses[0].id,lines,vatMode:'none',vatRate:0,comment:'Импорт из файла',authorId:curUser()});
+  } else {
+    const coll= impKind==='cdebt'?'customers':'suppliers', type= impKind==='cdebt'?'copening':'opening';
+    body.forEach(r=>{ const name=g(r,'name'), a=num(g(r,'amount')); if(!name||!a){skip++;return;} const p=upsert(coll,{name});
+      S.docs.push({id:uid(),created:Date.now()+add+upd,type,number:nextNum(type),date,[coll==='customers'?'customerId':'supplierId']:p.id,amount:Math.abs(a),dir:a<0?'advance':'debt',comment:'Импорт из файла',authorId:curUser()}); });
+  }
+  save(); impRows=null; render(); toast(`Готово: добавлено ${add}, обновлено ${upd}${skip?', пропущено '+skip:''}`);
+}
+
+/* ============================================================
+   НАСТРОЙКИ, КОПИИ, СЕТЬ
+   ============================================================ */
 function vSettings(){
-  const st=S.settings;
-  return `<h1>Настройки</h1><div class="card"><div class="grid">
-  <label class="f">Наша организация<input value="${esc(st.company)}" onchange="S.settings.company=this.value;save();renderNav()"></label>
-  <label class="f">ИНН<input value="${esc(st.inn||'')}" onchange="S.settings.inn=this.value;save()"></label>
-  <label class="f">Ставка НДС по умолчанию, %<input class="num" value="${st.vat}" onchange="S.settings.vat=num(this.value);save()"></label>
-  <label class="f">Валюта<input value="${esc(st.currency)}" onchange="S.settings.currency=this.value;save()"></label>
+  const st=S.settings, f=(k,l,cls='')=>`<label class="f">${l}<input class="${cls}" value="${esc(st[k]??'')}" onchange="S.settings['${k}']=${cls==='num'?'num(this.value)':'this.value'};save();renderNav()"></label>`;
+  return `<h1>Настройки</h1><div class="card"><div class="sec" style="margin-top:0">Реквизиты нашей организации (для счетов и актов)</div><div class="grid">
+  ${f('company','Наименование')}${f('inn','ИНН')}${f('oked','ОКЭД')}${f('address','Адрес')}${f('phone','Телефон')}${f('bank','Банк')}${f('account','Расчётный счёт')}${f('mfo','МФО')}${f('director','Руководитель (ФИО)')}${f('accountant','Главный бухгалтер (ФИО)')}</div>
+  <div class="sec">Учёт</div><div class="grid">${f('vat','Ставка НДС по умолчанию, %','num')}${f('currency','Основная валюта')}
   <label class="f">Себестоимость остатков<select onchange="S.settings.costNoVat=this.value==='1';save()"><option value="1" ${st.costNoVat?'selected':''}>Без НДС (плательщик НДС)</option><option value="0" ${!st.costNoVat?'selected':''}>С НДС</option></select></label></div></div>
   <h2>Резервная копия</h2><div class="card">
-  <p>Данные хранятся в этом браузере на этом компьютере. <b>Регулярно сохраняйте копию в файл</b> (флешка, облако): при очистке браузера данные могут пропасть.</p>
-  <p class="mut">Последняя копия: ${st.lastBackup?new Date(st.lastBackup).toLocaleString('ru-RU'):'не делалась'}. Документов: ${S.docs.length}, поставщиков: ${S.suppliers.length}, товаров: ${S.items.length}.</p>
+  ${Store.mode==='server'?'<p>Сетевой режим: база хранится на сервере в файле <b>baza.sqlite</b>. Копию всё равно полезно сохранять.</p>':'<p>Данные хранятся в этом браузере на этом компьютере. <b>Регулярно сохраняйте копию в файл</b> (флешка, облако).</p>'}
+  <p class="mut">Последняя копия: ${st.lastBackup?new Date(st.lastBackup).toLocaleString('ru-RU'):'не делалась'}. Документов: ${S.docs.length}, покупателей: ${S.customers.length}, поставщиков: ${S.suppliers.length}, товаров: ${S.items.length}.</p>
   <div class="bar"><button class="pri" onclick="exportJSON()">Сохранить копию в файл</button><button onclick="document.getElementById('imp').click()">Восстановить из файла…</button><input type="file" id="imp" accept=".json" hidden onchange="importJSON(this.files[0])">
   <span class="sp"></span><button onclick="loadDemo()">Загрузить пример</button><button class="del" onclick="wipe()">Очистить все данные</button></div></div>`;
 }
-function exportJSON(){ S.settings.lastBackup=new Date().toISOString(); save(); download(JSON.stringify(S,null,1), `vzaimoraschety_backup_${today()}.json`, 'application/json'); toast('Копия сохранена'); render(); }
-function importJSON(f){ if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.docs||!o.suppliers||!o.items) throw 0;
-  if(!confirm(`Заменить текущие данные копией? В файле: ${o.docs.length} документов, ${o.suppliers.length} поставщиков.`)) return; S=Object.assign(blank(),o); S.settings=Object.assign(blank().settings,o.settings); save(); toast('Данные восстановлены'); render(); }catch(e){ toast('Файл не похож на резервную копию',1);} }; r.readAsText(f); }
-function wipe(){ if(!confirm('Удалить ВСЕ данные? Сначала сохраните копию!')) return; if(prompt('Для подтверждения введите: УДАЛИТЬ')!=='УДАЛИТЬ') return; S=blank(); save(); render(); toast('Данные очищены'); }
+function vNetwork(){
+  return `<h1>Работа по сети (несколько сотрудников)</h1>
+  <div class="card"><p>Сейчас: <b>${Store.mode==='server'?'сетевой режим — все работают в одной базе на сервере':'офлайн-режим — база только на этом компьютере'}</b>.</p>
+  <div class="sec">Как включить общую базу</div>
+  <ol><li>Выберите один компьютер-«сервер» (он должен быть включён, пока работают остальные). Установите на нём Python 3 с python.org (галочка «Add python.exe to PATH»).</li>
+  <li>Положите рядом файлы <b>Vzaimoraschety.html</b>, <b>server.py</b> и <b>start_server.bat</b> и запустите <b>start_server.bat</b>.</li>
+  <li>В окне появится адрес, например <b>http://192.168.1.10:8090</b>. На других компьютерах откройте его в браузере (Wi-Fi или кабель одной сети).</li>
+  <li>Если раньше вели базу офлайн: на старом компьютере <i>Настройки → Сохранить копию в файл</i>, затем в сетевом режиме <i>Восстановить из файла</i>.</li></ol>
+  <p class="hint">Изменения других сотрудников появляются автоматически каждые несколько секунд. Если два человека одновременно правят один и тот же документ, сохранится последний вариант.</p></div>`;
+}
+function exportJSON(){ S.settings.lastBackup=new Date().toISOString(); save(); download(JSON.stringify(S,null,1), `uchet_backup_${today()}.json`, 'application/json'); toast('Копия сохранена'); render(); }
+function importJSON(f){ if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.docs||!o.items) throw 0;
+  if(!confirm(`Заменить текущие данные копией? В файле: ${o.docs.length} документов.`)) return; S=migrate(o); save(); toast('Данные восстановлены'); render(); }catch(e){ toast('Файл не похож на резервную копию',1);} }; r.readAsText(f); }
+function wipe(){ if(!confirm('Удалить ВСЕ данные? Сначала сохраните копию!')) return; if(prompt('Для подтверждения введите: УДАЛИТЬ')!=='УДАЛИТЬ') return; const keep=S.settings; S=blank(); S.settings=keep; save(); render(); toast('Данные очищены'); }
+function migrate(o){
+  const b=blank(); const st=Object.assign(b,o); st.settings=Object.assign(blankSettings(),o.settings||{});
+  COLLS.forEach(c=>{ if(!Array.isArray(st[c])) st[c]=[]; });
+  if(!st.warehouses.length) st.warehouses=[{id:'wh_main',name:'Основной склад'}];
+  const wh0=st.warehouses[0].id;
+  st.docs.forEach(d=>{ if((TYPES[d.type]?.goods||d.type==='service')&&!d.whId) d.whId=wh0; if(d.type==='defect'&&d.fromDefect===undefined) d.fromDefect=true; });
+  delete st.seq; st.ver=2; return st;
+}
 function loadDemo(){
   if(S.docs.length && !confirm('Добавить пример к существующим данным?')) return;
-  const s1={id:uid(),name:'ООО «Техно Импорт»',inn:'301234567',phone:'+998 71 200-00-01',contract:'№12 от 05.01.2026'}, s2={id:uid(),name:'ЧП «Сеть Сервис»',inn:'305555123',phone:'+998 90 111-22-33',contract:'№3 от 10.02.2026'};
-  const i1={id:uid(),name:'Камера IP 4Мп купольная',sku:'CAM-4D',unit:'шт',priceCash:420000,priceBank:450000}, i2={id:uid(),name:'Видеорегистратор 8 кан.',sku:'NVR-8',unit:'шт',priceCash:1150000,priceBank:1200000}, i3={id:uid(),name:'Кабель UTP Cat5e',sku:'UTP5E',unit:'м',priceCash:3200,priceBank:3500};
-  S.suppliers.push(s1,s2); S.items.push(i1,i2,i3);
-  const d0=addDays(today(),-20), mk=(o)=>{ const nn=nextNum(o.type); S.seq[o.type]=nn.n; S.docs.push({id:uid(),created:Date.now()+S.docs.length,number:nn.s,vatMode:'incl',vatRate:12,comment:'',lines:[],...o}); };
-  mk({type:'opening',date:d0,supplierId:s2.id,amount:2000000,dir:'debt',comment:'Долг на начало работы'});
-  mk({type:'receipt',date:addDays(d0,2),supplierId:s1.id,pay:'bank',lines:[{itemId:i1.id,qty:20,price:450000},{itemId:i2.id,qty:3,price:1200000}]});
-  mk({type:'receipt',date:addDays(d0,4),supplierId:s2.id,pay:'cash',vatMode:'none',lines:[{itemId:i3.id,qty:305,price:3200}]});
-  mk({type:'payment',date:addDays(d0,6),supplierId:s1.id,pay:'bank',amount:8000000});
-  mk({type:'defect',date:addDays(d0,8),lines:[{itemId:i1.id,qty:2}],comment:'Не включаются'});
-  mk({type:'return',date:addDays(d0,9),supplierId:s1.id,pay:'bank',reason:'Брак',fromDefect:true,lines:[{itemId:i1.id,qty:2,price:450000}]});
-  mk({type:'writeoff',date:addDays(d0,12),lines:[{itemId:i1.id,qty:8},{itemId:i3.id,qty:150}],comment:'Монтаж объекта «Школа №5»'});
-  mk({type:'payment',date:addDays(d0,14),supplierId:s2.id,pay:'cash',amount:3500000,comment:'Оплата + аванс'});
+  const E=n=>{ const e={id:uid(),name:n[0],role:n[1]}; S.employees.push(e); return e; };
+  const farnush=E(['Фарнуш','Приёмщик']), master=E(['Ахмед','Мастер по ремонту']);
+  if(!curUser()) localStorage.setItem('vzr_user',farnush.id);
+  const C=o=>{ const c={id:uid(),kind:'budget',...o}; S.customers.push(c); return c; };
+  const bpi=C({name:'Бюро принудительного исполнения (Бухарский р-н)',inn:'201234567',phone:'+998 65 221-00-00',contract:'№45 от 10.01.2026',treasury:'1234567890123'}),
+        hok=C({name:'Хокимият Бухарского района',inn:'200987654',contract:'№12 от 05.02.2026'}), sch=C({name:'Школа №5',inn:'201111222'});
+  const sv=(n,p)=>{ const s={id:uid(),name:n,price:p}; S.services.push(s); return s; };
+  const s1=sv('Заправка картриджа (лазерный, ч/б)',85000), s2=sv('Замена фотобарабана',120000), s3=sv('Замена чипа',45000), s4=sv('Ремонт принтера (диагностика и работа)',250000);
+  const s1sup={id:uid(),name:'ООО «Тонер Сервис»',inn:'301234567',phone:'+998 71 200-00-01',contract:'№7 от 03.01.2026'}; S.suppliers.push(s1sup);
+  const I=(n,u,pc,pb,sp)=>{ const i={id:uid(),name:n,unit:u,sku:'',priceCash:pc,priceBank:pb,salePrice:sp}; S.items.push(i); return i; };
+  const toner=I('Тонер HP универсальный (банка 1 кг)','кг',180000,195000,0), drum=I('Фотобарабан HP 85A/35A','шт',60000,65000,0), chip=I('Чип HP 85A','шт',15000,17000,0), cart=I('Картридж HP 85A (совместимый)','шт',110000,120000,190000);
+  const W=S.warehouses[0].id; const d0=addDays(today(),-75);
+  const mk=o=>{ const d={id:uid(),created:Date.now()+S.docs.length,number:nextNum(o.type),vatMode:'incl',vatRate:12,whId:W,comment:'',authorId:farnush.id,lines:[],...o}; S.docs.push(d); return d; };
+  mk({type:'receipt',date:d0,supplierId:s1sup.id,pay:'bank',lines:[{itemId:toner.id,qty:10,price:195000},{itemId:drum.id,qty:20,price:65000},{itemId:chip.id,qty:30,price:17000},{itemId:cart.id,qty:10,price:120000}]});
+  mk({type:'payment',date:addDays(d0,3),supplierId:s1sup.id,pay:'bank',amount:2000000});
+  mk({type:'copening',date:d0,customerId:sch.id,amount:340000,dir:'debt',comment:'Долг на начало учёта'});
+  const job=(days,c,works,mats,status='issued')=>mk({type:'service',date:addDays(d0,days),customerId:c.id,pay:'bank',status,masterId:master.id,works,materials:mats,contact:''});
+  job(5,bpi,[{serviceId:s1.id,device:'HP 85A, инв. 0101',qty:1,price:85000},{serviceId:s1.id,device:'HP 85A, инв. 0102',qty:1,price:85000}],[{itemId:toner.id,qty:0.16,price:0}]);
+  job(20,bpi,[{serviceId:s1.id,device:'Canon 725, инв. 0107',qty:1,price:85000},{serviceId:s2.id,device:'Canon 725, инв. 0107',qty:1,price:120000}],[{itemId:toner.id,qty:0.08,price:0},{itemId:drum.id,qty:1,price:0}]);
+  job(40,hok,[{serviceId:s1.id,device:'HP 35A ×4',qty:4,price:85000},{serviceId:s3.id,device:'HP 35A',qty:2,price:45000}],[{itemId:toner.id,qty:0.32,price:0},{itemId:chip.id,qty:2,price:0}]);
+  mk({type:'cpay',date:addDays(d0,45),customerId:bpi.id,pay:'bank',amount:170000,comment:'Платёжное поручение казначейства №118'});
+  job(68,bpi,[{serviceId:s4.id,device:'Принтер HP LaserJet 1020',qty:1,price:250000}],[],'done');
+  job(73,hok,[{serviceId:s1.id,device:'HP 85A ×3',qty:3,price:85000}],[{itemId:toner.id,qty:0.24,price:0}],'accepted');
+  mk({type:'sale',date:addDays(d0,70),customerId:sch.id,pay:'bank',lines:[{itemId:cart.id,qty:2,price:190000}]});
   save(); render(); toast('Пример загружен');
 }
 
-/* =================== СТАРТ =================== */
+/* ============================================================
+   СТАРТ
+   ============================================================ */
 (async()=>{
-  await DB.open(); S=await DB.get();
-  if(!S){ S=blank(); await save(); }
-  S=Object.assign(blank(),S); S.settings=Object.assign(blank().settings,S.settings);
-  if(navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  const st=await Store.init();
+  const raw = st ? JSON.parse(JSON.stringify(st)) : {settings:null};
+  S = st && (Store.mode==='local' || st.settings || st.docs.length) ? migrate(st) : blank();
+  if(Store.mode==='server'){ Store.shadow=Store.snap(raw); await save(); } else if(!st) await save();
+  if(Store.mode==='local' && st && st.ver!==2) await save();
   render();
 })();
-document.addEventListener('keydown',e=>{ if(e.key==='Insert'&&!$('#dlg').open) nav('new:receipt'); });
+document.addEventListener('keydown',e=>{ if(e.key==='Insert'&&!$('#dlg').open) nav('new:service'); });
 </script>
 </body>
 </html>
