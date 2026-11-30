@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
-COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs"}
+COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes"}
 PREFIX = {"receipt": "ПТ", "return": "ВП", "payment": "ОП", "refund": "ВД", "opening": "НП", "service": "ЗН", "sale": "РН",
           "creturn": "ВК", "cpay": "ПП", "copening": "НД", "defect": "АБ", "writeoff": "РТ", "transfer": "ПМ", "stockopen": "ОТ"}
 

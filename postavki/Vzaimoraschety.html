@@ -67,6 +67,37 @@ dialog::backdrop{background:rgba(15,18,25,.45)}
 .toast.on{opacity:1}.toast.err{background:#b91c1c}
 .warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:8px 12px;border-radius:8px;margin-bottom:12px}
 .infobox{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;padding:10px 14px;border-radius:8px;margin-bottom:12px}
+
+/* КП и конструктор */
+.kpwrap{display:flex;flex-direction:column;height:calc(100vh - 44px);margin-bottom:-36px}
+.kpsteps{display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap}.kpsteps .sp{flex:1}
+.kpsteps a{padding:6px 13px;border-radius:20px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:13px;user-select:none}
+.kpsteps a.on{background:var(--text);color:#fff;border-color:var(--text)}.kpsteps a.done{border-color:#86efac;background:#f0fdf4}
+.kpbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,38%);gap:14px}.kpbody.full{grid-template-columns:minmax(0,1fr)}
+.kpform{overflow:auto;min-height:0;padding-right:2px}.kpbody.full .kpform{overflow:hidden}
+.kpprev{overflow:auto;background:#dfe2e7;border-radius:8px;padding:10px 12px;min-height:0}
+#kpPrevIn{overflow:hidden;margin:0 auto}#kpFrame{border:0;width:794px;transform-origin:0 0;background:#fff;box-shadow:0 2px 14px rgba(0,0,0,.18);display:block}
+.kpfoot{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0 4px;margin-top:10px}.kpfoot .sp{flex:1}.kpfoot b{font-size:20px;font-variant-numeric:tabular-nums}
+.kpcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.kpc{background:#fff;border:2px solid var(--line);border-radius:10px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:6px}.kpc:hover{border-color:#b9bec7}.kpc.on{border-color:var(--acc);background:var(--soft)}.kpc span{font-size:12px;color:var(--muted)}
+.kpthemes{display:flex;gap:10px;flex-wrap:wrap}.kpt{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;cursor:pointer;padding:6px;border-radius:8px;border:2px solid transparent}.kpt.on{border-color:var(--acc)}
+.kpt i{display:block;width:48px;height:32px;border-radius:6px;border:1px solid var(--line)}
+.kth{width:42px;cursor:pointer;text-align:center}.kth img{width:36px;height:28px;object-fit:contain;display:block;margin:auto}.kth svg{display:block;margin:auto}
+tr.auto td{background:#f8fafc}tr.kgrp td{background:#f1f3f6;padding:6px}tr.kgrp input{font-weight:600;width:auto;min-width:240px}
+input.zero{border-color:#fca5a5;background:#fff5f5}.lines input{min-width:0}.lines td:nth-child(2){min-width:180px}.lines .ds{margin-top:3px;font-size:12px;color:var(--muted)}
+table.calc{background:none}table.calc td{padding:3px 2px;border:none;font-size:13px;vertical-align:middle}
+.pe{display:grid;grid-template-columns:205px minmax(0,1fr) 270px;gap:10px;height:100%;min-height:0}
+.pet,.peside{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px;min-height:0}
+.pet .pt{display:flex;align-items:center;gap:7px;width:100%;margin-bottom:3px;text-align:left;padding:4px 8px;font-size:13px;white-space:normal}.pt.on{background:var(--text);color:#fff;border-color:var(--text)}.pt.on svg{stroke:#fff}
+.pecv{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;min-height:0}
+#peSvg{width:100%;height:100%;display:block;touch-action:none;user-select:none}
+.pestat{position:absolute;left:8px;bottom:6px;font-size:12px;color:#374151;background:rgba(255,255,255,.9);padding:3px 8px;border-radius:4px;pointer-events:none;max-width:calc(100% - 16px)}
+.pesec{font-size:11px;text-transform:uppercase;color:var(--muted);margin:12px 0 4px;letter-spacing:.05em;font-weight:600}
+.peside hr{border:0;border-top:1px solid var(--line);margin:10px 0}.peside label.f,.pet label.f{margin-bottom:6px}
+.imgslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.imgslot{border:1px dashed #c7ccd4;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.imgslot .pv{width:100%;height:90px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f3f4f6 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px;color:var(--muted);font-size:12px}.imgslot .pv img{max-width:100%;max-height:86px}
+@media (max-width:800px){.kpwrap{height:auto}.kpbody,.pe{grid-template-columns:1fr}.pecv{height:70vh}.kpbody.full .kpform{overflow:visible}}
 @media (max-width:800px){body{flex-direction:column}aside{width:100%;height:auto}main{height:auto}}
 @media print{aside,.bar,.noprint{display:none!important}main{padding:0;height:auto}body{background:#fff}}
 </style>
@@ -109,12 +140,12 @@ const VATM = {incl:'Цена включает НДС', excl:'НДС сверху
 const STATUS = {accepted:'Принят', work:'В работе', done:'Выполнен', issued:'Выдан', cancel:'Отменён'};
 const BILLED = s => s==='done' || s==='issued';      // заказ-наряд начисляет долг и списывает материалы
 const KIND = {budget:'Бюджетная организация', company:'Организация', person:'Физ. лицо'};
-const COLLS = ['suppliers','customers','items','services','warehouses','employees','currencies','docs'];
+const COLLS = ['suppliers','customers','items','services','warehouses','employees','currencies','docs','quotes'];
 
 let S = null;
-const blankSettings = () => ({company:'Моя фирма', inn:'', address:'', phone:'', bank:'', account:'', mfo:'', oked:'', director:'', accountant:'', vat:12, currency:'сум', costNoVat:true, lastBackup:null});
+const blankSettings = () => ({company:'Моя фирма', inn:'', address:'', phone:'', bank:'', account:'', mfo:'', oked:'', director:'', accountant:'', vat:12, currency:'сум', costNoVat:true, lastBackup:null, logo:'', stamp:'', sign:'', kpQr:'', kpPrices:{}, kpDelivery:'со склада, 1–2 дня', kpPay:'100% предоплата', kpValid:14, kpWarranty:12});
 const blank = () => ({ver:2, settings:blankSettings(), suppliers:[], customers:[], items:[], services:[],
-  warehouses:[{id:'wh_main', name:'Основной склад'}], employees:[], currencies:[], docs:[]});
+  warehouses:[{id:'wh_main', name:'Основной склад'}], employees:[], currencies:[], docs:[], quotes:[]});
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
 const r2 = x => Math.round((+x||0)*100)/100;
@@ -184,7 +215,7 @@ const Store = {
         const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else a.push(obj); });
       r.dels.forEach(({coll,id})=>{ if(S[coll]) S[coll]=S[coll].filter(x=>x.id!==id); });
       this.rev=r.rev; this.shadow=this.snap();
-      if($('#dlg').open) this.pendingRender=true; else render();
+      if($('#dlg').open || view==='kpedit') this.pendingRender=true; else render();
     }catch(e){}
   }
 };
@@ -319,11 +350,12 @@ const MENU = [
   ['Покупатели и должники',[['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам']]],
+  ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
   ['Справочники',[['ref:customers','Покупатели'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['network','Работа по сети']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){ if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; render(); $('#main').scrollTop=0; }
+function nav(v,arg){ if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; render(); $('#main').scrollTop=0; }
 const curUser = () => localStorage.getItem('vzr_user')||'';
 function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>`<div class="grp">${g}</div>`+its.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join('')).join('');
@@ -335,10 +367,11 @@ function render(){
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
     'rep:settle':vSettle, 'rep:stock':vStock, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
-    import:vImport, settings:vSettings, network:vNetwork};
+    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit};
   $('#main').innerHTML = view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)();
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
   $('#dlServices').innerHTML = S.services.map(i=>`<option value="${esc(i.name)}">`).join('');
+  if(view==='kpedit') setTimeout(kpAfter);
 }
 const opts = (arr, sel, empty='— выберите —') => (empty!==null?`<option value="">${empty}</option>`:'')+sortBy(arr).map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
 const whOpts = sel => sortBy(S.warehouses).map(w=>`<option value="${w.id}" ${w.id===sel?'selected':''}>${esc(w.name)}</option>`).join('');
@@ -879,6 +912,7 @@ function vSettings(){
   ${f('company','Наименование')}${f('inn','ИНН')}${f('oked','ОКЭД')}${f('address','Адрес')}${f('phone','Телефон')}${f('bank','Банк')}${f('account','Расчётный счёт')}${f('mfo','МФО')}${f('director','Руководитель (ФИО)')}${f('accountant','Главный бухгалтер (ФИО)')}</div>
   <div class="sec">Учёт</div><div class="grid">${f('vat','Ставка НДС по умолчанию, %','num')}${f('currency','Основная валюта')}
   <label class="f">Себестоимость остатков<select onchange="S.settings.costNoVat=this.value==='1';save()"><option value="1" ${st.costNoVat?'selected':''}>Без НДС (плательщик НДС)</option><option value="0" ${!st.costNoVat?'selected':''}>С НДС</option></select></label></div></div>
+  ${kpSettings()}
   <h2>Резервная копия</h2><div class="card">
   ${Store.mode==='server'?'<p>Сетевой режим: база хранится на сервере в файле <b>baza.sqlite</b>. Копию всё равно полезно сохранять.</p>':'<p>Данные хранятся в этом браузере на этом компьютере. <b>Регулярно сохраняйте копию в файл</b> (флешка, облако).</p>'}
   <p class="mut">Последняя копия: ${st.lastBackup?new Date(st.lastBackup).toLocaleString('ru-RU'):'не делалась'}. Документов: ${S.docs.length}, покупателей: ${S.customers.length}, поставщиков: ${S.suppliers.length}, товаров: ${S.items.length}.</p>
@@ -905,6 +939,8 @@ function migrate(o){
   if(!st.warehouses.length) st.warehouses=[{id:'wh_main',name:'Основной склад'}];
   const wh0=st.warehouses[0].id;
   st.docs.forEach(d=>{ if((TYPES[d.type]?.goods||d.type==='service')&&!d.whId) d.whId=wh0; if(d.type==='defect'&&d.fromDefect===undefined) d.fromDefect=true; });
+  if(!st.settings.kpInit){ const s=st.settings, def=!s.company||s.company==='Моя фирма'; Object.entries(MW_REQ).forEach(([k,v])=>{ if(k==='company'?def:!s[k]) s[k]=v; }); s.kpInit=true; }
+  st.quotes.forEach(q=>{ if(!q.plan) q.plan=blankPlan(); ['eq','works','opt'].forEach(k=>{ if(!Array.isArray(q[k])) q[k]=[]; }); if(!q.kpis) q.kpis=[{},{}]; });
   delete st.seq; st.ver=2; return st;
 }
 function loadDemo(){
@@ -936,13 +972,716 @@ function loadDemo(){
   save(); render(); toast('Пример загружен');
 }
 
+/* Генератор QR-кода (офлайн) */
+/* Компактный генератор QR-кода (byte mode, уровень коррекции M, версии 1–40). По мотивам алгоритма Nayuki (MIT). */
+const QR = (() => {
+  const ECC = [-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+  const BLK = [-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+  const rawMods = v => { let r=(16*v+128)*v+64; if(v>=2){ const n=Math.floor(v/7)+2; r-=(25*n-10)*n-55; if(v>=7) r-=36; } return r; };
+  const dataCw = v => Math.floor(rawMods(v)/8) - ECC[v]*BLK[v];
+  const gfMul = (x,y) => { let z=0; for(let i=7;i>=0;i--){ z=(z<<1)^((z>>>7)*0x11D); z^=((y>>>i)&1)*x; } return z&255; };
+  function rsDiv(deg){ const r=new Array(deg).fill(0); r[deg-1]=1; let root=1; for(let i=0;i<deg;i++){ for(let j=0;j<r.length;j++){ r[j]=gfMul(r[j],root); if(j+1<r.length) r[j]^=r[j+1]; } root=gfMul(root,2); } return r; }
+  function rsRem(data,div){ const r=div.map(()=>0); for(const b of data){ const f=b^r.shift(); r.push(0); div.forEach((c,i)=>r[i]^=gfMul(c,f)); } return r; }
+  function encode(text){
+    const bytes=[...new TextEncoder().encode(text)];
+    let v=1; for(;v<=40;v++){ const cc=v<10?8:16; if(4+cc+bytes.length*8 <= dataCw(v)*8) break; } if(v>40) throw new Error('Слишком длинный текст для QR');
+    const bits=[]; const put=(val,n)=>{ for(let i=n-1;i>=0;i--) bits.push((val>>>i)&1); };
+    put(4,4); put(bytes.length, v<10?8:16); bytes.forEach(b=>put(b,8));
+    const cap=dataCw(v)*8; put(0,Math.min(4,cap-bits.length)); while(bits.length%8) bits.push(0);
+    for(let p=0xEC; bits.length<cap; p^=0xEC^0x11) put(p,8);
+    const data=[]; for(let i=0;i<bits.length;i+=8) data.push(parseInt(bits.slice(i,i+8).join(''),2));
+    // блоки + коррекция
+    const nb=BLK[v], ecl=ECC[v], raw=Math.floor(rawMods(v)/8), short=nb-raw%nb, shortLen=Math.floor(raw/nb);
+    const div=rsDiv(ecl), blocks=[]; let k=0;
+    for(let i=0;i<nb;i++){ const dl=shortLen-ecl+(i<short?0:1); const d=data.slice(k,k+dl); k+=dl; const e=rsRem(d,div); if(i<short) d.push(0); blocks.push(d.concat(e)); }
+    const cw=[]; for(let i=0;i<blocks[0].length;i++) blocks.forEach((b,j)=>{ if(i!==shortLen-ecl||j>=short) cw.push(b[i]); });
+    // матрица
+    const size=v*4+17, M=[...Array(size)].map(()=>new Array(size).fill(false)), F=[...Array(size)].map(()=>new Array(size).fill(false));
+    const set=(x,y,d)=>{ M[y][x]=d; F[y][x]=true; };
+    for(let i=0;i<size;i++){ set(6,i,i%2===0); set(i,6,i%2===0); }
+    const finder=(x,y)=>{ for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){ const d=Math.max(Math.abs(dx),Math.abs(dy)), xx=x+dx, yy=y+dy; if(xx>=0&&xx<size&&yy>=0&&yy<size) set(xx,yy,d!==2&&d!==4); } };
+    finder(3,3); finder(size-4,3); finder(3,size-4);
+    const al=[]; if(v>1){ const n=Math.floor(v/7)+2, step=v===32?26:Math.ceil((v*4+4)/(n*2-2))*2; for(let i=0,p=size-7;i<n-1;i++,p-=step) al.unshift(p); al.unshift(6); }
+    al.forEach((a,i)=>al.forEach((b,j)=>{ if((i===0&&j===0)||(i===0&&j===al.length-1)||(i===al.length-1&&j===0)) return; for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++) set(a+dx,b+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1); }));
+    const fmt=mask=>{ const d=(0<<3)|mask; let r=d; for(let i=0;i<10;i++) r=(r<<1)^((r>>>9)*0x537); const b=((d<<10)|r)^0x5412; // ECL M = 0
+      for(let i=0;i<=5;i++) set(8,i,(b>>>i)&1); set(8,7,(b>>>6)&1); set(8,8,(b>>>7)&1); set(7,8,(b>>>8)&1); for(let i=9;i<15;i++) set(14-i,8,(b>>>i)&1);
+      for(let i=0;i<8;i++) set(size-1-i,8,(b>>>i)&1); for(let i=8;i<15;i++) set(8,size-15+i,(b>>>i)&1); set(8,size-8,true); };
+    fmt(0);
+    if(v>=7){ let r=v; for(let i=0;i<12;i++) r=(r<<1)^((r>>>11)*0x1F25); const b=(v<<12)|r; for(let i=0;i<18;i++){ const bit=(b>>>i)&1, a=size-11+i%3, c=Math.floor(i/3); set(a,c,bit); set(c,a,bit); } }
+    // данные зигзагом
+    let i=0; for(let right=size-1;right>=1;right-=2){ if(right===6) right=5; for(let vert=0;vert<size;vert++) for(let j=0;j<2;j++){ const x=right-j, up=((right+1)&2)===0, y=up?size-1-vert:vert;
+      if(!F[y][x] && i<cw.length*8){ M[y][x]=((cw[i>>>3]>>>(7-(i&7)))&1)===1; i++; } } }
+    const maskFn=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+    const apply=m=>{ for(let y=0;y<size;y++) for(let x=0;x<size;x++) if(!F[y][x]&&maskFn[m](x,y)) M[y][x]=!M[y][x]; };
+    const penalty=()=>{ let p=0; for(let y=0;y<size;y++){ let run=1; for(let x=1;x<size;x++){ if(M[y][x]===M[y][x-1]){ run++; if(run===5) p+=3; else if(run>5) p++; } else run=1; } }
+      for(let x=0;x<size;x++){ let run=1; for(let y=1;y<size;y++){ if(M[y][x]===M[y-1][x]){ run++; if(run===5) p+=3; else if(run>5) p++; } else run=1; } }
+      for(let y=0;y<size-1;y++) for(let x=0;x<size-1;x++){ const c=M[y][x]; if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1]) p+=3; }
+      let dark=0; M.forEach(r=>r.forEach(c=>dark+=c)); p+=Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10; return p; };
+    let best=0, bp=Infinity; for(let m=0;m<8;m++){ apply(m); fmt(m); const p=penalty(); if(p<bp){bp=p;best=m;} apply(m); }
+    apply(best); fmt(best);
+    return M;
+  }
+  function svg(text, px=4, color='#000'){ const M=encode(text), n=M.length, q=4; let d='';
+    M.forEach((r,y)=>r.forEach((c,x)=>{ if(c) d+=`M${x+q},${y+q}h1v1h-1z`; }));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n+q*2} ${n+q*2}" width="${(n+q*2)*px}" height="${(n+q*2)*px}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="${color}"/></svg>`; }
+  return {encode, svg};
+})();
+
+/* ============================================================
+   КОММЕРЧЕСКИЕ ПРЕДЛОЖЕНИЯ (КП) И КОНСТРУКТОР ПРОЕКТА
+   ============================================================ */
+const DEFAULT_LOGO = 'data:image/png;base64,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';
+const MW_REQ = {company:'OOO Mobiline West', phone:'+998997740109', account:'2020 8000 9043 5469 3001', bank:'Infin Bank', mfo:'01107', inn:'205205462', director:'Адизов Шухрат'};
+const KP_THEMES = {green:{n:'Зелёный',a:'#16a34a'}, blue:{n:'Синий',a:'#2453c8'}, amber:{n:'Янтарный',a:'#d97706'}, red:{n:'Красный',a:'#E30613'}, white:{n:'Белый',a:'#111111'}, dark:{n:'Тёмный',a:'#60a5fa',dark:true}};
+const KP_DIRS = {
+  cctv:{n:'Видеонаблюдение', t:'Система видеонаблюдения', ic:'dome', groups:['Видеонаблюдение','Жёсткие диски и флешки','Сетевое оборудование','СКС и кабель']},
+  scs:{n:'СКС, сеть и Wi-Fi', t:'Структурированная кабельная сеть и Wi-Fi', ic:'ap', groups:['Сетевое оборудование','СКС и кабель']},
+  acs:{n:'СКУД', t:'Система контроля и управления доступом', ic:'reader', groups:['СКУД','Сетевое оборудование','СКС и кабель']},
+  combo:{n:'Комплексный проект', t:'Комплексная система безопасности', ic:'cabinet', groups:['Видеонаблюдение','Жёсткие диски и флешки','СКУД','Сетевое оборудование','СКС и кабель']},
+  blank:{n:'Пустое КП', t:'Коммерческое предложение', ic:'pkg', groups:['Оборудование']},
+};
+const KP_STAGES = {
+  cctv:[['Обследование','Уточняем места камер и трассы'],['Монтаж','Камеры, кабель, регистратор'],['Настройка','Запись и доступ с телефона'],['Сдача','Показываем и обучаем']],
+  scs:[['Обследование','Точки подключения и трассы'],['Монтаж','Кабель, розетки, шкаф'],['Тестирование','Проверка каждой линии'],['Сдача','Кабельный журнал и схема']],
+  acs:[['Обследование','Двери, проходные, сценарии'],['Монтаж','Замки, считыватели, контроллеры'],['Настройка','Карты, расписания, отчёты'],['Сдача','Обучение персонала']],
+  blank:[['Согласование','Уточняем состав и сроки'],['Поставка','Оборудование со склада'],['Монтаж','Установка и подключение'],['Сдача','Проверка и обучение']],
+};
+KP_STAGES.combo = KP_STAGES.cctv;
+const KP_STATUS = {draft:'Черновик', sent:'Отправлено', accepted:'Принято', rejected:'Отклонено'};
+const KP_STC = {draft:'mut', sent:'c-sup', accepted:'pos', rejected:'neg'};
+
+/* Значки (24×24, контур) — для конструктора, палитры и картинок в КП */
+const ICO = {
+  dome:'<path d="M4 13a8 8 0 0 1 16 0z"/><circle cx="12" cy="10.5" r="2.5"/><path d="M3 13h18"/>',
+  bullet:'<rect x="3" y="8" width="14" height="7" rx="2"/><path d="M17 10l4-2v7l-4-2M8 15v4h6"/>',
+  ptz:'<circle cx="12" cy="13" r="6"/><circle cx="12" cy="13" r="2"/><path d="M8 5h8M12 5v2"/>',
+  nvr:'<rect x="2" y="8" width="20" height="8" rx="1"/><circle cx="6" cy="12" r="1"/><path d="M10 12h9"/>',
+  switch:'<rect x="2" y="8" width="20" height="8" rx="1"/><path d="M5 11h2v2H5zM9 11h2v2H9zM13 11h2v2h-2zM17 11h2v2h-2z"/>',
+  cabinet:'<rect x="5" y="2" width="14" height="20" rx="1"/><path d="M8 6h8M8 9h8M8 12h8M8 15h8"/>',
+  rj1:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 10h6v5H9zM11 10V8.5h2V10"/>',
+  rj2:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6 10h4v4H6zM14 10h4v4h-4z"/>',
+  ap:'<circle cx="12" cy="16" r="1.5"/><path d="M8.5 12.5a5 5 0 0 1 7 0M5.5 9.5a9.5 9.5 0 0 1 13 0"/>',
+  ctl:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h5"/><circle cx="16" cy="15.5" r="1"/>',
+  reader:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M10 9.5a3 3 0 0 1 4 0M9 7a5.5 5.5 0 0 1 6 0"/><circle cx="12" cy="16" r="1"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1"/>',
+  btn:'<rect x="5" y="5" width="14" height="14" rx="2"/><circle cx="12" cy="12" r="3.5"/>',
+  turn:'<path d="M7 3v18M7 9h12M7 9l9 6M7 9l3 9"/><circle cx="7" cy="9" r="1.5"/>',
+  icom:'<rect x="7" y="2" width="10" height="20" rx="2"/><circle cx="12" cy="7" r="2"/><path d="M10 13h4M10 16h4"/>',
+  hdd:'<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="4"/><circle cx="12" cy="10" r="1"/><path d="M8 18h3"/>',
+  cable:'<path d="M4 18c4 0 4-12 8-12s4 12 8 12"/><circle cx="4" cy="18" r="1.5"/><circle cx="20" cy="18" r="1.5"/>',
+  pp:'<rect x="2" y="9" width="20" height="6" rx="1"/><path d="M5 11h1.5v2H5zM8.5 11H10v2H8.5zM12 11h1.5v2H12zM15.5 11H17v2h-1.5zM19 11h1v2h-1z"/>',
+  rj45:'<path d="M8 3h8v9l-2 3v6h-4v-6l-2-3z"/><path d="M10 5v3M12 5v3M14 5v3"/>',
+  box:'<rect x="4" y="6" width="16" height="12" rx="3"/><path d="M4 10h16"/>',
+  gofra:'<path d="M3 9h18M3 15h18M5 9v6M8 9v6M11 9v6M14 9v6M17 9v6M20 9v6"/>',
+  org:'<rect x="2" y="9" width="20" height="6" rx="1"/><path d="M6 9v6M10 9v6M14 9v6M18 9v6"/>',
+  pkg:'<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
+  work:'<path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5L16 12l-4-4z"/>',
+};
+const icoSVG = (k, size=24, color='currentColor') => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICO[k]||ICO.pkg}</svg>`;
+
+/* Устройства конструктора. sys — система, hub — к нему тянутся кабели, cable — тип кабеля до хаба */
+const SYSN = {cctv:'Видеонаблюдение', scs:'СКС и Wi-Fi', acs:'СКУД', net:'Шкаф и сеть'};
+const SYSC = {cctv:'#2453c8', scs:'#16a34a', acs:'#d97706', net:'#475569'};
+const DEV = {
+  cam_dome:  {n:'IP-камера купольная 4 Мп', sh:'Камера купольная', p:'К', sys:'cctv', grp:'Видеонаблюдение', cam:1, fov:100, range:12, cable:'utp', poe:6, ic:'dome', work:'w_cam'},
+  cam_bullet:{n:'IP-камера цилиндрическая 4 Мп', sh:'Камера цилиндрическая', p:'К', sys:'cctv', grp:'Видеонаблюдение', cam:1, fov:85, range:20, cable:'utp', poe:7, ic:'bullet', work:'w_cam'},
+  cam_ptz:   {n:'IP-камера поворотная PTZ', sh:'Камера поворотная', p:'К', sys:'cctv', grp:'Видеонаблюдение', cam:1, fov:360, range:35, cable:'utp', poe:25, ic:'ptz', work:'w_ptz'},
+  nvr:       {n:'Видеорегистратор NVR', sh:'Видеорегистратор', p:'NVR', sys:'cctv', grp:'Видеонаблюдение', hub:1, ic:'nvr'},
+  rj1:       {n:'Розетка RJ45 cat.5e одинарная', sh:'Розетка RJ45 ×1', p:'Р', sys:'scs', grp:'СКС и кабель', cable:'utp', ic:'rj1', work:'w_rj'},
+  rj2:       {n:'Розетка RJ45 cat.5e двойная', sh:'Розетка RJ45 ×2', p:'Р', sys:'scs', grp:'СКС и кабель', cable:'utp', lines:2, ic:'rj2', work:'w_rj'},
+  ap:        {n:'Точка доступа Wi-Fi потолочная', sh:'Точка доступа Wi-Fi', p:'W', sys:'scs', grp:'Сетевое оборудование', cable:'utp', poe:12, range:15, ic:'ap', work:'w_ap'},
+  ctl:       {n:'Контроллер СКУД сетевой', sh:'Контроллер СКУД', p:'КТ', sys:'acs', grp:'СКУД', cable:'utp', ic:'ctl', work:'w_ctl'},
+  rdr:       {n:'Считыватель карт EM/Mifare', sh:'Считыватель', p:'С', sys:'acs', grp:'СКУД', cable:'kspv', ic:'reader', work:'w_rdr'},
+  lock:      {n:'Электромагнитный замок 280 кг', sh:'Замок', p:'З', sys:'acs', grp:'СКУД', cable:'shvvp', ic:'lock', work:'w_lock'},
+  btn:       {n:'Кнопка выхода', sh:'Кнопка выхода', p:'В', sys:'acs', grp:'СКУД', cable:'kspv', ic:'btn', work:'w_btn'},
+  turn:      {n:'Турникет-трипод', sh:'Турникет', p:'Т', sys:'acs', grp:'СКУД', cable:'utp', ic:'turn', work:'w_turn'},
+  icom:      {n:'Вызывная панель IP-домофона', sh:'Домофон', p:'Д', sys:'acs', grp:'СКУД', cable:'utp', poe:6, ic:'icom', work:'w_icom'},
+  sw:        {n:'Коммутатор PoE', sh:'Коммутатор', p:'SW', sys:'net', grp:'Сетевое оборудование', hub:1, ic:'switch'},
+  cab:       {n:'Шкаф телекоммуникационный', sh:'Шкаф', p:'ШК', sys:'net', grp:'СКС и кабель', hub:1, ic:'cabinet', work:'w_cab'},
+};
+const CABLE = {utp:{n:'Кабель UTP cat.5e 4×2×0,5', c:'#2453c8'}, kspv:{n:'Кабель КСПВ 4×0,5', c:'#16a34a'}, shvvp:{n:'Кабель ШВВП 2×0,75', c:'#d97706'}};
+const MAT = {concrete:{n:'Бетон',w:.25,c:'#374151'}, brick:{n:'Кирпич',w:.2,c:'#b4532a'}, wood:{n:'Дерево',w:.12,c:'#92400e'}, light:{n:'Лёгкая конструкция',w:.1,c:'#9ca3af'}, glass:{n:'Стекло',w:.06,c:'#38bdf8',see:1}, fence:{n:'Забор',w:.06,c:'#6b7280',dash:'.3 .2'}};
+/* Типовые работы. Цены — стартовые: после правки в КП программа запоминает вашу цену */
+const KPW = {
+  w_cable:{n:'Прокладка кабеля', d:'В гофре по потолку и стенам', u:'м', p:7500},
+  w_cam:{n:'Монтаж камеры', d:'Установка, юстировка, подключение', u:'шт', p:250000},
+  w_ptz:{n:'Монтаж поворотной камеры', d:'Кронштейн, подключение, настройка пресетов', u:'шт', p:400000},
+  w_rj:{n:'Монтаж розетки RJ45', d:'Установка, расключение, маркировка', u:'шт', p:40000},
+  w_ap:{n:'Монтаж точки доступа Wi-Fi', d:'Установка и подключение', u:'шт', p:150000},
+  w_cab:{n:'Сборка и монтаж шкафа', d:'Установка оборудования, кабель-менеджмент', u:'шт', p:400000},
+  w_test:{n:'Кроссировка и тестирование линий', d:'Обжим, маркировка, проверка тестером', u:'линия', p:25000},
+  w_ctl:{n:'Монтаж контроллера СКУД', d:'Установка, подключение питания и сети', u:'шт', p:250000},
+  w_rdr:{n:'Монтаж считывателя', d:'Установка и подключение', u:'шт', p:100000},
+  w_lock:{n:'Монтаж электромагнитного замка', d:'Установка на дверь, подключение', u:'шт', p:200000},
+  w_btn:{n:'Монтаж кнопки выхода', d:'Установка и подключение', u:'шт', p:50000},
+  w_turn:{n:'Монтаж турникета', d:'Анкерное крепление, подключение', u:'шт', p:800000},
+  w_icom:{n:'Монтаж вызывной панели', d:'Установка, подключение, настройка', u:'шт', p:200000},
+  w_set_cctv:{n:'Настройка системы видеонаблюдения', d:'Регистратор, архив, доступ с телефона', u:'компл', p:500000},
+  w_set_scs:{n:'Настройка сети', d:'Коммутаторы, Wi-Fi, адресация', u:'компл', p:300000},
+  w_set_acs:{n:'Настройка СКУД', d:'База карт, расписания, отчёты', u:'компл', p:400000},
+};
+const KPW_DIR = {cctv:['w_cable','w_cam','w_set_cctv'], scs:['w_cable','w_rj','w_test','w_ap','w_cab','w_set_scs'], acs:['w_cable','w_ctl','w_rdr','w_lock','w_btn','w_set_acs'],
+  combo:['w_cable','w_cam','w_rj','w_test','w_ctl','w_rdr','w_lock','w_set_cctv','w_set_acs'], blank:[]};
+
+let Q=null, kpStep=1, kpPick={dir:'cctv',theme:'blue'}, kpQ='';
+let PE={tool:'sel', mat:'brick', sel:null, vb:null, drag:null, tmp:'', poly:null, cal:null, hist:[], dirty:false};
+
+const blankPlan = () => ({w:30, h:20, walls:[], ops:[], devs:[], labels:[], bg:null, days:30, bitrate:4, disk:8, reserve:15, drop:3});
+const planEmpty = p => !p || !(p.walls.length || p.devs.length || p.bg || p.labels.length);
+const kpCusName = q => q.cusName || cus(q.customerId)?.name || '';
+const kpMoney = x => Math.round(num(x)).toLocaleString('ru-RU');
+function kpNum(date){ const pre=date.slice(2).replace(/-/g,''); let n=0; S.quotes.forEach(q=>{ const m=new RegExp('^'+pre+'-(\\d+)$').exec(q.number||''); if(m) n=Math.max(n,+m[1]); }); return pre+'-'+String(n+1).padStart(2,'0'); }
+function kpTot(q){
+  const s=a=>(a||[]).reduce((t,l)=>t+r2(num(l.qty)*num(l.price)),0);
+  const eq=s(q.eq), wk=s(q.works), opt=s(q.opt), base=r2(eq+wk), rate=num(S.settings.vat)||12;
+  let vat=0, tot=base; if(q.vatMode==='incl') vat=r2(base*rate/(100+rate)); if(q.vatMode==='excl'){ vat=r2(base*rate/100); tot=r2(base+vat); }
+  return {eq,wk,opt,base,vat,tot,rate};
+}
+function kpGroups(q){ const order=(KP_DIRS[q.dir]||KP_DIRS.blank).groups, g=[]; q.eq.forEach(l=>{ const n=l.grp||'Оборудование'; if(!g.includes(n)) g.push(n); });
+  return g.sort((a,b)=>{ const ia=order.indexOf(a), ib=order.indexOf(b); return (ia<0?50:ia)-(ib<0?50:ib); }); }
+
+/* ---------- Расчёт по плану ---------- */
+function rayHit(ox,oy,dx,dy,w){ const ex=w.x2-w.x1, ey=w.y2-w.y1, den=dx*ey-dy*ex; if(Math.abs(den)<1e-9) return null;
+  const t=((w.x1-ox)*ey-(w.y1-oy)*ex)/den, u=((w.x1-ox)*dy-(w.y1-oy)*dx)/den; return (t>0.05&&u>=0&&u<=1)?t:null; }
+function fovPath(p,d){
+  const D=DEV[d.t], fov=Math.min(360,num(d.fov)||D.fov), R=num(d.range)||D.range, a0=(d.rot||0)-fov/2, n=Math.max(10,Math.round(fov/3));
+  const segs=p.walls.filter(w=>!(MAT[w.mat]||{}).see), pts=[];
+  for(let i=0;i<=n;i++){ const a=(a0+fov*i/n)*Math.PI/180, dx=Math.cos(a), dy=Math.sin(a); let t=R;
+    for(const w of segs){ const h=rayHit(d.x,d.y,dx,dy,w); if(h!==null&&h<t) t=h; }
+    pts.push((d.x+dx*t).toFixed(2)+','+(d.y+dy*t).toFixed(2)); }
+  return fov>=360 ? 'M'+pts.join('L')+'Z' : `M${d.x},${d.y}L`+pts.join('L')+'Z';
+}
+function kpPlanCalc(p){
+  const r={n:{}, routes:[], cable:{utp:0,kspv:0,shvvp:0}, lines:0, cams:0, poe:0, poeW:0, noHub:0, swNeed:0, label:{}};
+  if(!p) return r;
+  const cnt={}; p.devs.forEach(d=>{ const D=DEV[d.t]; if(!D) return; r.n[d.t]=(r.n[d.t]||0)+1; cnt[D.p]=(cnt[D.p]||0)+1; r.label[d.id]=D.p+cnt[D.p]; });
+  for(const d of p.devs){
+    const D=DEV[d.t]; if(!D) continue; if(D.cam) r.cams++; if(D.poe){ r.poe++; r.poeW+=D.poe; }
+    const tiers = D.sys==='acs'&&!['icom','ctl'].includes(d.t) ? [['ctl'],['cab','sw']] : D.hub ? [] : D.cam ? [['nvr','sw','cab']] : [['sw','cab']];
+    if(!tiers.length) continue;
+    let hub=null;
+    for(const tier of tiers){ let best=Infinity; p.devs.forEach(h=>{ if(h!==d&&tier.includes(h.t)){ const m=Math.abs(h.x-d.x)+Math.abs(h.y-d.y); if(m<best){best=m;hub=h;} } }); if(hub) break; }
+    if(!hub){ r.noHub++; continue; }
+    const k=D.lines||1, len=Math.ceil((Math.abs(hub.x-d.x)+Math.abs(hub.y-d.y)+num(p.drop))*(1+num(p.reserve)/100))*k;
+    r.routes.push({d, hub, len, c:D.cable, pts:[[d.x,d.y],[hub.x,d.y],[hub.x,hub.y]]});
+    r.cable[D.cable]+=len;
+    if(D.cable==='utp'){ r.lines+=k; if(hub.t!=='nvr') r.swNeed+=k; }
+  }
+  r.nvrCh = r.cams ? ([4,8,16,32,64,128].find(c=>c>=r.cams)||128) : 0;
+  const disk=num(p.disk)||8; r.tbNeed = r.cams*num(p.bitrate)*86400*num(p.days)/8/1e6; r.disks = r.cams ? Math.max(1,Math.ceil(r.tbNeed/disk)) : 0; r.tb=r.disks*disk;
+  if(r.swNeed){ const need=r.swNeed+1; r.swSize=[8,16,24].find(s=>s>=need)||24; r.swCount=need>24?Math.ceil(need/24):1; } else { r.swSize=0; r.swCount=0; }
+  r.pp = r.lines ? Math.ceil(r.lines/24) : 0;
+  const units = r.pp*2 + (r.n.sw||r.swCount) + (r.cams?2:0) + 2;
+  r.cabU = r.lines ? ([6,9,12,15,18,22,27,32,42].find(u=>u>=units*1.3)||42) : 0;
+  r.rj45 = Math.ceil(r.lines*2*1.1);
+  r.total = r.cable.utp+r.cable.kspv+r.cable.shvvp;
+  return r;
+}
+function kpCount(q,pc){
+  const has=q.plan && q.plan.devs.length;
+  const re=(rx,ics)=>q.eq.reduce((a,l)=>a+((ics.includes(l.ic)||(!l.ic&&rx.test(l.name)))?num(l.qty):0),0);
+  const hdd=q.eq.filter(l=>l.ic==='hdd'||(!l.ic&&/HDD|жёстк|жестк|skyhawk|purple/i.test(l.name)));
+  return {
+    cams: has?pc.cams : re(/камер|DS-2CD|IPC/i,['dome','bullet','ptz']),
+    disks: hdd.reduce((a,l)=>a+num(l.qty),0),
+    tb: hdd.reduce((a,l)=>{ const m=/(\d+(?:[.,]\d+)?)\s*(TB|ТБ)/i.exec(l.name); return a+(m?num(m[1])*num(l.qty):0); },0),
+    lines: has?pc.lines : re(/розетк/i,['rj1','rj2']),
+    aps: has?(pc.n.ap||0) : re(/точк[аи] доступа|access point/i,['ap']),
+    doors: has?((pc.n.lock||0)+(pc.n.turn||0)) : re(/замок|замк|турникет/i,['lock','turn']),
+    rdr: has?(pc.n.rdr||0) : re(/считывател/i,['reader']),
+    days: num(q.plan?.days)||30,
+  };
+}
+function kpKpis(q,pc){
+  const c=kpCount(q,pc); let a;
+  if(q.dir==='scs') a=[{l:'Линий СКС',v:c.lines,s:'Категория 5e, проверка каждой линии'},{l:'Точек Wi-Fi',v:c.aps,s:'Покрытие помещений'}];
+  else if(q.dir==='acs') a=[{l:'Точек прохода',v:c.doors,s:'Замки и турникеты'},{l:'Считывателей',v:c.rdr,s:'Карты и брелоки'}];
+  else if(q.dir==='blank') a=[{l:'Позиций',v:q.eq.length,s:'Оборудование и материалы'},{l:'Работ',v:q.works.length,s:'Монтаж и настройка'}];
+  else a=[{l:'Камер',v:c.cams,s:'Разрешение 4–8 Мп'},{l:'Суток записи',v:c.days,s:'Круглосуточная запись'+(c.disks?`, ${fq(c.disks)} дисков${c.tb?' — '+fq(c.tb)+' ТБ':''}`:'')}];
+  return a.map((x,i)=>{ const o=(q.kpis||[])[i]||{}; return {l:o.l||x.l, v:(o.v!==undefined&&o.v!=='')?o.v:x.v, s:o.s||x.s}; });
+}
+
+/* ---------- Отрисовка плана (редактор и КП) ---------- */
+function opSVG(op, sel){
+  const {x1,y1,x2,y2}=op, L=Math.hypot(x2-x1,y2-y1)||1, nx=-(y2-y1)/L, ny=(x2-x1)/L;
+  let s=`<g data-id="${op.id}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width=".5"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width=".34"/>`;
+  if(op.kind==='door'){ const px=x1+nx*L, py=y1+ny*L; s+=`<path d="M${x1} ${y1}L${px} ${py}A${L} ${L} 0 0 0 ${x2} ${y2}" fill="none" stroke="${sel?'#E30613':'#6b7280'}" stroke-width=".05"/>`; }
+  else { [-.09,0,.09].forEach(o=>s+=`<line x1="${x1+nx*o}" y1="${y1+ny*o}" x2="${x2+nx*o}" y2="${y2+ny*o}" stroke="${sel?'#E30613':'#38bdf8'}" stroke-width="${o?.05:.03}"/>`); }
+  return s+'</g>';
+}
+function planInner(p, o={}){
+  const c=o.calc||kpPlanCalc(p); let s='';
+  if(o.edit){ s+='<g pointer-events="none">'; for(let x=0;x<=p.w;x++) s+=`<line x1="${x}" y1="0" x2="${x}" y2="${p.h}" stroke="${x%5?'#eef0f3':'#d9dde3'}" stroke-width=".03"/>`;
+    for(let y=0;y<=p.h;y++) s+=`<line x1="0" y1="${y}" x2="${p.w}" y2="${y}" stroke="${y%5?'#eef0f3':'#d9dde3'}" stroke-width=".03"/>`; s+='</g>'; }
+  if(p.bg) s+=`<image href="${p.bg.src}" x="${p.bg.x||0}" y="${p.bg.y||0}" width="${p.bg.w}" height="${p.bg.w*p.bg.ar}" opacity="${p.bg.op??.5}" preserveAspectRatio="none" pointer-events="none"/>`;
+  p.devs.forEach(d=>{ const D=DEV[d.t]; if(!D) return;
+    if(D.cam) s+=`<path d="${fovPath(p,d)}" fill="${SYSC.cctv}" fill-opacity=".12" stroke="${SYSC.cctv}" stroke-opacity=".35" stroke-width=".03" pointer-events="none"/>`;
+    if(d.t==='ap') s+=`<circle cx="${d.x}" cy="${d.y}" r="${num(d.range)||D.range}" fill="${SYSC.scs}" fill-opacity=".05" stroke="${SYSC.scs}" stroke-opacity=".4" stroke-dasharray=".3 .2" stroke-width=".04" pointer-events="none"/>`; });
+  p.walls.forEach(w=>{ const m=MAT[w.mat]||MAT.brick;
+    if(o.sel===w.id) s+=`<line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="#E30613" stroke-opacity=".35" stroke-width="${m.w+.25}" stroke-linecap="round"/>`;
+    s+=`<g data-id="${w.id}"><line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="transparent" stroke-width=".5"/><line x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}" stroke="${m.c}" stroke-width="${m.w}" stroke-linecap="square"${m.dash?` stroke-dasharray="${m.dash}"`:''}/></g>`;
+    if(o.edit&&o.sel===w.id){ const L=Math.hypot(w.x2-w.x1,w.y2-w.y1); s+=`<text x="${(w.x1+w.x2)/2}" y="${(w.y1+w.y2)/2-.35}" font-size=".45" text-anchor="middle" fill="#E30613" pointer-events="none">${fmt(L,2)} м</text>`; } });
+  p.ops.forEach(op=>s+=opSVG(op,o.sel===op.id));
+  if(o.cables!==false) c.routes.forEach(r=>s+=`<polyline points="${r.pts.map(q=>q.join(',')).join(' ')}" fill="none" stroke="${CABLE[r.c].c}" stroke-width=".05" stroke-dasharray=".25 .15" opacity=".75" pointer-events="none"/>`);
+  p.labels.forEach(l=>s+=`<text data-id="${l.id}" x="${l.x}" y="${l.y}" font-size="${l.fs||.6}" text-anchor="middle" dominant-baseline="middle" fill="${o.sel===l.id?'#E30613':'#4b5563'}" font-family="Segoe UI,Arial" style="cursor:move">${esc(l.text)}</text>`);
+  p.devs.forEach(d=>{ const D=DEV[d.t]; if(!D) return; const col=SYSC[D.sys];
+    s+=`<g data-id="${d.id}" transform="translate(${d.x} ${d.y})" style="cursor:move"><circle r=".42" fill="#fff" stroke="${o.sel===d.id?'#E30613':col}" stroke-width="${o.sel===d.id?.1:.06}"/><g transform="translate(-.3 -.3) scale(.025)" stroke="${col}" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[D.ic]}</g>`+
+      (c.label[d.id]?`<text y="-.6" font-size=".34" text-anchor="middle" fill="${col}" font-weight="700" font-family="Segoe UI,Arial">${c.label[d.id]}</text>`:'')+'</g>';
+    if(o.edit && o.sel===d.id && D.cam && (num(d.fov)||D.fov)<360){ const a=(d.rot||0)*Math.PI/180, hx=d.x+Math.cos(a)*1.6, hy=d.y+Math.sin(a)*1.6;
+      s+=`<line x1="${d.x}" y1="${d.y}" x2="${hx}" y2="${hy}" stroke="#E30613" stroke-width=".04" pointer-events="none"/><circle data-h="rot" cx="${hx}" cy="${hy}" r=".26" fill="#E30613" style="cursor:grab"/>`; } });
+  return s+(o.tmp||'');
+}
+function planBBox(p){
+  let x1=Infinity,y1=Infinity,x2=-Infinity,y2=-Infinity; const add=(x,y)=>{x1=Math.min(x1,x);y1=Math.min(y1,y);x2=Math.max(x2,x);y2=Math.max(y2,y);};
+  p.walls.concat(p.ops).forEach(w=>{add(w.x1,w.y1);add(w.x2,w.y2);}); p.devs.concat(p.labels).forEach(d=>add(d.x,d.y));
+  if(p.bg) { add(p.bg.x||0,p.bg.y||0); add((p.bg.x||0)+p.bg.w,(p.bg.y||0)+p.bg.w*p.bg.ar); }
+  if(x1===Infinity) return {x:0,y:0,w:p.w,h:p.h};
+  return {x:x1-1.2,y:y1-1.4,w:x2-x1+2.4,h:y2-y1+2.6};
+}
+function kpPlanStatic(p,c){
+  const b=planBBox(p), sb=b.w>40?10:5;
+  return `<svg viewBox="${b.x} ${b.y} ${b.w} ${b.h+1}" style="width:100%;max-height:560px;display:block" xmlns="http://www.w3.org/2000/svg">${planInner(p,{calc:c})}
+    <g transform="translate(${b.x+.6} ${b.y+b.h+.3})"><line x1="0" y1="0" x2="${sb}" y2="0" stroke="#111" stroke-width=".08"/><line x1="0" y1="-.18" x2="0" y2=".18" stroke="#111" stroke-width=".06"/><line x1="${sb}" y1="-.18" x2="${sb}" y2=".18" stroke="#111" stroke-width=".06"/><text x="${sb+.3}" y=".15" font-size=".42" font-family="Segoe UI,Arial" fill="#111">${sb} м</text></g></svg>`;
+}
+
+/* ---------- Документ КП (HTML для просмотра, печати и отправки) ---------- */
+const kpWords = x => words(Math.round(num(x))).replace(/ 00 тийин$/,'');
+const cssStr = s => String(s).replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,' ');
+function kpQrText(q,t){
+  const s=S.settings, tpl=s.kpQr || 'КП № {num} от {date}\n{title}\nЗаказчик: {customer}\nИтого: {sum} {cur}\nДействует до {until}\n{company}, тел. {phone}';
+  const map={num:q.number,date:fd(q.date),title:q.title,customer:kpCusName(q),sum:kpMoney(t.tot),cur:s.currency||'сум',until:fd(addDays(q.date,num(q.valid)||14)),company:s.company,phone:s.phone,inn:s.inn};
+  return tpl.replace(/\{(\w+)\}/g,(m,k)=>map[k]??m);
+}
+function kpHTML(q, autoPrint){
+  const s=S.settings, th=KP_THEMES[q.theme]||KP_THEMES.blue, A=th.a, t=kpTot(q), cur=esc(s.currency||'сум');
+  const M=kpMoney, pc=kpPlanCalc(q.plan), K=kpKpis(q,pc), until=fd(addDays(q.date,num(q.valid)||14)), cusN=kpCusName(q);
+  const vatTxt = q.vatMode==='none'?'без НДС': q.vatMode==='incl'?`в т.ч. НДС ${t.rate}%`:`с НДС ${t.rate}%`;
+  let n=0; const H=(title,right='')=>`<div class="sh"><span>${String(++n).padStart(2,'0')} · ${title}</span><span>${right}</span></div>`;
+  const thumb=l=>{ const im=l.img||itm(l.itemId)?.img; return im?`<img src="${im}">`:(l.ic?icoSVG(l.ic,24,'#6b7280'):''); };
+  const TH=`<tr><th colspan="3"></th><th>Кол-во</th><th>Цена, ${cur}</th><th>Сумма, ${cur}</th></tr>`;
+  const row=(l,i,img)=>`<tr><td class="ix">${String(i).padStart(2,'0')}</td><td class="tb">${img?thumb(l):''}</td><td class="nm">${esc(l.name)}${l.desc?`<small>${esc(l.desc)}</small>`:''}</td><td class="n">${fq(l.qty)} <i>${esc(l.unit||'шт')}</i></td><td class="n">${M(l.price)}</td><td class="n b">${M(num(l.qty)*num(l.price))}</td></tr>`;
+  let eqH='', i=0; kpGroups(q).forEach(g=>{ const ls=q.eq.filter(l=>(l.grp||'Оборудование')===g); eqH+=`<tr class="g"><td colspan="5">${esc(g)}</td><td class="n">${M(ls.reduce((a,l)=>a+num(l.qty)*num(l.price),0))}</td></tr>`+ls.map(l=>row(l,++i,1)).join(''); });
+  const qrT=kpQrText(q,t), isUrl=/^https?:\/\//i.test(qrT.trim());
+  let qrSvg=''; try{ qrSvg=QR.svg(qrT,3,'#000'); }catch(e){ qrSvg=''; }
+  const plan = q.plan && !planEmpty(q.plan) && q.showPlan!==false;
+  const legend = plan ? Object.entries(pc.n).map(([k,v])=>`<span>${icoSVG(DEV[k].ic,14,SYSC[DEV[k].sys])} ${esc(DEV[k].sh)} — ${v}</span>`).join('') + Object.entries(pc.cable).filter(([,v])=>v).map(([k,v])=>`<span><i style="border-color:${CABLE[k].c}"></i> ${esc(CABLE[k].n)} — ${fq(v)} м</span>`).join('') : '';
+  const footL=`${s.company||''} · № ${q.number}`;
+  const css=`*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#16181d}body{font:12px/1.45 "Segoe UI",Roboto,Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sheet{width:794px;margin:0 auto;padding:34px 44px 30px;background:#fff}
+  .mo,.n,.no,.kp .v,.sh,.lab,.req,th,.tot .l,.vat{font-family:"Cascadia Mono","Consolas","Menlo","Courier New",monospace}
+  .top{display:flex;justify-content:space-between;align-items:flex-start}.top img{height:38px}
+  .no{text-align:right;font-size:10.5px;color:#4b5563}.no b{color:#16181d}
+  .hero{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:26px;padding-bottom:16px}
+  .kick{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#4b5563}.kick:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:${A};margin-right:7px;vertical-align:1px}
+  h1{font-size:27px;line-height:1.15;margin:8px 0 0;font-weight:700;letter-spacing:-.01em}
+  .tot{text-align:right;flex:none}.tot .l{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:#4b5563}
+  .tot .v{font:700 34px/1.1 "Cascadia Mono","Consolas",monospace;letter-spacing:-.02em;padding:4px 0 6px;border-bottom:3px solid ${A};white-space:nowrap}.tot .v small{font-size:13px;font-weight:400;margin-left:4px}
+  .vat{font-size:8.5px;letter-spacing:.16em;text-transform:uppercase;color:#4b5563;margin-top:6px}
+  .dk .head{background:#15171c;color:#eef0f3;margin:-34px -44px 0;padding:34px 44px 4px}.dk .head .no,.dk .head .kick,.dk .head .tot .l,.dk .head .vat{color:#9aa3b2}.dk .head .no b{color:#fff}.dk .kpis{border-top-color:#30343c}
+  .intro{margin:6px 0 0;color:#374151;font-size:12.5px}
+  .kpis{display:grid;grid-template-columns:1.3fr 1.3fr 1fr 1fr 1fr;border-top:1px solid #e3e5e9;border-bottom:1px solid #e3e5e9;margin-top:4px}
+  .kpis>div{padding:12px 12px 12px;border-left:1px solid #e3e5e9}.kpis>div:first-child{border-left:0;padding-left:0}
+  .lab{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#6b7280;margin-bottom:5px}
+  .kp .nmv{font-weight:700;font-size:12px}.kp .v{font-size:20px;font-weight:700;line-height:1.1}.kp small{display:block;color:#6b7280;font-size:10px;margin-top:3px;line-height:1.3}
+  .dk .kpis{background:#15171c;color:#eef0f3;margin:0 -44px;padding:0 44px;border:0}.dk .kpis>div{border-left-color:#30343c}.dk .kp small,.dk .lab{color:#9aa3b2}
+  .sh{display:flex;justify-content:space-between;font-size:9px;letter-spacing:.14em;text-transform:uppercase;padding:0 0 7px;margin:26px 0 0;border-bottom:1px solid #e3e5e9;position:relative;color:#16181d;break-after:avoid}
+  .sh:after{content:"";position:absolute;left:0;bottom:-1px;width:34px;height:2px;background:${A}}.sh span:last-child{color:#6b7280}
+  .cost{display:grid;grid-template-columns:1.25fr 1fr;gap:28px;margin-top:14px}
+  .dl{display:flex;align-items:baseline;gap:8px;margin:7px 0}.dl:after{content:"";order:2;flex:1;border-bottom:1px dotted #b8bdc6}.dl span:last-child{order:3;font-family:"Cascadia Mono",Consolas,monospace}
+  .box{background:#f4f5f7;border-left:3px solid ${A};padding:12px 14px;display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-weight:700}.box b{font:700 17px "Cascadia Mono",Consolas,monospace}
+  .big{font-size:26px;font-weight:700}.big+small{color:#6b7280;font-size:10px}
+  table{width:100%;border-collapse:collapse;margin-top:2px}tr{break-inside:avoid}
+  th{font-size:8.5px;letter-spacing:.13em;text-transform:uppercase;color:#6b7280;font-weight:400;text-align:right;padding:10px 6px 6px;border-bottom:1px solid #16181d}
+  td{padding:8px 6px;border-bottom:1px solid #e3e5e9;vertical-align:middle}td.n{text-align:right;white-space:nowrap;font-size:11.5px}td.n i{font-style:normal;color:#6b7280;font-size:10px}td.b{font-weight:700}
+  td.ix{width:26px;color:#6b7280;font:10px "Cascadia Mono",Consolas,monospace}td.tb{width:48px;text-align:center}td.tb img{max-width:42px;max-height:32px;object-fit:contain;display:block;margin:auto}td.tb svg{display:block;margin:auto}
+  td.nm small{display:block;color:#6b7280;font-size:10px}
+  tr.g td{font:600 9px "Cascadia Mono",Consolas,monospace;letter-spacing:.13em;text-transform:uppercase;padding-top:14px;border-bottom:1px solid #16181d}
+  .itog{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #16181d;padding:16px 0 8px;margin-top:8px}.itog b{font:700 22px "Cascadia Mono",Consolas,monospace}
+  .words{text-align:right;color:#4b5563;font-size:10.5px;margin-top:6px}
+  .plan{border:1px solid #e3e5e9;padding:8px;margin-top:12px;break-inside:avoid}.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:10px;color:#374151;margin-top:8px}.legend span{display:inline-flex;align-items:center;gap:5px}.legend i{display:inline-block;width:18px;border-top:2px dashed}
+  .stages{display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px;break-inside:avoid}.stage{position:relative;padding-right:10px}
+  .stage .c{width:28px;height:28px;border-radius:50%;border:1.5px solid #16181d;display:flex;align-items:center;justify-content:center;font:10px "Cascadia Mono",Consolas,monospace;background:#fff;position:relative;z-index:1}
+  .stage:not(:last-child):after{content:"";position:absolute;left:28px;right:0;top:14px;border-top:1px solid #c9cdd4}.stage:last-child .c{background:${A};border-color:${A};color:#fff}
+  .stage b{display:block;margin-top:10px}.stage small{color:#6b7280;font-size:10px}
+  .cond{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:14px;break-inside:avoid}.cond b{font-size:12.5px}
+  .req{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:#4b5563;margin-top:16px;display:flex;gap:18px;flex-wrap:wrap}
+  .sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:20px;break-inside:avoid}
+  .who{font-weight:600}.sl{position:relative;width:260px;height:70px;border-bottom:1px solid #16181d}.sl .sg{position:absolute;left:30px;bottom:2px;max-height:56px;max-width:150px}.sl .st{position:absolute;left:110px;bottom:-34px;width:118px;opacity:.92;mix-blend-mode:multiply}
+  .qr{display:flex;align-items:center;gap:10px;font-size:10px;color:#4b5563;max-width:230px}.qr svg{width:110px;height:110px;flex:none}
+  .foot{display:flex;justify-content:space-between;font-size:9px;color:#6b7280;border-top:1px solid #e3e5e9;padding-top:8px;margin-top:40px}
+  @page{size:A4;margin:12mm 12mm 14mm;@bottom-left{content:"${cssStr(footL)}";font:8px Arial,sans-serif;color:#888}@bottom-right{content:"лист " counter(page) " из " counter(pages);font:8px Arial,sans-serif;color:#888}}
+  @media print{.sheet{width:auto;padding:0}.foot{display:none}.dk .head{margin:0;padding:18px 20px 4px}.dk .kpis{margin:0;padding:0 20px}}`;
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>КП № ${esc(q.number)} — ${esc(cusN||q.title)}</title><style>${css}</style></head><body>
+<div class="sheet ${th.dark?'dk':''}">
+ <div class="head">
+  <div class="top"><div>${s.logo!=='none'?`<img src="${s.logo||DEFAULT_LOGO}" alt="">`:''}</div><div class="no">№ <b>${esc(q.number)}</b> от ${fd(q.date)}<br>действует до <b>${until}</b></div></div>
+  <div class="hero"><div><div class="kick">${esc((KP_DIRS[q.dir]||KP_DIRS.blank).n)} · коммерческое предложение</div><h1>${esc(q.title)}</h1></div>
+   <div class="tot"><div class="l">Итого к оплате</div><div class="v">${M(t.tot)}<small>${cur}</small></div><div class="vat">${vatTxt}${q.vatMode==='incl'?': '+M(t.vat):''}</div></div></div>
+ </div>
+ <div class="kpis">
+  <div class="kp"><div class="lab">Заказчик</div><div class="nmv">${esc(cusN||'—')}</div>${q.contact?`<small>${esc(q.contact)}</small>`:''}</div>
+  <div class="kp"><div class="lab">Исполнитель</div><div class="nmv">${esc(s.company)}</div><small>${esc(s.phone||'')}</small></div>
+  ${K.map(k=>`<div class="kp"><div class="lab">${esc(k.l)}</div><div class="v">${esc(k.v)}</div><small>${esc(k.s)}</small></div>`).join('')}
+  <div class="kp"><div class="lab">Месяцев</div><div class="v">${esc(q.warranty)}</div><small>Гарантия</small></div>
+ </div>
+ ${q.intro?`<p class="intro">${esc(q.intro).replace(/\n/g,'<br>')}</p>`:''}
+ ${H('Сколько стоит')}
+ <div class="cost"><div>
+   ${q.eq.length?`<div class="dl"><span>Оборудование, ${q.eq.length} ${plural(q.eq.length,['позиция','позиции','позиций'])}</span><span>${M(t.eq)}</span></div>`:''}
+   ${q.works.length?`<div class="dl"><span>Работы и услуги</span><span>${M(t.wk)}</span></div>`:''}
+   ${q.vatMode==='excl'?`<div class="dl"><span>НДС ${t.rate}%</span><span>${M(t.vat)}</span></div>`:''}
+   <div class="box"><span>Итого к оплате, ${cur}</span><b>${M(t.tot)}</b></div></div>
+  <div><div class="big">${esc(q.warranty)} ${plural(num(q.warranty),['месяц','месяца','месяцев'])}</div><small>Гарантия</small></div></div>
+ ${q.eq.length?H('Оборудование','подытог '+M(t.eq))+`<table>${TH}${eqH}</table>`:''}
+ ${q.works.length?H('Работы и услуги','подытог '+M(t.wk))+`<table>${TH}${q.works.map((l,i)=>row(l,i+1,0)).join('')}</table>`:''}
+ <div class="itog"><span>Итого к оплате, ${vatTxt}${q.vatMode==='incl'?' '+M(t.vat):''}</span><b>${M(t.tot)} ${cur}</b></div>
+ <div class="words">${esc(kpWords(t.tot))}</div>
+ ${q.opt.length?H('По желанию — в итог не входит','подытог '+M(t.opt))+`<table>${TH}${q.opt.map((l,i)=>row(l,i+1,1)).join('')}</table>`:''}
+ ${plan?H('Схема размещения',[pc.cams?pc.cams+' кам.':'',pc.total?fq(pc.total)+' м кабеля':''].filter(Boolean).join(' · '))+`<div class="plan">${kpPlanStatic(q.plan,pc)}<div class="legend">${legend}</div></div>`:''}
+ ${(q.stages||[]).filter(x=>x.t).length?H('Этапы работ')+`<div class="stages">${q.stages.filter(x=>x.t).map((x,i)=>`<div class="stage"><div class="c">${String(i+1).padStart(2,'0')}</div><b>${esc(x.t)}</b><small>${esc(x.d||'')}</small></div>`).join('')}</div>`:''}
+ ${H('Условия')}
+ <div class="cond"><div><div class="lab">Срок действия</div><b>до ${until}</b></div><div><div class="lab">Гарантия</div><b>${esc(q.warranty)} ${plural(num(q.warranty),['месяц','месяца','месяцев'])}</b></div><div><div class="lab">Поставка</div><b>${esc(q.delivery||'')}</b></div><div><div class="lab">Оплата</div><b>${esc(q.pay||'')}</b></div></div>
+ <div class="req">${s.account?`<span>Расчётный счёт ${esc(s.account)}</span>`:''}${s.bank?`<span>Банк ${esc(s.bank)}</span>`:''}${s.mfo?`<span>МФО ${esc(s.mfo)}</span>`:''}${s.inn?`<span>ИНН ${esc(s.inn)}</span>`:''}</div>
+ <div class="sign"><div><div class="lab">Исполнитель</div><div class="who">${s.director?'Директор '+esc(s.director):esc(s.company)}</div><div class="sl">${s.sign?`<img class="sg" src="${s.sign}">`:''}${s.stamp&&q.stamp!==false?`<img class="st" src="${s.stamp}">`:''}</div></div>
+  ${qrSvg?`<div class="qr">${qrSvg}<span>${isUrl?'Отсканируйте — предложение откроется на телефоне':'Отсканируйте — номер, сумма и контакты сохранятся в телефоне'}</span></div>`:''}</div>
+ <div class="foot"><span>${esc(footL)}</span><span>${fd(q.date)}</span></div>
+</div>${autoPrint?'<script>window.onload=()=>setTimeout(()=>print(),200)<\/script>':''}</body></html>`;
+}
+const plural=(n,f)=>{ n=Math.abs(Math.round(n))%100; if(n>=11&&n<=19) return f[2]; n%=10; return n===1?f[0]:(n>=2&&n<=4)?f[1]:f[2]; };
+
+/* ---------- Список КП и выбор направления ---------- */
+function vKpList(){
+  const q=kpQ.toLowerCase(), list=S.quotes.slice().sort((a,b)=>(b.created||0)-(a.created||0)).filter(x=>!q||(x.number+' '+kpCusName(x)+' '+x.title).toLowerCase().includes(q));
+  return `<h1>Коммерческие предложения</h1><div class="bar"><button class="pri" onclick="nav('kp:new')">+ Новое предложение</button><input placeholder="Поиск по номеру, заказчику…" value="${esc(kpQ)}" onchange="kpQ=this.value;render()"><span class="sp"></span><button onclick="nav('settings')">Логотип, печать, подпись, QR…</button></div>
+  <div class="tw"><table><thead><tr><th>№</th><th>Дата</th><th>Заказчик</th><th>Предложение</th><th class="n">Сумма</th><th>Статус</th><th></th></tr></thead><tbody>${list.map(x=>`<tr class="click" onclick="kpOpen('${x.id}')"><td>${esc(x.number)}</td><td>${fd(x.date)}</td><td>${esc(kpCusName(x))}</td><td>${esc(x.title)}</td><td class="n">${fmt(kpTot(x).tot,0)}</td><td><span class="tag ${KP_STC[x.status]||''}">${KP_STATUS[x.status]||''}</span></td>
+   <td class="noprint" onclick="event.stopPropagation()" style="white-space:nowrap"><button class="sm" onclick="kpPrintQ('${x.id}')">Печать</button> <button class="sm" onclick="kpCopy('${x.id}')">Копия</button> <button class="sm del" onclick="kpDel('${x.id}')">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Предложений пока нет. Нажмите «+ Новое предложение».</td></tr>'}</tbody></table></div>`;
+}
+function vKpNew(){
+  return `<h1>Новое предложение</h1><div class="sec">Направление</div><div class="kpcards">${Object.entries(KP_DIRS).map(([k,d])=>`<div class="kpc ${kpPick.dir===k?'on':''}" onclick="kpPick.dir='${k}';render()">${icoSVG(d.ic,34,kpPick.dir===k?'#E30613':'#4b5563')}<b>${d.n}</b><span>${d.t}</span></div>`).join('')}</div>
+  <div class="sec" style="margin-top:18px">Оформление</div><div class="kpthemes">${Object.entries(KP_THEMES).map(([k,t])=>`<div class="kpt ${kpPick.theme===k?'on':''}" onclick="kpPick.theme='${k}';render()"><i style="background:${t.dark?`linear-gradient(135deg,#15171c 60%,${t.a} 60%)`:k==='white'?'#fff':t.a}"></i>${t.n}</div>`).join('')}</div>
+  <div class="bar" style="margin-top:20px"><button class="pri" onclick="kpNew()">Создать предложение →</button><button onclick="nav('kp')">Отмена</button></div>
+  <p class="hint">Дальше: 1 Заказчик → 2 Оборудование → 3 План объекта (конструктор) → 4 Готово. Справа сразу видно, как предложение увидит заказчик.</p>`;
+}
+function kpNew(){
+  const s=S.settings, d=today(), dir=kpPick.dir;
+  Q={id:uid(), created:Date.now(), number:kpNum(d), date:d, valid:s.kpValid||14, dir, theme:kpPick.theme, title:KP_DIRS[dir].t, customerId:'', cusName:'', contact:'',
+    vatMode:'none', warranty:s.kpWarranty||12, delivery:s.kpDelivery||'со склада, 1–2 дня', pay:s.kpPay||'100% предоплата', intro:'', status:'draft',
+    kpis:[{},{}], stages:(KP_STAGES[dir]||KP_STAGES.blank).map(([t,x])=>({t,d:x})), eq:[], works:[], opt:[], plan:blankPlan(), showPlan:true, authorId:curUser()};
+  S.quotes.push(Q); kpStep=1; PE={...PE,sel:null,vb:null,hist:[],poly:null,tmp:'',dirty:false}; view='kpedit'; save(); render();
+}
+function kpOpen(id){ Q=S.quotes.find(x=>x.id===id); if(!Q) return; if(!Q.plan) Q.plan=blankPlan(); kpStep=1; PE={...PE,sel:null,vb:null,hist:[],poly:null,tmp:'',dirty:false,tool:'sel'}; view='kpedit'; render(); $('#main').scrollTop=0; }
+function kpCopy(id){ const o=JSON.parse(JSON.stringify(S.quotes.find(x=>x.id===id))); o.id=uid(); o.created=Date.now(); o.date=today(); o.number=kpNum(o.date); o.status='draft'; S.quotes.push(o); save(); kpOpen(o.id); toast('Создана копия '+o.number); }
+function kpDel(id){ const q=S.quotes.find(x=>x.id===id); if(!confirm('Удалить предложение № '+q.number+'?')) return; S.quotes=S.quotes.filter(x=>x.id!==id); save(); render(); }
+function kpPrintQ(id){ const q=id?S.quotes.find(x=>x.id===id):Q; const w=window.open('','_blank'); if(!w) return toast('Разрешите всплывающие окна для печати',1); w.document.write(kpHTML(q,true)); w.document.close(); }
+function kpDownload(){ kpSave(); download(kpHTML(Q), `KP-${Q.number}${kpCusName(Q)?' '+kpCusName(Q).replace(/[\\/:*?"<>|]/g,'').slice(0,40):''}.html`, 'text/html'); toast('Файл сохранён — его можно отправить заказчику (открывается в любом браузере и на телефоне)'); }
+
+/* ---------- Мастер КП ---------- */
+let kpTimer=null, kpPrevTimer=null;
+function kpSave(){ if(!Q) return; Q.updated=Date.now(); const i=S.quotes.findIndex(x=>x.id===Q.id); if(i>=0) S.quotes[i]=Q; else S.quotes.push(Q); save(); }
+function kpChanged(){ clearTimeout(kpTimer); kpTimer=setTimeout(kpSave,500); const e=$('#kpTotal'); if(e) e.textContent=kpMoney(kpTot(Q).tot)+' '+(S.settings.currency||'сум'); clearTimeout(kpPrevTimer); kpPrevTimer=setTimeout(kpPreview,250); }
+function kpSet(k,v){ Q[k]=v; kpChanged(); }
+function kpPreview(){ const f=$('#kpFrame'); if(!f||kpStep===3) return; f.onload=kpFit; f.srcdoc=kpHTML(Q); }
+function kpFit(){ const f=$('#kpFrame'), pane=$('#kpPrev'), inn=$('#kpPrevIn'); if(!f||!pane||!f.contentDocument||!f.contentDocument.documentElement) return;
+  const s=Math.min(1,(pane.clientWidth-24)/794), h=f.contentDocument.documentElement.scrollHeight; f.style.height=h+'px'; f.style.transform=`scale(${s})`; inn.style.height=(h*s)+'px'; inn.style.width=(794*s)+'px'; }
+window.addEventListener('resize',()=>{ if(view==='kpedit'){ kpFit(); if(kpStep===3) peDraw(); } });
+function kpGo(n){
+  if(kpStep===3 && n>3 && PE.dirty && Q.plan.devs.length && confirm('Перенести оборудование, кабель и работы из плана в предложение?')) kpGenerate(true);
+  kpStep=Math.max(1,Math.min(4,n)); kpSave(); render(); }
+function vKpEdit(){
+  if(!Q) return vKpList();
+  const steps=['Заказчик','Оборудование','План объекта','Готово'];
+  const body = kpStep===1?kpForm1():kpStep===2?kpForm2():kpStep===3?kpPlanUI():kpForm4();
+  return `<div class="kpwrap"><div class="kpsteps"><button onclick="kpSave();Q=null;nav('kp')">← К списку</button><b style="margin:0 8px">КП № ${esc(Q.number)}</b>
+   ${steps.map((s,i)=>`<a class="${kpStep===i+1?'on':kpStep>i+1?'done':''}" onclick="kpGo(${i+1})">${i+1} ${s}</a>`).join('')}
+   <span class="sp"></span><button onclick="kpSave();kpPrintQ()">Печать / PDF</button></div>
+  <div class="kpbody ${kpStep===3?'full':''}"><div class="kpform" id="kpForm">${body}</div>
+   ${kpStep===3?'':`<div class="kpprev" id="kpPrev"><div class="hint" style="margin:0 0 6px">Так увидит заказчик</div><div id="kpPrevIn"><iframe id="kpFrame" title="Предпросмотр"></iframe></div></div>`}</div>
+  <div class="kpfoot"><span class="mut">Итого к оплате</span><b id="kpTotal">${kpMoney(kpTot(Q).tot)} ${esc(S.settings.currency||'сум')}</b><span class="sp"></span>
+   ${kpStep>1?`<button onclick="kpGo(${kpStep-1})">← Назад</button>`:''}${kpStep<4?`<button class="pri" onclick="kpGo(${kpStep+1})">Дальше →</button>`:`<button class="pri" onclick="kpSave();kpPrintQ()">Печать / сохранить PDF</button>`}</div></div>`;
+}
+function kpAfter(){ if(kpStep===3) peInit(); else kpPreview(); }
+const kpIn = (k,label,attrs='') => `<label class="f">${label}<input value="${esc(Q[k]??'')}" oninput="kpSet('${k}',this.value)" ${attrs}></label>`;
+function kpForm1(){
+  const K=kpKpis({...Q,kpis:[]},kpPlanCalc(Q.plan));
+  return `<datalist id="dlCus">${sortBy(S.customers).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
+  <div class="card"><div class="sec" style="margin-top:0">Заказчик</div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">
+   <label class="f">Организация<input list="dlCus" value="${esc(kpCusName(Q))}" oninput="Q.cusName=this.value;Q.customerId='';kpChanged()" onchange="kpCusPick(this.value)" placeholder="Начните вводить или выберите"></label>
+   ${kpIn('contact','Кому (строка под названием)','placeholder="Руководителю: Ф.И.О."')}</div>
+   <div class="sec">Предложение</div><div class="grid">
+   <label class="f">Направление<select onchange="Q.dir=this.value;kpChanged()">${Object.entries(KP_DIRS).map(([k,d])=>`<option value="${k}" ${Q.dir===k?'selected':''}>${d.n}</option>`).join('')}</select></label>
+   ${kpIn('title','Заголовок')}${kpIn('number','Номер')}<label class="f">Дата<input type="date" value="${Q.date}" oninput="kpSet('date',this.value)"></label>
+   ${kpIn('valid','Действует, дней','class="num"')}<label class="f">НДС<select onchange="kpSet('vatMode',this.value)"><option value="none" ${Q.vatMode==='none'?'selected':''}>Без НДС</option><option value="incl" ${Q.vatMode==='incl'?'selected':''}>Цены включают НДС</option><option value="excl" ${Q.vatMode==='excl'?'selected':''}>НДС сверху</option></select></label>
+   ${kpIn('warranty','Гарантия, месяцев','class="num"')}${kpIn('delivery','Поставка')}${kpIn('pay','Оплата')}</div>
+   <label class="f">Вступительный текст (необязательно)<textarea rows="2" oninput="kpSet('intro',this.value)">${esc(Q.intro||'')}</textarea></label>
+   <div class="sec">Оформление</div><div class="kpthemes">${Object.entries(KP_THEMES).map(([k,t])=>`<div class="kpt ${Q.theme===k?'on':''}" onclick="Q.theme='${k}';kpChanged();$('#kpForm').innerHTML=kpForm1()"><i style="background:${t.dark?`linear-gradient(135deg,#15171c 60%,${t.a} 60%)`:k==='white'?'#fff':t.a}"></i>${t.n}</div>`).join('')}</div>
+   <label class="chk" style="margin-top:10px"><input type="checkbox" ${Q.stamp!==false?'checked':''} onchange="kpSet('stamp',this.checked)"> Ставить печать и подпись ${S.settings.stamp||S.settings.sign?'':'<span class="hint">(сначала загрузите их в <a href="#" onclick="nav(\'settings\');return false">Настройках</a>)</span>'}</label></div>
+  <div class="card" style="margin-top:12px"><div class="sec" style="margin-top:0">Показатели в шапке <span class="hint">— пустые поля считаются автоматически</span></div>
+   <table class="lines"><tr><th>Подпись</th><th>Значение</th><th>Пояснение</th></tr>${[0,1].map(i=>{ const o=Q.kpis[i]||(Q.kpis[i]={}); return `<tr><td><input value="${esc(o.l||'')}" placeholder="${esc(K[i].l)}" oninput="Q.kpis[${i}].l=this.value;kpChanged()"></td><td><input value="${esc(o.v??'')}" placeholder="${esc(K[i].v)}" oninput="Q.kpis[${i}].v=this.value;kpChanged()"></td><td><input value="${esc(o.s||'')}" placeholder="${esc(K[i].s)}" oninput="Q.kpis[${i}].s=this.value;kpChanged()"></td></tr>`; }).join('')}</table>
+   <div class="sec">Этапы работ</div><table class="lines">${(Q.stages||[]).map((x,i)=>`<tr><td style="width:30px" class="mut">${String(i+1).padStart(2,'0')}</td><td><input value="${esc(x.t)}" oninput="Q.stages[${i}].t=this.value;kpChanged()"></td><td><input value="${esc(x.d||'')}" oninput="Q.stages[${i}].d=this.value;kpChanged()"></td></tr>`).join('')}</table></div>`;
+}
+function kpCusPick(name){ const c=S.customers.find(x=>x.name.toLowerCase()===String(name).trim().toLowerCase()); if(c){ Q.customerId=c.id; Q.cusName=c.name; if(!Q.contact&&c.contact) Q.contact='Руководителю: '+c.contact; $('#kpForm').innerHTML=kpForm1(); } kpChanged(); }
+
+function kpRow(sec,l,i){
+  const im=l.img||itm(l.itemId)?.img;
+  return `<tr class="${l.auto?'auto':''}"><td class="kth" onclick="kpLineImg('${sec}',${i})" title="Нажмите, чтобы загрузить картинку">${im?`<img src="${im}">`:icoSVG(l.ic||(sec==='works'?'work':'pkg'),22,'#9aa0aa')}</td>
+   <td><input list="${sec==='works'?'dlServices':'dlItems'}" value="${esc(l.name)}" oninput="kpL('${sec}',${i},'name',this.value)" onchange="kpPickL('${sec}',${i})" placeholder="${sec==='works'?'Работа':'Наименование / модель'}">${sec==='works'?`<input class="ds" placeholder="Пояснение (мелким шрифтом)" value="${esc(l.desc||'')}" oninput="kpL('${sec}',${i},'desc',this.value)">`:''}</td>
+   <td style="width:54px"><input value="${esc(l.unit||'шт')}" oninput="kpL('${sec}',${i},'unit',this.value)"></td>
+   <td style="width:64px"><input class="num" value="${l.qty}" oninput="kpL('${sec}',${i},'qty',this.value)"></td>
+   <td style="width:100px"><input class="num ${num(l.price)?'':'zero'}" value="${l.price}" oninput="kpL('${sec}',${i},'price',this.value);this.classList.toggle('zero',!num(this.value))"></td>
+   <td class="n" style="width:92px" id="ls_${sec}_${i}">${fmt(num(l.qty)*num(l.price),0)}</td>
+   <td style="width:58px;white-space:nowrap"><button class="sm" title="Выше" onclick="kpMove('${sec}',${i},-1)">↑</button><button class="sm del" onclick="kpDelL('${sec}',${i})">✕</button></td></tr>`;
+}
+const KP_HEAD = `<tr><th></th><th>Наименование</th><th>Ед.</th><th class="n">Кол-во</th><th class="n">Цена</th><th class="n">Сумма</th><th></th></tr>`;
+function kpForm2(){
+  const gs=kpGroups(Q);
+  const eq=gs.map((g,gi)=>`<tr class="kgrp"><td colspan="7"><input value="${esc(g)}" onchange="kpRenGrp(${gi},this.value)" title="Название группы"> <button class="sm" onclick="kpAddL('eq',${gi})">+ строка</button></td></tr>`+
+    Q.eq.map((l,i)=>[l,i]).filter(([l])=>(l.grp||'Оборудование')===g).map(([l,i])=>kpRow('eq',l,i)).join('')).join('');
+  const t=kpTot(Q);
+  return `<div class="card"><div class="bar" style="margin:0 0 6px"><b>Оборудование</b><span class="sp"></span><button onclick="kpAddGrp()">+ Группа</button>${Q.plan.devs.length?'<button onclick="kpGenerate()">↻ Обновить из плана</button>':''}</div>
+   <div class="tw"><table class="lines">${KP_HEAD}${eq||'<tr><td colspan="7" class="mut">Добавьте группу и позиции или нарисуйте план на шаге 3 — спецификация составится сама.</td></tr>'}</table></div><div class="tot">Оборудование: <b>${fmt(t.eq,0)}</b></div></div>
+  <div class="card" style="margin-top:12px"><div class="bar" style="margin:0 0 6px"><b>Работы и услуги</b><span class="sp"></span><button onclick="kpStdWorks()">+ Типовые работы</button><button onclick="kpAddL('works')">+ Строка</button></div>
+   <div class="tw"><table class="lines">${KP_HEAD}${Q.works.map((l,i)=>kpRow('works',l,i)).join('')||'<tr><td colspan="7" class="mut">Нет работ</td></tr>'}</table></div><div class="tot">Работы: <b>${fmt(t.wk,0)}</b></div></div>
+  <div class="card" style="margin-top:12px"><div class="bar" style="margin:0 0 6px"><b>По желанию</b> <span class="hint">— показываются отдельно и в итог не входят</span><span class="sp"></span><button onclick="kpAddL('opt')">+ Строка</button></div>
+   <div class="tw"><table class="lines">${KP_HEAD}${Q.opt.map((l,i)=>kpRow('opt',l,i)).join('')||'<tr><td colspan="7" class="mut">Нет позиций</td></tr>'}</table></div></div>
+  <p class="hint">Красная рамка — не указана цена. Цены, которые вы вводите для типовых позиций и работ, запоминаются для следующих КП. Нажмите на значок слева, чтобы загрузить фото товара (оно сохранится в номенклатуре).</p>`;
+}
+const kpRefresh = () => { const f=$('#kpForm'); if(f) f.innerHTML = kpStep===1?kpForm1():kpStep===2?kpForm2():kpStep===4?kpForm4():f.innerHTML; kpChanged(); };
+function kpL(sec,i,k,v){ const l=Q[sec][i]; if(!l) return; l[k]= (k==='qty'||k==='price')? num(v) : v;
+  if(k==='price'&&l.key){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[l.key]=num(v); }
+  if(k==='price'&&l.itemId&&sec!=='works'){ const it=itm(l.itemId); if(it&&!num(it.salePrice)) it.salePrice=num(v); }
+  const c=$(`#ls_${sec}_${i}`); if(c) c.textContent=fmt(num(l.qty)*num(l.price),0); kpChanged(); }
+function kpPickL(sec,i){ const l=Q[sec][i], nm=String(l.name).trim().toLowerCase();
+  if(sec==='works'){ const s=S.services.find(x=>x.name.toLowerCase()===nm); if(s){ if(!num(l.price)) l.price=num(s.price); if(!l.desc&&s.note) l.desc=s.note; } }
+  else { const it=S.items.find(x=>x.name.toLowerCase()===nm); if(it){ l.itemId=it.id; l.unit=it.unit||l.unit; if(!num(l.price)) l.price=num(it.salePrice); } else l.itemId=''; }
+  kpRefresh(); }
+function kpAddL(sec,gi){ const l={name:'',unit:'шт',qty:1,price:0};
+  if(sec==='eq'){ const g=gi!==undefined?kpGroups(Q)[gi]:(KP_DIRS[Q.dir].groups[0]); l.grp=g; let at=-1; Q.eq.forEach((x,j)=>{ if((x.grp||'Оборудование')===g) at=j; }); Q.eq.splice(at+1,0,l); }
+  else Q[sec].push(l); kpRefresh(); }
+function kpAddGrp(){ const n=prompt('Название группы (например, «Видеонаблюдение», «СКС и кабель»):'); if(!n||!n.trim()) return; Q.eq.push({grp:n.trim(),name:'',unit:'шт',qty:1,price:0}); kpRefresh(); }
+function kpRenGrp(gi,v){ const g=kpGroups(Q)[gi]; v=v.trim()||g; Q.eq.forEach(l=>{ if((l.grp||'Оборудование')===g) l.grp=v; }); kpRefresh(); }
+function kpDelL(sec,i){ Q[sec].splice(i,1); kpRefresh(); }
+function kpMove(sec,i,d){ const a=Q[sec], j=i+d; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; if(sec==='eq'&&a[i].grp!==a[j].grp){ [a[i],a[j]]=[a[j],a[i]]; return; } kpRefresh(); }
+function kpStdWorks(){ (KPW_DIR[Q.dir]||[]).forEach(k=>{ if(Q.works.some(w=>w.key===k)) return; const w=KPW[k]; Q.works.push({key:k,name:w.n,desc:w.d,unit:w.u,qty:1,price:kpPrice(k,w.p)}); }); kpRefresh(); }
+const kpPrice = (key,def) => { const p=(S.settings.kpPrices||{})[key]; return p!==undefined?p:(def||0); };
+/* Картинки: уменьшение и (для печати/подписи) удаление белого фона */
+function pickImage(maxSide, white, cb){
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
+  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ const im=new Image(); im.onload=()=>{
+    const k=Math.min(1,maxSide/Math.max(im.width,im.height)), w=Math.max(1,Math.round(im.width*k)), h=Math.max(1,Math.round(im.height*k));
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const cx=cv.getContext('2d'); cx.drawImage(im,0,0,w,h);
+    if(white){ const d=cx.getImageData(0,0,w,h), a=d.data; for(let i=0;i<a.length;i+=4){ const m=Math.min(a[i],a[i+1],a[i+2]); if(m>200) a[i+3]=Math.round(a[i+3]*Math.max(0,(245-m)/45)); } cx.putImageData(d,0,0); }
+    let url=cv.toDataURL('image/png'); if(!white && url.length>120000){ const j=cv.toDataURL('image/jpeg',.85); if(j.length<url.length) url=j; }
+    cb(url); }; im.src=r.result; }; r.readAsDataURL(f); };
+  inp.click();
+}
+function kpLineImg(sec,i){ pickImage(200,false,url=>{ const l=Q[sec][i]; l.img=url; const it=itm(l.itemId); if(it){ it.img=url; delete l.img; save(); } kpRefresh(); }); }
+function kpForm4(){
+  const t=kpTot(Q), pc=kpPlanCalc(Q.plan), zero=[...Q.eq,...Q.works].filter(l=>!num(l.price)).length;
+  return `<div class="card"><div class="sec" style="margin-top:0">Готово</div>
+   ${zero?`<div class="warnbox">У ${zero} ${plural(zero,['позиции','позиций','позиций'])} не указана цена — вернитесь на шаг 2.</div>`:''}
+   ${!S.settings.stamp&&!S.settings.sign?'<div class="infobox">Печать и подпись не загружены. Загрузите сканы в <a href="#" onclick="nav(\'settings\');return false">Настройках</a> — они появятся в каждом КП.</div>':''}
+   <table class="calc"><tr><td>Оборудование</td><td class="n">${fmt(t.eq,0)}</td></tr><tr><td>Работы и услуги</td><td class="n">${fmt(t.wk,0)}</td></tr>${t.vat?`<tr><td>НДС ${t.rate}%</td><td class="n">${fmt(t.vat,0)}</td></tr>`:''}<tr><td><b>Итого к оплате</b></td><td class="n"><b>${fmt(t.tot,0)}</b></td></tr>${t.opt?`<tr><td class="mut">По желанию (не входит)</td><td class="n mut">${fmt(t.opt,0)}</td></tr>`:''}</table>
+   <div class="grid" style="margin-top:12px"><label class="f">Статус<select onchange="kpSet('status',this.value);render()">${Object.entries(KP_STATUS).map(([k,v])=>`<option value="${k}" ${Q.status===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
+   ${!planEmpty(Q.plan)?`<label class="chk"><input type="checkbox" ${Q.showPlan!==false?'checked':''} onchange="kpSet('showPlan',this.checked)"> Показывать схему объекта в КП</label>`:''}
+   <div class="bar" style="margin-top:14px"><button class="pri" onclick="kpSave();kpPrintQ()">Печать / сохранить PDF</button><button onclick="kpDownload()">Скачать файл для отправки (HTML)</button><button onclick="kpCopy(Q.id)">Сделать копию</button></div>
+   <p class="hint">PDF: в окне печати выберите принтер «Сохранить как PDF». Файл HTML открывается у заказчика в любом браузере, в том числе на телефоне (удобно отправлять в Telegram).</p></div>`;
+}
+
+/* ---------- Спецификация из плана ---------- */
+function kpGenerate(silent){
+  const p=Q.plan, c=kpPlanCalc(p), old={}; [...Q.eq,...Q.works,...Q.opt].forEach(l=>{ if(l.key) old[l.key]=l; });
+  const eq=Q.eq.filter(l=>!l.auto), works=Q.works.filter(l=>!l.auto), opt=Q.opt.filter(l=>!l.auto);
+  const add=(arr,key,o)=>{ if(!(num(o.qty)>0)) return; const ol=old[key]; if(arr.some(l=>l.key===key&&!l.auto)) return;
+    arr.push({auto:true,key,unit:'шт',...o, name:ol?ol.name:o.name, desc:ol?(ol.desc??o.desc):o.desc, img:ol?.img, price: ol?num(ol.price):(o.price!==undefined&&num(o.price)?num(o.price):kpPrice(key,o.p||0))}); };
+  const grpD={};
+  p.devs.forEach(d=>{ const D=DEV[d.t]; if(!D) return; const it=itm(d.itemId), key='d_'+d.t+'_'+(d.itemId||d.model||''); const g=grpD[key]||(grpD[key]={key,name:it?.name||d.model||D.n,grp:D.grp,ic:D.ic,itemId:d.itemId||'',qty:0,price:it?num(it.salePrice):undefined}); g.qty++; });
+  Object.values(grpD).forEach(g=>add(eq,g.key,{name:g.name,grp:g.grp,ic:g.ic,itemId:g.itemId,qty:g.qty,price:g.price}));
+  if(c.cams && !c.n.nvr) add(eq,'e_nvr_'+c.nvrCh,{name:`Видеорегистратор NVR ${c.nvrCh} каналов`,grp:'Видеонаблюдение',ic:'nvr',qty:1});
+  if(c.disks) add(eq,'e_hdd_'+p.disk,{name:`Жёсткий диск ${p.disk} ТБ для видеонаблюдения`,grp:'Жёсткие диски и флешки',ic:'hdd',qty:c.disks});
+  if(c.swCount && !c.n.sw) add(eq,'e_sw_'+c.swSize,{name:`Коммутатор PoE ${c.swSize} портов`,grp:'Сетевое оборудование',ic:'switch',qty:c.swCount});
+  if(c.lines && !c.n.cab) add(eq,'e_cab_'+c.cabU,{name:`Шкаф телекоммуникационный ${c.cabU}U`,grp:'СКС и кабель',ic:'cabinet',qty:1});
+  if(c.pp){ add(eq,'e_pp',{name:'Патч-панель 24 порта cat.5e',grp:'СКС и кабель',ic:'pp',qty:c.pp}); add(eq,'e_org',{name:'Органайзер кабельный 19" 1U',grp:'СКС и кабель',ic:'org',qty:c.pp}); }
+  Object.entries(c.cable).forEach(([k,v])=>add(eq,'c_'+k,{name:CABLE[k].n,grp:'СКС и кабель',ic:'cable',unit:'м',qty:v}));
+  if(c.total) add(eq,'e_gofra',{name:'Гофротруба ПВХ 20 мм с зондом',grp:'СКС и кабель',ic:'gofra',unit:'м',qty:c.total});
+  if(c.rj45) add(eq,'e_rj45',{name:'Коннектор RJ45 cat.5e',grp:'СКС и кабель',ic:'rj45',qty:c.rj45});
+  const boxes=(c.n.cam_dome||0)+(c.n.cam_bullet||0); if(boxes) add(opt,'o_box',{name:'Герметичная монтажная коробка для камеры',ic:'box',qty:boxes,p:25000});
+  const W=(k,q)=>{ const w=KPW[k]; add(works,k,{name:w.n,desc:w.d,unit:w.u,qty:q,p:w.p}); };
+  if(c.total) W('w_cable',c.total);
+  const wc={}; p.devs.forEach(d=>{ const w=DEV[d.t]?.work; if(w) wc[w]=(wc[w]||0)+1; }); if(c.lines && !c.n.cab) wc.w_cab=(wc.w_cab||0)+1;
+  Object.entries(wc).forEach(([k,q])=>W(k,q));
+  if(c.lines) W('w_test',c.lines);
+  if(c.cams) W('w_set_cctv',1); if((c.n.rj1||0)+(c.n.rj2||0)+(c.n.ap||0)) W('w_set_scs',1); if(p.devs.some(d=>DEV[d.t]?.sys==='acs')) W('w_set_acs',1);
+  const order=KP_DIRS[Q.dir].groups.concat(KP_DIRS.combo.groups), rank=l=>{ const i=order.indexOf(l.grp); return i<0?50:i; };
+  Q.eq=eq.map((l,i)=>[l,i]).sort((a,b)=>rank(a[0])-rank(b[0])||a[1]-b[1]).map(x=>x[0]); Q.works=works; Q.opt=opt; PE.dirty=false; kpSave();
+  if(!silent){ toast('Спецификация обновлена из плана'); } if(kpStep!==3) kpRefresh(); else peSide();
+}
+
+/* ---------- Конструктор (редактор плана) ---------- */
+function kpPlanUI(){
+  const tb=(t,label,ic)=>`<button class="pt ${PE.tool===t?'on':''}" data-tool="${t}" onclick="peTool('${t}')">${ic||''}<span>${label}</span></button>`;
+  const si=d=>`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">${d}</svg>`;
+  const pal=['cctv','scs','acs','net'].map(sys=>`<div class="pesec">${SYSN[sys]}</div>`+Object.entries(DEV).filter(([,D])=>D.sys===sys).map(([k,D])=>tb('dev:'+k,D.sh,icoSVG(D.ic,16,SYSC[sys]))).join('')).join('');
+  return `<div class="pe"><div class="pet">
+   <div class="pesec" style="margin-top:0">Инструменты</div>
+   ${tb('sel','Выбрать / двигать',si('<path d="M5 3l14 8-6 2-2 6z"/>'))}${tb('line','Стена: линия',si('<path d="M4 20L20 4"/>'))}${tb('rect','Стены: прямоугольник',si('<rect x="4" y="6" width="16" height="12"/>'))}${tb('poly','Стены: ломаная',si('<path d="M3 19l5-9 6 5 7-11"/>'))}
+   ${tb('door','Дверь',si('<path d="M4 20h4V6a10 10 0 0 1 10 10"/>'))}${tb('window','Окно',si('<path d="M3 10h18M3 14h18M3 12h18"/>'))}${tb('text','Надпись',si('<path d="M5 6h14M12 6v13"/>'))}${tb('erase','Ластик',si('<path d="M4 16l8-8 6 6-5 5H8zM14 19h6"/>'))}
+   <label class="f" style="margin-top:6px">Материал стен<select onchange="PE.mat=this.value;if(PE.sel){const w=Q.plan.walls.find(x=>x.id===PE.sel);if(w){pePush();w.mat=this.value;peChanged();}}">${Object.entries(MAT).map(([k,m])=>`<option value="${k}" ${PE.mat===k?'selected':''}>${m.n}</option>`).join('')}</select></label>
+   ${pal}
+   <div class="pesec">Подложка (план здания)</div>
+   <button class="pt" onclick="peBg()"><span>${Q.plan.bg?'Заменить картинку…':'Загрузить план / фото…'}</span></button>
+   ${Q.plan.bg?`<label class="f">Ширина картинки, м<input class="num" value="${fmt(Q.plan.bg.w,2)}" onchange="pePush();Q.plan.bg.w=num(this.value)||Q.plan.bg.w;peChanged()"></label>
+     <label class="f">Прозрачность<input type="range" min="0.1" max="1" step="0.05" value="${Q.plan.bg.op??.5}" oninput="Q.plan.bg.op=+this.value;peDraw();kpChanged()"></label>
+     ${tb('cal','Масштаб по 2 точкам',si('<path d="M3 17L17 3M3 17l3 0M3 17l0-3M17 3l-3 0M17 3l0 3"/>'))}<button class="pt del" onclick="pePush();Q.plan.bg=null;peChanged();$('#kpForm').innerHTML=kpPlanUI();peInit()"><span>Убрать подложку</span></button>`:''}
+   <div class="pesec">Поле</div><div style="display:flex;gap:6px"><label class="f">Ширина, м<input class="num" style="width:70px" value="${Q.plan.w}" onchange="Q.plan.w=Math.max(5,num(this.value));PE.vb=null;peChanged()"></label><label class="f">Высота, м<input class="num" style="width:70px" value="${Q.plan.h}" onchange="Q.plan.h=Math.max(5,num(this.value));PE.vb=null;peChanged()"></label></div>
+   <button class="pt" onclick="PE.vb=null;peDraw()"><span>Показать всё</span></button><button class="pt" onclick="peUndo()"><span>↶ Отменить (Ctrl+Z)</span></button><button class="pt del" onclick="if(confirm('Очистить весь план?')){pePush();Q.plan={...blankPlan(),days:Q.plan.days,bitrate:Q.plan.bitrate,disk:Q.plan.disk,reserve:Q.plan.reserve,drop:Q.plan.drop};PE.sel=null;peChanged();}"><span>Очистить план</span></button>
+  </div>
+  <div class="pecv"><svg id="peSvg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg><div class="pestat" id="peStat"></div></div>
+  <div class="peside" id="peSide"></div></div>`;
+}
+function peInit(){
+  const sv=$('#peSvg'); if(!sv) return;
+  sv.onpointerdown=peDown; sv.onpointermove=peMove; sv.onpointerup=peUp; sv.onpointerleave=()=>{ if(!PE.drag) { PE.tmp=PE.poly?PE.tmp:''; } };
+  sv.ondblclick=()=>{ if(PE.poly) pePolyEnd(); }; sv.oncontextmenu=e=>{ e.preventDefault(); if(PE.poly) pePolyEnd(); };
+  sv.onwheel=e=>{ e.preventDefault(); const p=pePt(e), k=e.deltaY>0?1.15:1/1.15, v=PE.vb; PE.vb={x:p.x-(p.x-v.x)*k, y:p.y-(p.y-v.y)*k, w:v.w*k, h:v.h*k}; peDraw(); };
+  peDraw(); peSide();
+}
+function peDraw(){
+  const sv=$('#peSvg'); if(!sv) return; const p=Q.plan;
+  if(!PE.vb){ const b=planEmpty(p)?{x:0,y:0,w:p.w,h:p.h}:planBBox(p); const x=Math.min(0,b.x), y=Math.min(0,b.y); PE.vb={x:x-1, y:y-1, w:Math.max(p.w,b.x+b.w)-x+2, h:Math.max(p.h,b.y+b.h)-y+2}; }
+  sv.setAttribute('viewBox',`${PE.vb.x} ${PE.vb.y} ${PE.vb.w} ${PE.vb.h}`);
+  sv.innerHTML=planInner(p,{edit:true, sel:PE.sel, tmp:PE.tmp});
+  sv.style.cursor = PE.tool==='sel'?'default':PE.tool==='erase'?'not-allowed':'crosshair';
+}
+function pePt(e){ const sv=$('#peSvg'), pt=sv.createSVGPoint(); pt.x=e.clientX; pt.y=e.clientY; const r=pt.matrixTransform(sv.getScreenCTM().inverse()); return {x:r.x,y:r.y}; }
+function peSnap(pt,e){ if(e&&e.altKey) return pt; let best=.35, out=null;
+  Q.plan.walls.forEach(w=>[[w.x1,w.y1],[w.x2,w.y2]].forEach(([x,y])=>{ const d=Math.hypot(x-pt.x,y-pt.y); if(d<best){best=d;out={x,y};} }));
+  return out||{x:Math.round(pt.x*4)/4, y:Math.round(pt.y*4)/4}; }
+const peOrtho = (a,b,e) => !e.shiftKey ? b : Math.abs(b.x-a.x)>Math.abs(b.y-a.y) ? {x:b.x,y:a.y} : {x:a.x,y:b.y};
+const r3 = x => Math.round(x*1000)/1000;
+function pePush(){ PE.hist.push(JSON.stringify(Q.plan)); if(PE.hist.length>100) PE.hist.shift(); }
+function peUndo(){ if(!PE.hist.length) return toast('Нечего отменять'); Q.plan=JSON.parse(PE.hist.pop()); PE.sel=null; peChanged(); }
+function peChanged(){ PE.dirty=true; peDraw(); peSide(); kpChanged(); }
+function peTool(t){ PE.tool=t; PE.poly=null; PE.tmp=''; PE.cal=null; document.querySelectorAll('.pet .pt[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
+  const hint={line:'Потяните мышью — стена. Shift — строго горизонтально/вертикально.',rect:'Потяните мышью — четыре стены комнаты.',poly:'Щёлкайте по точкам; двойной щелчок или правая кнопка — закончить.',door:'Потяните вдоль стены — дверь встанет на стену.',window:'Потяните вдоль стены — окно встанет на стену.',erase:'Щёлкните по элементу, чтобы удалить.',text:'Щёлкните, где поставить надпись.',cal:'Щёлкните две точки на подложке с известным расстоянием.',sel:'Щёлкните элемент, чтобы выбрать; тяните, чтобы двигать. Пустое место — сдвиг плана, колесо — масштаб.'};
+  const D=t.startsWith('dev:')?DEV[t.slice(4)]:null; $('#peStat').textContent = D?`Щёлкните на плане — «${D.sh}». Esc — закончить.`:(hint[t]||''); peDraw(); }
+function peFind(id){ const p=Q.plan; for(const k of ['devs','walls','ops','labels']){ const o=p[k].find(x=>x.id===id); if(o) return [k,o]; } return [null,null]; }
+function peRemove(id){ const [k]=peFind(id); if(k) Q.plan[k]=Q.plan[k].filter(x=>x.id!==id); if(PE.sel===id) PE.sel=null; }
+function peNearestWall(pt){ let best=Infinity, out=null; Q.plan.walls.forEach(w=>{ const ex=w.x2-w.x1, ey=w.y2-w.y1, L2=ex*ex+ey*ey||1, u=Math.max(0,Math.min(1,((pt.x-w.x1)*ex+(pt.y-w.y1)*ey)/L2)), px=w.x1+ex*u, py=w.y1+ey*u, d=Math.hypot(pt.x-px,pt.y-py); if(d<best){best=d;out={w,px,py,d,u};} }); return out; }
+function peAutoRot(d){ const n=peNearestWall(d); if(!n||n.d>1.5||n.d<1e-6) return 90; return Math.round(Math.atan2(d.y-n.py,d.x-n.px)*180/Math.PI); }
+function peDown(e){
+  const sv=$('#peSvg'); sv.setPointerCapture(e.pointerId);
+  if(e.button===1||(e.button===0&&e.ctrlKey&&PE.tool==='sel')){ PE.drag={pan:1,sx:e.clientX,sy:e.clientY,vb:{...PE.vb}}; return; }
+  if(e.button===2) return;
+  const raw=pePt(e), p=peSnap(raw,e), tgt=e.target.closest('[data-id],[data-h]'), id=tgt?.dataset.id, t=PE.tool;
+  if(t==='sel'){
+    if(tgt?.dataset.h==='rot'){ pePush(); PE.drag={rot:1}; return; }
+    if(id){ PE.sel=id; pePush(); PE.drag={move:id,last:raw,moved:false}; peDraw(); peSide(); return; }
+    if(PE.sel){ PE.sel=null; peDraw(); peSide(); }
+    PE.drag={pan:1,sx:e.clientX,sy:e.clientY,vb:{...PE.vb}}; return; }
+  if(t==='erase'){ if(id){ pePush(); peRemove(id); peChanged(); } return; }
+  if(t.startsWith('dev:')){ pePush(); const d={id:uid(),t:t.slice(4),x:r3(p.x),y:r3(p.y),rot:0}, D=DEV[d.t]; if(D.cam){ d.fov=D.fov; d.range=D.range; d.rot=peAutoRot(d); } if(d.t==='ap') d.range=D.range;
+    Q.plan.devs.push(d); PE.sel=d.id; peChanged(); return; }
+  if(t==='text'){ const s=prompt('Надпись (например, «Кабинет 1», «Склад»):'); if(s&&s.trim()){ pePush(); Q.plan.labels.push({id:uid(),x:r3(p.x),y:r3(p.y),text:s.trim(),fs:.6}); peChanged(); } return; }
+  if(t==='cal'){ if(!PE.cal){ PE.cal=raw; PE.tmp=`<circle cx="${raw.x}" cy="${raw.y}" r=".15" fill="#E30613"/>`; peDraw(); return; }
+    const a=PE.cal, dist=Math.hypot(raw.x-a.x,raw.y-a.y); PE.cal=null; PE.tmp=''; const real=num(prompt(`Расстояние между точками на плане сейчас ${fmt(dist,2)} м. Сколько метров на самом деле?`,fmt(dist,2)));
+    if(real>0&&dist>0&&Q.plan.bg){ pePush(); const k=real/dist, b=Q.plan.bg; b.x=r3(a.x-(a.x-(b.x||0))*k); b.y=r3(a.y-(a.y-(b.y||0))*k); b.w=r3(b.w*k); PE.vb=null; peTool('sel'); peChanged(); $('#kpForm').innerHTML=kpPlanUI(); peInit(); } else peDraw(); return; }
+  if(t==='poly'){
+    if(!PE.poly){ PE.poly=[p]; return; }
+    const a=PE.poly[PE.poly.length-1], b=peOrtho(a,p,e); if(Math.hypot(b.x-a.x,b.y-a.y)<.05){ pePolyEnd(); return; }
+    pePush(); Q.plan.walls.push({id:uid(),x1:r3(a.x),y1:r3(a.y),x2:r3(b.x),y2:r3(b.y),mat:PE.mat}); PE.poly.push(b);
+    const f=PE.poly[0]; if(PE.poly.length>2&&Math.hypot(b.x-f.x,b.y-f.y)<.05) pePolyEnd(); peChanged(); return; }
+  PE.drag={draw:t,a:p};
+}
+function pePolyEnd(){ PE.poly=null; PE.tmp=''; peDraw(); }
+function peMove(e){
+  const raw=pePt(e); const st=$('#peStat'); if(st&&!PE.drag&&!PE.poly) st.dataset.xy=`x ${fmt(raw.x,1)}  y ${fmt(raw.y,1)} м`;
+  const g=PE.drag;
+  if(PE.poly&&!g){ const a=PE.poly[PE.poly.length-1], b=peOrtho(a,peSnap(raw,e),e); PE.tmp=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#E30613" stroke-width=".08" stroke-dasharray=".2 .1"/>`+peLen(a,b); peDraw(); return; }
+  if(!g) return;
+  if(g.pan){ const sv=$('#peSvg'), k=Math.max(PE.vb.w/sv.clientWidth, PE.vb.h/sv.clientHeight); PE.vb={...g.vb, x:g.vb.x-(e.clientX-g.sx)*k, y:g.vb.y-(e.clientY-g.sy)*k}; peDraw(); return; }
+  if(g.rot){ const d=Q.plan.devs.find(x=>x.id===PE.sel); if(d){ d.rot=Math.round(Math.atan2(raw.y-d.y,raw.x-d.x)*180/Math.PI); PE.dirty=true; peDraw(); } return; }
+  if(g.move){ const [k,o]=peFind(g.move); if(!o) return; const dx=raw.x-g.last.x, dy=raw.y-g.last.y; g.last=raw; g.moved=true;
+    if(k==='walls'||k==='ops'){ o.x1=r3(o.x1+dx); o.y1=r3(o.y1+dy); o.x2=r3(o.x2+dx); o.y2=r3(o.y2+dy); } else { o.x=r3(o.x+dx); o.y=r3(o.y+dy); }
+    PE.dirty=true; peDraw(); return; }
+  if(g.draw){ const a=g.a, b=peOrtho(a,peSnap(raw,e),e);
+    if(g.draw==='rect') PE.tmp=`<rect x="${Math.min(a.x,b.x)}" y="${Math.min(a.y,b.y)}" width="${Math.abs(b.x-a.x)}" height="${Math.abs(b.y-a.y)}" fill="#E30613" fill-opacity=".05" stroke="#E30613" stroke-width=".08" stroke-dasharray=".2 .1"/>`+peLen(a,{x:b.x,y:a.y})+peLen({x:b.x,y:a.y},b);
+    else PE.tmp=`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${g.draw==='window'?'#38bdf8':g.draw==='door'?'#6b7280':'#E30613'}" stroke-width=".1" stroke-dasharray=".2 .1"/>`+peLen(a,b);
+    peDraw(); }
+}
+const peLen = (a,b) => { const L=Math.hypot(b.x-a.x,b.y-a.y); return L>.2?`<text x="${(a.x+b.x)/2}" y="${(a.y+b.y)/2-.3}" font-size=".5" text-anchor="middle" fill="#E30613" font-family="Segoe UI,Arial" font-weight="700">${fmt(L,2)} м</text>`:''; };
+function peUp(e){
+  const g=PE.drag; PE.drag=null; if(!g) return;
+  if(g.rot){ peChanged(); return; }
+  if(g.move){ if(g.moved) peChanged(); else PE.hist.pop(); return; }
+  if(g.draw){ PE.tmp=''; const a=g.a; let b=peOrtho(a,peSnap(pePt(e),e),e); if(Math.hypot(b.x-a.x,b.y-a.y)<.15){ peDraw(); return; }
+    pePush(); const W=(x1,y1,x2,y2)=>Q.plan.walls.push({id:uid(),x1:r3(x1),y1:r3(y1),x2:r3(x2),y2:r3(y2),mat:PE.mat});
+    if(g.draw==='line') W(a.x,a.y,b.x,b.y);
+    else if(g.draw==='rect'){ if(Math.abs(b.x-a.x)<.15||Math.abs(b.y-a.y)<.15){ PE.hist.pop(); peDraw(); return; } W(a.x,a.y,b.x,a.y); W(b.x,a.y,b.x,b.y); W(b.x,b.y,a.x,b.y); W(a.x,b.y,a.x,a.y); }
+    else { let A=a, B=b; const n1=peNearestWall(a), n2=peNearestWall(b);
+      if(n1&&n2&&n1.w===n2.w&&n1.d<.6&&n2.d<.6){ A={x:n1.px,y:n1.py}; B={x:n2.px,y:n2.py}; }
+      Q.plan.ops.push({id:uid(),kind:g.draw,x1:r3(A.x),y1:r3(A.y),x2:r3(B.x),y2:r3(B.y)}); }
+    peChanged(); }
+}
+document.addEventListener('keydown',e=>{
+  if(view!=='kpedit'||kpStep!==3||$('#dlg').open||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){ e.preventDefault(); peUndo(); return; }
+  if(e.key==='Escape'){ if(PE.poly) pePolyEnd(); else { peTool('sel'); PE.sel=null; peDraw(); peSide(); } return; }
+  if((e.key==='Delete'||e.key==='Backspace')&&PE.sel){ e.preventDefault(); pePush(); peRemove(PE.sel); peChanged(); return; }
+  if(PE.sel&&(e.key==='r'||e.key==='к'||e.key==='R'||e.key==='К')){ const d=Q.plan.devs.find(x=>x.id===PE.sel); if(d){ pePush(); d.rot=((d.rot||0)+(e.shiftKey?-15:15)+360)%360; peChanged(); } }
+});
+function peBg(){ pickImage(2400,false,url=>{ const im=new Image(); im.onload=()=>{ pePush(); const w=Q.plan.w; Q.plan.bg={src:url,x:0,y:0,w,ar:im.height/im.width,op:.5}; Q.plan.h=Math.max(Q.plan.h,Math.ceil(w*im.height/im.width)); PE.vb=null; peChanged(); $('#kpForm').innerHTML=kpPlanUI(); peInit();
+  toast('Подложка загружена. Задайте масштаб: «Масштаб по 2 точкам» или ширину картинки в метрах.'); }; im.src=url; }); }
+function peSet(k,v,isNum){ const [,o]=peFind(PE.sel); if(!o) return; pePush(); o[k]=isNum?num(v):v; peChanged(); }
+function peWallLen(v){ const w=Q.plan.walls.find(x=>x.id===PE.sel); const L=num(v); if(!w||!(L>0)) return; const cur=Math.hypot(w.x2-w.x1,w.y2-w.y1)||1; pePush(); w.x2=r3(w.x1+(w.x2-w.x1)*L/cur); w.y2=r3(w.y1+(w.y2-w.y1)*L/cur); peChanged(); }
+function peDevItem(v){ const d=Q.plan.devs.find(x=>x.id===PE.sel); if(!d) return; const it=S.items.find(x=>x.name.toLowerCase()===String(v).trim().toLowerCase()); pePush(); d.itemId=it?it.id:''; d.model=it?'':String(v).trim(); peChanged(); }
+function pePlanSet(k,v){ Q.plan[k]=num(v); PE.dirty=true; peSide(); peDraw(); kpChanged(); }
+function peSide(){
+  const el=$('#peSide'); if(!el) return; const p=Q.plan, c=kpPlanCalc(p), [k,o]=PE.sel?peFind(PE.sel):[null,null];
+  let h='';
+  if(k==='devs'){ const D=DEV[o.t], it=itm(o.itemId);
+    h+=`<div class="pesec" style="margin-top:0">${esc(D.sh)} ${esc(c.label[o.id]||'')}</div><label class="f">Модель (из номенклатуры или своя)<input list="dlItems" value="${esc(it?.name||o.model||'')}" placeholder="${esc(D.n)}" onchange="peDevItem(this.value)"></label>`;
+    if(D.cam){ h+=`<label class="f">Направление: ${o.rot||0}°<input type="range" min="-180" max="180" value="${o.rot||0}" oninput="const d=Q.plan.devs.find(x=>x.id===PE.sel);d.rot=+this.value;this.previousSibling.textContent='Направление: '+this.value+'°';PE.dirty=true;peDraw()" onchange="kpChanged()"></label>
+      <div style="display:flex;gap:6px"><label class="f">Угол обзора, °<input class="num" style="width:80px" value="${o.fov??D.fov}" onchange="peSet('fov',this.value,1)"></label><label class="f">Дальность, м<input class="num" style="width:80px" value="${o.range??D.range}" onchange="peSet('range',this.value,1)"></label></div>
+      <p class="hint">2,8 мм ≈ 100°, 4 мм ≈ 85°, 6 мм ≈ 55°, 12 мм ≈ 28°. Клавиша R — повернуть на 15°.</p>`; }
+    if(o.t==='ap') h+=`<label class="f">Радиус покрытия, м<input class="num" value="${o.range??D.range}" onchange="peSet('range',this.value,1)"></label>`;
+    h+=`<button class="del sm" onclick="pePush();peRemove(PE.sel);peChanged()">Удалить</button><hr>`; }
+  else if(k==='walls'){ h+=`<div class="pesec" style="margin-top:0">Стена</div><label class="f">Материал<select onchange="peSet('mat',this.value)">${Object.entries(MAT).map(([m,M])=>`<option value="${m}" ${o.mat===m?'selected':''}>${M.n}</option>`).join('')}</select></label>
+     <label class="f">Длина, м<input class="num" value="${fmt(Math.hypot(o.x2-o.x1,o.y2-o.y1),2)}" onchange="peWallLen(this.value)"></label><button class="del sm" onclick="pePush();peRemove(PE.sel);peChanged()">Удалить</button><hr>`; }
+  else if(k==='labels'){ h+=`<div class="pesec" style="margin-top:0">Надпись</div><label class="f">Текст<input value="${esc(o.text)}" onchange="peSet('text',this.value)"></label><label class="f">Размер<input class="num" value="${o.fs||.6}" onchange="peSet('fs',this.value,1)"></label><button class="del sm" onclick="pePush();peRemove(PE.sel);peChanged()">Удалить</button><hr>`; }
+  else if(k==='ops'){ h+=`<div class="pesec" style="margin-top:0">${o.kind==='door'?'Дверь':'Окно'}</div><button class="sm" onclick="pePush();const o=Q.plan.ops.find(x=>x.id===PE.sel);[o.x1,o.y1,o.x2,o.y2]=[o.x2,o.y2,o.x1,o.y1];peChanged()">Развернуть</button> <button class="del sm" onclick="pePush();peRemove(PE.sel);peChanged()">Удалить</button><hr>`; }
+  const R=(l,v)=>`<tr><td>${l}</td><td class="n">${v}</td></tr>`, inp=(key,v,w=60)=>`<input class="num" style="width:${w}px;padding:2px 4px" value="${v}" onchange="pePlanSet('${key}',this.value)">`;
+  h+=`<div class="pesec"${k?'':' style="margin-top:0"'}>Расчёт</div><table class="calc">
+   ${c.cams?R('Камер',c.cams)+R('Регистратор',c.n.nvr?'на плане':c.nvrCh+' кан.')+R('Архив, суток',inp('days',p.days))+R('Поток камеры, Мбит/с',inp('bitrate',p.bitrate))
+     +R('Диск, ТБ',`<select style="padding:2px" onchange="pePlanSet('disk',this.value)">${[2,4,6,8,10,12,16,20].map(x=>`<option ${num(p.disk)===x?'selected':''}>${x}</option>`).join('')}</select>`)+R('Нужно под архив',fmt(c.tbNeed,1)+' ТБ')+R('Дисков',`<b>${c.disks}</b> × ${p.disk} ТБ`):''}
+   ${c.lines?R('Линий UTP',c.lines)+R('Портов коммутатора',c.swNeed?`${c.swNeed} → ${c.swCount}×${c.swSize}`:'—')+R('PoE-устройств',`${c.poe} (${c.poeW} Вт)`)+R('Патч-панелей',c.pp)+R('Шкаф',c.n.cab?'на плане':c.cabU+'U'):''}
+   ${Object.entries(c.cable).filter(([,v])=>v).map(([x,v])=>R(`<span style="color:${CABLE[x].c}">━</span> ${CABLE[x].n}`,fq(v)+' м')).join('')}
+   ${R('Запас кабеля, %',inp('reserve',p.reserve,50))}${R('Спуски на точку, м',inp('drop',p.drop,50))}</table>
+   ${c.noHub?`<div class="warnbox" style="margin-top:8px">${c.noHub} ${plural(c.noHub,['устройство','устройства','устройств'])} без подключения: поставьте шкаф, коммутатор${p.devs.some(d=>DEV[d.t]?.sys==='acs')?', контроллер СКУД':''} или регистратор — кабели проложатся к ближайшему.</div>`:''}
+   ${!p.devs.length?'<p class="hint">Нарисуйте стены, затем выберите слева устройство и щёлкайте по плану. Кабели прокладываются автоматически к ближайшему шкафу/коммутатору/регистратору (контроллеру — для СКУД), длина считается по стенам с запасом.</p>':''}
+   <button class="pri" style="width:100%;margin-top:10px" onclick="kpGenerate()" ${p.devs.length?'':'disabled'}>Сформировать спецификацию в КП</button>
+   <p class="hint">Ваши правки цен и названий в КП сохраняются при повторном формировании.</p>`;
+  el.innerHTML=h;
+}
+
+function kpSettings(){
+  const st=S.settings, slot=(k,t,hint)=>`<div class="imgslot"><b>${t}</b><div class="pv">${k==='logo'?`<img src="${st.logo&&st.logo!=='none'?st.logo:DEFAULT_LOGO}">`:st[k]?`<img src="${st[k]}">`:'не загружено'}</div><span class="hint">${hint}</span>
+    <div><button class="sm" onclick="pickImage(${k==='logo'?400:700},${k==='logo'?'false':'document.getElementById(\'kpWhite\').checked'},u=>{S.settings.${k}=u;save();render()})">Загрузить…</button>${k==='logo'?(st.logo?` <button class="sm" onclick="S.settings.logo='';save();render()">Стандартный</button>`:'')+` <button class="sm" onclick="S.settings.logo='none';save();render()">Без логотипа</button>`:st[k]?` <button class="sm del" onclick="S.settings.${k}='';save();render()">Удалить</button>`:''}</div></div>`;
+  const f=(k,l,cls='')=>`<label class="f">${l}<input class="${cls}" value="${esc(st[k]??'')}" onchange="S.settings['${k}']=${cls==='num'?'num(this.value)':'this.value'};save()"></label>`;
+  return `<h2>Коммерческое предложение: логотип, печать, подпись, QR</h2><div class="card">
+  <div class="imgslots">${slot('logo','Логотип','В шапке каждого КП')}${slot('stamp','Печать фирмы','Скан или фото оттиска печати')}${slot('sign','Подпись руководителя','Скан подписи на белой бумаге')}</div>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" id="kpWhite" checked> Убирать белый фон при загрузке печати и подписи (чтобы они ложились поверх линии подписи)</label>
+  <div class="grid" style="margin-top:10px">${f('kpValid','КП действует, дней','num')}${f('kpWarranty','Гарантия, месяцев','num')}${f('kpDelivery','Поставка')}${f('kpPay','Оплата')}</div>
+  <label class="f">Что зашить в QR-код<textarea rows="3" onchange="S.settings.kpQr=this.value;save()" placeholder="КП № {num} от {date}&#10;{title}&#10;Заказчик: {customer}&#10;Итого: {sum} {cur}&#10;Действует до {until}&#10;{company}, тел. {phone}">${esc(st.kpQr||'')}</textarea></label>
+  <p class="hint">Пусто — в QR попадут номер, сумма и ваши контакты (по образцу в поле). Можно указать ссылку на сайт или Telegram, например <b>https://t.me/вашканал</b> — тогда QR откроет её. Подстановки: {num} {date} {title} {customer} {sum} {cur} {until} {company} {phone} {inn}.</p></div>`;
+}
+
 /* ============================================================
    СТАРТ
    ============================================================ */
 (async()=>{
   const st=await Store.init();
   const raw = st ? JSON.parse(JSON.stringify(st)) : {settings:null};
-  S = st && (Store.mode==='local' || st.settings || st.docs.length) ? migrate(st) : blank();
+  S = st && (Store.mode==='local' || st.settings || st.docs.length) ? migrate(st) : migrate(blank());
   if(Store.mode==='server'){ Store.shadow=Store.snap(raw); await save(); } else if(!st) await save();
   if(Store.mode==='local' && st && st.ver!==2) await save();
   render();
