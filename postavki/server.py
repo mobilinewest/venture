@@ -114,6 +114,11 @@ def make_handler(store):
             u = urlparse(self.path)
             if u.path in ("/", "/index.html", "/Vzaimoraschety.html"):
                 return self.send(200, HTML.read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/katalog.js":
+                f = HTML.parent / "katalog.js"
+                if f.exists():
+                    return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
+                return self.send(404, b"", "application/javascript")
             if u.path == "/api/ping":
                 return self.send(200, {"ok": True})
             if u.path == "/api/all":
