@@ -1,10 +1,15 @@
 """Сетевой режим для Vzaimoraschety.html.
 
-Запуск:  python server.py  [--port 8090] [--db baza.sqlite]
+Запуск:  python server.py  [--port 8090] [--db baza.sqlite] [--log server.log]
 Затем на всех компьютерах сети открыть http://<IP этого компьютера>:8090
-Только стандартная библиотека Python 3.
+Основа — стандартная библиотека Python 3. Дополнительно (ставит install_server.ps1):
+  anthropic        — чат-помощник (Claude);
+  openpyxl, pillow — автоматическая пересборка каталога из папки с прайсами.
 """
 import argparse
+import os
+import sys
+import urllib.request
 import hashlib
 import hmac
 import secrets
@@ -25,7 +30,8 @@ COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses"
 ROLES = {"admin", "manager", "employee"}
 # Поля настроек, которые меняет только администратор (реквизиты, печать, подпись)
 PROTECTED_SETTINGS = {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
-                      "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit"}
+                      "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
+                      "backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin"}
 SESSION_TTL = 14 * 24 * 3600
 PREFIX = {"receipt": "ПТ", "return": "ВП", "payment": "ОП", "refund": "ВД", "opening": "НП", "service": "ЗН", "sale": "РН",
           "creturn": "ВК", "cpay": "ПП", "copening": "НД", "defect": "АБ", "writeoff": "РТ", "transfer": "ПМ", "stockopen": "ОТ"}
@@ -34,6 +40,8 @@ PREFIX = {"receipt": "ПТ", "return": "ВП", "payment": "ОП", "refund": "В�
 class Store:
     def __init__(self, path):
         self.lock = threading.Lock()
+        self.changed = threading.Condition()      # будит ожидающих /api/changes (мгновенная доставка изменений)
+        self.path = path
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS obj (coll TEXT, id TEXT, json TEXT, rev INTEGER, deleted INTEGER DEFAULT 0, PRIMARY KEY (coll, id));
@@ -44,6 +52,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT, expires REAL);
         """)
         self.db.commit()
+        self.cur_rev = self.rev()
+        r = self.db.execute("SELECT v FROM meta WHERE k='catalog'").fetchone()
+        self.kat_ver = (json.loads(r[0]) or {}).get("ver", 0) if r else 0
 
     def rev(self):
         row = self.db.execute("SELECT MAX(rev) FROM obj").fetchone()
@@ -56,7 +67,16 @@ class Store:
                 data.setdefault(coll, []).append(json.loads(js))
             return {"rev": self.rev(), "data": data}
 
-    def changes(self, since):
+    def notify(self):
+        with self.changed:
+            self.changed.notify_all()
+
+    def changes(self, since, wait=0):
+        """Изменения после ревизии since. wait>0 — «долгий опрос»: ждём до wait секунд, пока что-то не изменится."""
+        if wait > 0 and self.cur_rev <= since:
+            kat, uv = self.kat_ver, getattr(self, "users_ver", 0)
+            with self.changed:
+                self.changed.wait_for(lambda: self.cur_rev > since or self.kat_ver != kat or getattr(self, "users_ver", 0) != uv, timeout=wait)
         with self.lock:
             puts, dels = [], []
             for coll, oid, js, deleted in self.db.execute("SELECT coll, id, json, deleted FROM obj WHERE rev > ? ORDER BY rev", (since,)):
@@ -137,7 +157,34 @@ class Store:
                     rev += 1
                     self.db.execute("UPDATE obj SET deleted=1, rev=? WHERE coll=? AND id=?", (rev, d["coll"], str(d.get("id"))))
             self.db.commit()
-            return {"rev": rev, "fixes": fixes, "rejected": rejected}
+            self.cur_rev = rev
+        self.notify()
+        return {"rev": rev, "fixes": fixes, "rejected": rejected}
+
+    # ---------- служебные значения (не синхронизируются с программами) ----------
+    def meta(self, k, default=None):
+        with self.lock:
+            r = self.db.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+        return json.loads(r[0]) if r else default
+
+    def set_meta(self, k, v):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES (?,?)", (k, json.dumps(v, ensure_ascii=False)))
+            self.db.commit()
+
+    def settings(self):
+        with self.lock:
+            return self._get("settings", "main") or {}
+
+    def export(self):
+        """Полная копия в том же формате, что «Сохранить копию в файл» в программе (без паролей)."""
+        d = self.all()["data"]
+        out = {"ver": 2, "settings": next((x for x in d.get("settings", []) if x.get("id") == "main"), {})}
+        out["settings"] = {k: v for k, v in out["settings"].items() if k != "id"}
+        for c in COLLS - {"settings"}:
+            out[c] = d.get(c, [])
+        out["savedAt"] = datetime.now().isoformat(timespec="seconds")
+        return out
 
     # ---------- пользователи и сессии ----------
     @staticmethod
@@ -247,6 +294,225 @@ class Store:
         return None
 
 
+
+# ======================= Фоновые службы =======================
+def log(*a):
+    print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}]", *a, flush=True)
+
+
+def num(v, default=0.0):
+    try:
+        return float(str(v).replace(",", ".").replace(" ", ""))
+    except (TypeError, ValueError):
+        return default
+
+
+def resolve_dir(path):
+    p = Path(os.path.expandvars(os.path.expanduser(str(path).strip().strip('"'))))
+    return p if p.is_absolute() else HERE / p
+
+
+def backup_now(store, reason="по расписанию"):
+    """Сохраняет копию базы в папку из настроек: JSON (открывается в программе) и раз в сутки — файл SQLite."""
+    st = store.settings()
+    if not str(st.get("backupDir") or "").strip():
+        return "Папка для автосохранения не указана"
+    try:
+        d = resolve_dir(st["backupDir"]); d.mkdir(parents=True, exist_ok=True)
+        now = datetime.now()
+        f = d / f"uchet_{now:%Y-%m-%d_%H-%M}.json"
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(store.export(), ensure_ascii=False), encoding="utf-8")
+        tmp.replace(f)
+        day = d / f"baza_{now:%Y-%m-%d}.sqlite"
+        if not day.exists():                       # полная копия файла базы (с пользователями) раз в сутки
+            with store.lock:
+                dst = sqlite3.connect(str(day)); store.db.backup(dst); dst.close()
+        keep = num(st.get("backupKeep"), 30) or 30
+        limit = time.time() - keep * 86400
+        for old in list(d.glob("uchet_*.json")) + list(d.glob("baza_*.sqlite")):
+            if old.stat().st_mtime < limit:
+                old.unlink(missing_ok=True)
+        store.set_meta("backup", {"ok": True, "at": now.isoformat(timespec="seconds"), "file": str(f), "rev": store.cur_rev, "why": reason})
+        log("Резервная копия:", f)
+        return None
+    except Exception as e:  # noqa: BLE001 — сообщение покажем администратору
+        store.set_meta("backup", {"ok": False, "at": datetime.now().isoformat(timespec="seconds"), "error": str(e)})
+        log("Ошибка резервной копии:", e)
+        return f"Не удалось сохранить копию: {e}"
+
+
+def backup_loop(store):
+    while True:
+        time.sleep(60)
+        try:
+            st = store.settings()
+            if not str(st.get("backupDir") or "").strip():
+                continue
+            every = max(0.25, num(st.get("backupEvery"), 1) or 1) * 3600
+            b = store.meta("backup", {}) or {}
+            last = datetime.fromisoformat(b["at"]).timestamp() if b.get("at") else 0
+            if time.time() - last >= every and (b.get("rev") != store.cur_rev or not b.get("ok")):
+                backup_now(store)
+        except Exception as e:  # noqa: BLE001
+            log("backup_loop:", e)
+
+
+CBU_URL = "https://cbu.uz/ru/arkhiv-kursov-valyut/json/"
+
+
+def update_rates(store):
+    """Курсы ЦБ Узбекистана: обновляет справочник «Валюты» и курс USD для каталога."""
+    try:
+        req = urllib.request.Request(CBU_URL, headers={"User-Agent": "uchet-server"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        rates = {str(x.get("Ccy", "")).upper(): num(x.get("Rate")) / (num(x.get("Nominal"), 1) or 1) for x in data if x.get("Ccy")}
+        date = next((x.get("Date") for x in data if x.get("Date")), "")
+        if not rates:
+            raise ValueError("пустой ответ")
+        puts = []
+        for coll, js in store.all()["data"].items():
+            if coll != "currencies":
+                continue
+            for c in js:
+                code = str(c.get("name", "")).strip().upper()[:3]
+                if code in rates and abs(num(c.get("rate")) - rates[code]) > 1e-6:
+                    puts.append({"coll": "currencies", "obj": {**c, "rate": round(rates[code], 2), "rateDate": date}})
+        st = store.settings()
+        if st and st.get("rateAuto", True) is not False and rates.get("USD") and abs(num(st.get("catRate")) - rates["USD"]) > 0.005:
+            puts.append({"coll": "settings", "obj": {**st, "id": "main", "catRate": round(rates["USD"], 2)}})
+        if puts:
+            store.sync(puts, [], "admin")
+        store.set_meta("rates", {"ok": True, "at": datetime.now().isoformat(timespec="seconds"), "date": date,
+                                 "USD": rates.get("USD"), "EUR": rates.get("EUR"), "RUB": rates.get("RUB")})
+        log(f"Курсы ЦБ на {date}: USD {rates.get('USD')}")
+    except Exception as e:  # noqa: BLE001
+        store.set_meta("rates", {"ok": False, "at": datetime.now().isoformat(timespec="seconds"), "error": str(e)})
+        log("Курсы ЦБ не получены:", e)
+
+
+def rates_loop(store):
+    time.sleep(5)
+    while True:
+        update_rates(store)
+        time.sleep(6 * 3600)
+
+
+def rebuild_catalog(store, force=False):
+    """Пересобирает katalog.js, если в папке прайсов появились или изменились файлы Excel."""
+    st = store.settings()
+    if not str(st.get("priceDir") or "").strip():
+        return "Папка прайсов не указана"
+    try:
+        d = resolve_dir(st["priceDir"])
+        files = sorted(f for f in d.glob("*.xls*") if not f.name.startswith("~$"))
+        if not files:
+            raise FileNotFoundError(f"в папке {d} нет файлов Excel")
+        sig = ";".join(f"{f.name}:{f.stat().st_mtime:.0f}:{f.stat().st_size}" for f in files)
+        info = store.meta("catalog", {}) or {}
+        if not force and info.get("sig") == sig and info.get("ok"):
+            return None
+        sys.path.insert(0, str(HERE))
+        import katalog_build  # noqa: PLC0415 — нужен только для пересборки (openpyxl, pillow)
+        katalog_build.build([str(f) for f in files], str(HERE / "katalog.js"))
+        store.set_meta("catalog", {"ok": True, "sig": sig, "at": datetime.now().isoformat(timespec="seconds"),
+                                   "files": [f.name for f in files], "ver": int(time.time())})
+        store.kat_ver = int(time.time())
+        store.notify()
+        log("Каталог пересобран из", len(files), "файлов")
+        return None
+    except ImportError as e:
+        err = f"не установлены openpyxl/pillow ({e}). Выполните: pip install openpyxl pillow"
+    except Exception as e:  # noqa: BLE001
+        err = str(e)
+    store.set_meta("catalog", {**(store.meta("catalog", {}) or {}), "ok": False, "error": err, "at": datetime.now().isoformat(timespec="seconds")})
+    log("Каталог:", err)
+    return err
+
+
+def prices_loop(store):
+    while True:
+        time.sleep(300)
+        try:
+            if str(store.settings().get("priceDir") or "").strip():
+                rebuild_catalog(store)
+        except Exception as e:  # noqa: BLE001
+            log("prices_loop:", e)
+
+
+# ======================= Чат-помощник (Claude) =======================
+AI_MODEL = "claude-opus-5-5"
+AI_CALLS = {}
+
+
+def ai_status(store):
+    cfg = store.meta("ai", {}) or {}
+    try:
+        import anthropic  # noqa: F401,PLC0415
+        sdk = True
+    except ImportError:
+        sdk = False
+    return {"sdk": sdk, "hasKey": bool(cfg.get("key") or os.environ.get("ANTHROPIC_API_KEY")),
+            "enabled": cfg.get("enabled", True) is not False, "model": cfg.get("model") or AI_MODEL}
+
+
+def ai_call(store, user, body):
+    """Один шаг диалога: браузер присылает историю и описание инструментов, сервер добавляет ключ и вызывает Claude.
+    Инструменты (поиск по базе, создание документов) выполняет программа в браузере с правами пользователя."""
+    st = ai_status(store)
+    if not st["sdk"]:
+        return 503, {"error": "На сервере не установлена библиотека anthropic. Выполните: pip install anthropic"}
+    if not st["hasKey"]:
+        return 503, {"error": "Не задан ключ Claude API. Администратор вводит его в Настройках → Чат-помощник."}
+    if not st["enabled"]:
+        return 503, {"error": "Помощник отключён администратором."}
+    now = time.time()
+    calls = [t for t in AI_CALLS.get(user["id"], []) if now - t < 60]
+    if len(calls) >= 30:
+        return 429, {"error": "Слишком много запросов к помощнику. Подождите минуту."}
+    AI_CALLS[user["id"]] = calls + [now]
+    messages, tools, system = body.get("messages"), body.get("tools") or [], str(body.get("system") or "")
+    if not isinstance(messages, list) or not messages:
+        return 400, {"error": "Пустой запрос"}
+    import anthropic  # noqa: PLC0415
+    cfg = store.meta("ai", {}) or {}
+    client = anthropic.Anthropic(api_key=cfg.get("key")) if cfg.get("key") else anthropic.Anthropic()
+    try:
+        resp = client.beta.messages.create(
+            model=st["model"],
+            max_tokens=16000,
+            system=system,
+            tools=tools,
+            messages=messages,
+            output_config={"effort": "medium"},
+            cache_control={"type": "ephemeral"},          # кэш неизменной части (инструкции и инструменты)
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",                          # при отказе модели запрос продолжит запасная модель
+        )
+    except anthropic.AuthenticationError:
+        return 502, {"error": "Ключ Claude API неверный или отозван. Проверьте его в настройках."}
+    except anthropic.PermissionDeniedError:
+        return 502, {"error": "У ключа API нет доступа к модели помощника."}
+    except anthropic.RateLimitError:
+        return 429, {"error": "Превышен лимит запросов к Claude. Попробуйте через минуту."}
+    except anthropic.BadRequestError as e:
+        return 400, {"error": f"Claude отклонил запрос: {e.message}"}
+    except anthropic.APIStatusError as e:
+        return 502, {"error": f"Ошибка сервиса Claude ({e.status_code}). Попробуйте позже."}
+    except anthropic.APIConnectionError:
+        return 502, {"error": "Нет связи с сервисом Claude. Проверьте интернет на сервере."}
+    usage = resp.usage
+    return 200, {
+        "content": [b.model_dump(mode="json", exclude_none=True) for b in resp.content],
+        "stop_reason": resp.stop_reason,
+        "stop_details": resp.stop_details.model_dump(mode="json") if getattr(resp, "stop_details", None) else None,
+        "model": resp.model,
+        "usage": {"in": usage.input_tokens, "out": usage.output_tokens,
+                  "cache": getattr(usage, "cache_read_input_tokens", 0) or 0},
+    }
+
+
 FAILS = {}
 
 
@@ -307,8 +573,21 @@ def make_handler(store):
             if u.path == "/api/all":
                 return self.send(200, store.all())
             if u.path == "/api/changes":
-                since = int((parse_qs(u.query).get("since") or ["0"])[0] or 0)
-                return self.send(200, store.changes(since))
+                q = parse_qs(u.query)
+                since = int((q.get("since") or ["0"])[0] or 0)
+                wait = min(25.0, num((q.get("wait") or ["0"])[0]))
+                res = store.changes(since, wait)
+                if wait and not self.user():              # пока ждали, пользователя отключили или сменили пароль
+                    return self.send(401, {"error": "auth"})
+                res["kat"] = store.kat_ver
+                return self.send(200, res)
+            if u.path == "/api/ai/status":
+                return self.send(200, ai_status(store))
+            if u.path == "/api/status":
+                if me["role"] != "admin":
+                    return self.send(403, {"error": "Нет прав"})
+                return self.send(200, {"backup": store.meta("backup"), "rates": store.meta("rates"), "catalog": store.meta("catalog"),
+                                       "ai": ai_status(store), "here": str(HERE), "db": str(Path(store.path).resolve())})
             self.send(404, {"error": "not found"})
 
         def do_POST(self):
@@ -346,6 +625,33 @@ def make_handler(store):
                 return self.send(401, {"error": "auth"})
             if path == "/api/sync":
                 return self.send(200, store.sync(body.get("puts") or [], body.get("dels") or [], me["role"]))
+            if path == "/api/ai":
+                code, res = ai_call(store, me, body)
+                return self.send(code, res)
+            if path in ("/api/backup/now", "/api/catalog/rebuild", "/api/rates/update", "/api/ai/config", "/api/dir/check"):
+                if me["role"] != "admin":
+                    return self.send(403, {"error": "Нет прав"})
+                if path == "/api/backup/now":
+                    err = backup_now(store, "вручную")
+                elif path == "/api/catalog/rebuild":
+                    err = rebuild_catalog(store, force=True)
+                elif path == "/api/rates/update":
+                    update_rates(store); r = store.meta("rates", {}) or {}; err = None if r.get("ok") else r.get("error")
+                elif path == "/api/dir/check":
+                    d = resolve_dir(body.get("path") or "")
+                    try:
+                        d.mkdir(parents=True, exist_ok=True); t = d / ".proverka"; t.write_text("ok"); t.unlink()
+                        return self.send(200, {"ok": True, "path": str(d)})
+                    except OSError as e:
+                        return self.send(400, {"error": f"Папка {d} недоступна для записи: {e}"})
+                else:
+                    cfg = store.meta("ai", {}) or {}
+                    if body.get("key"): cfg["key"] = str(body["key"]).strip()
+                    if body.get("removeKey"): cfg.pop("key", None)
+                    if "enabled" in body: cfg["enabled"] = bool(body["enabled"])
+                    if body.get("model"): cfg["model"] = str(body["model"]).strip()
+                    store.set_meta("ai", cfg); err = None
+                return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
             if path == "/api/password":
                 err = store.set_password(me["id"], body.get("old"), body.get("new"))
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
@@ -353,6 +659,8 @@ def make_handler(store):
                 if me["role"] != "admin":
                     return self.send(403, {"error": "Нет прав"})
                 err = store.save_user(body, me["id"]) if path == "/api/users" else store.delete_user(body.get("id"), me["id"])
+                store.users_ver = getattr(store, "users_ver", 0) + 1
+                store.notify()
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
             self.send(404, {"error": "not found"})
 
@@ -374,8 +682,14 @@ def main():
     ap = argparse.ArgumentParser(description="Сервер общей базы для Vzaimoraschety.html")
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--db", default=str(HERE / "baza.sqlite"))
+    ap.add_argument("--log", default="", help="файл журнала (при запуске без окна — server.log)")
     a = ap.parse_args()
+    if a.log or sys.stdout is None:                  # pythonw / служба: окна нет — пишем в файл
+        f = open(a.log or HERE / "server.log", "a", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = f
     store = Store(a.db)
+    for fn in (backup_loop, rates_loop, prices_loop):
+        threading.Thread(target=fn, args=(store,), daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(store))
     print(f"[{datetime.now():%H:%M}] Сервер учёта запущен.")
     print(f"  На этом компьютере:  http://127.0.0.1:{a.port}")

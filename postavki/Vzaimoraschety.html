@@ -99,6 +99,16 @@ table.calc{background:none}table.calc td{padding:3px 2px;border:none;font-size:1
 .authbox{background:#fff;border-radius:14px;padding:26px 28px;width:min(400px,100%);display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 .authbox img{height:56px;align-self:flex-start}.authbox h2{margin:4px 0 0;font-size:19px}.authbox button{padding:9px}.autherr{color:#b91c1c;font-size:13px;min-height:18px}
 aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{display:flex;gap:6px;margin-top:5px}aside .user .acts button{background:#3a3d45;color:#e5e7eb;border-color:#4a4d55;padding:2px 8px;font-size:12px}
+#aiBtn{position:fixed;right:18px;bottom:18px;z-index:90;background:var(--acc);color:#fff;border:0;border-radius:24px;padding:10px 16px;font-weight:600;box-shadow:0 6px 20px rgba(227,6,19,.35)}
+#aiPanel{position:fixed;right:18px;bottom:18px;z-index:95;width:min(440px,calc(100vw - 24px));height:min(640px,calc(100vh - 36px));background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.3);display:none;flex-direction:column;overflow:hidden}
+#aiPanel.on{display:flex}.aih{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:#fafbfc}
+#aiBody{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f6f7f9}
+.aim{max-width:92%;padding:8px 11px;border-radius:12px;font-size:13.5px;line-height:1.45;word-wrap:break-word}.aim.me{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:4px}
+.aim.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}.aim.tool{align-self:flex-start;color:var(--muted);font-size:12px;padding:2px 6px}.aim.err{align-self:stretch;background:#fff5f5;color:#b91c1c;border:1px solid #fecaca}
+.aim ul{margin:4px 0;padding-left:18px}.aim code{background:#f1f3f6;padding:0 4px;border-radius:4px}.aitbl{border-collapse:collapse;margin:4px 0;font-size:12px;width:auto;background:none}.aitbl td,.aitbl th{border:1px solid var(--line);padding:3px 6px;position:static}
+.aihello{color:#374151;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}.aichips{display:flex;flex-wrap:wrap;gap:6px}.aichips button{white-space:normal;text-align:left}
+.aif{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}.aif textarea{flex:1;resize:none}.aif button{align-self:stretch}
+@media print{#aiBtn,#aiPanel{display:none!important}}
 .imgslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .imgslot{border:1px dashed #c7ccd4;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .imgslot .pv{width:100%;height:90px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f3f4f6 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px;color:var(--muted);font-size:12px}.imgslot .pv img{max-width:100%;max-height:86px}
@@ -191,7 +201,7 @@ const Store = {
     COLLS.forEach(c=>st[c]=r.data[c]||[]);
     st.settings=(r.data.settings||[]).find(x=>x.id==='main')||null;
     if(st.settings) delete st.settings.id;
-    this.pollTimer=setInterval(()=>this.poll(),4000);
+    this.pollLoop();
     return st;
   },
   async reload(){ const r=await (await fetch('api/all',{cache:'no-store'})).json(); this.rev=r.rev; const st={ver:2};
@@ -200,7 +210,7 @@ const Store = {
   snap(o=S){ const m={}; COLLS.forEach(c=>{ m[c]=new Map((o[c]||[]).map(x=>[x.id,JSON.stringify(x)])); }); m.settings=JSON.stringify(o.settings); return m; },
   async save(){
     if(this.mode==='local'){
-      if(this.db){ await new Promise(res=>{ const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(JSON.parse(JSON.stringify(S)),'state'); tx.oncomplete=res; tx.onerror=()=>{toast('Ошибка сохранения!',1);res();}; }); }
+      if(this.db){ await new Promise(res=>{ const tx=this.db.transaction('kv','readwrite'); tx.objectStore('kv').put(JSON.parse(JSON.stringify(S)),'state'); tx.oncomplete=res; tx.onerror=()=>{toast('Ошибка сохранения!',1);res();}; }); BC?.postMessage('saved'); AutoSave.schedule(); }
       else { try{ localStorage.setItem('vzr_state',JSON.stringify(S)); }catch(e){ toast('Не удалось сохранить!',1); } }
       return;
     }
@@ -219,17 +229,21 @@ const Store = {
       this.shadow=this.snap();
     }catch(e){ toast('Нет связи с сервером — изменения не сохранены!',1); }
   },
-  async poll(){
+  async pollLoop(){ this.polling=true; let w=0; while(this.polling){ const ok=await this.poll(w); w=25; if(!ok) await new Promise(r=>setTimeout(r,3000)); } },
+  async poll(wait=0){
     try{
-      const resp=await fetch('api/changes?since='+this.rev,{cache:'no-store'}); if(resp.status===401){ authLost(); return; }
+      const resp=await fetch('api/changes?since='+this.rev+'&wait='+wait,{cache:'no-store'}); if(resp.status===401){ authLost(); return false; }
+      if(!resp.ok) return false;
       const r=await resp.json();
-      if(!r.puts.length && !r.dels.length){ this.rev=r.rev; return; }
+      if(r.kat && this.kat && r.kat!==this.kat) katReload(); if(r.kat) this.kat=r.kat;
+      if(!r.puts.length && !r.dels.length){ this.rev=r.rev; return true; }
       r.puts.forEach(({coll,obj})=>{ if(coll==='settings'){ const o={...obj}; delete o.id; S.settings=Object.assign(blankSettings(),o); return; }
         const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else a.push(obj); });
       r.dels.forEach(({coll,id})=>{ if(S[coll]) S[coll]=S[coll].filter(x=>x.id!==id); });
       this.rev=r.rev; this.shadow=this.snap();
       if($('#dlg').open || view==='kpedit') this.pendingRender=true; else render();
-    }catch(e){}
+      return true;
+    }catch(e){ return false; }
   }
 };
 const save = () => Store.save();
@@ -374,7 +388,7 @@ function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>{ const ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); return ok.length?`<div class="grp">${g}</div>`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join(''):''; }).join('');
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
   $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${ROLE_N[ME.role]}<div class="acts"><button onclick="nav('account')">Профиль</button><button onclick="authLogout()">Выйти</button></div>`:''}
-   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div>`;
+   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
 }
 function render(){
   if(!ME) return;
@@ -406,7 +420,7 @@ function vHome(){
   S.docs.forEach(d=>{ if(d.type!=='service') return; if(['accepted','work'].includes(d.status)) open++; if(d.date>=ms&&BILLED(d.status)){ mJobs++; mJobsSum+=docTotals(d).tot; } });
   const backupWarn = Store.mode==='local' && (!S.settings.lastBackup || (Date.now()-new Date(S.settings.lastBackup))>7*864e5) && S.docs.length ? `<div class="warnbox">Резервная копия не делалась больше недели. <button class="sm" onclick="exportJSON()">Сохранить копию сейчас</button></div>`:'';
   const noUser = false ? `<div class="infobox">Выберите себя в поле «Пользователь» слева — тогда в документах будет видно, кто их оформил.</div>` : '';
-  return `<h1>Рабочий стол</h1>${backupWarn}${noUser}
+  return `<h1>Рабочий стол</h1>${asBanner()}${AutoSave.state==='on'?'':backupWarn}${noUser}
   <div class="kpis">
     <div class="card kpi"><div class="l">Нам должны (должники)</div><div class="v neg">${fmt(cDebt)}</div><div class="hint">${nDebtors} организ., из них >60 дн.: ${fmt(overdue,0)}</div></div>
     <div class="card kpi"><div class="l">Мы должны поставщикам</div><div class="v">${fmt(sDebt)}</div><div class="hint">авансы поставщикам: ${fmt(sAdv,0)}</div></div>
@@ -932,6 +946,7 @@ function vSettings(){
   ${f('company','Наименование')}${f('inn','ИНН')}${f('oked','ОКЭД')}${f('address','Адрес')}${f('phone','Телефон')}${f('bank','Банк')}${f('account','Расчётный счёт')}${f('mfo','МФО')}${f('director','Руководитель (ФИО)')}${f('accountant','Главный бухгалтер (ФИО)')}</div>
   <div class="sec">Учёт</div><div class="grid">${f('vat','Ставка НДС по умолчанию, %','num')}${f('currency','Основная валюта')}
   <label class="f">Себестоимость остатков<select onchange="S.settings.costNoVat=this.value==='1';save()"><option value="1" ${st.costNoVat?'selected':''}>Без НДС (плательщик НДС)</option><option value="0" ${!st.costNoVat?'selected':''}>С НДС</option></select></label></div></div>
+  ${autoSettings()}
   ${kpSettings()}
   <h2>Резервная копия</h2><div class="card">
   ${Store.mode==='server'?'<p>Сетевой режим: база хранится на сервере в файле <b>baza.sqlite</b>. Копию всё равно полезно сохранять.</p>':'<p>Данные хранятся в этом браузере на этом компьютере. <b>Регулярно сохраняйте копию в файл</b> (флешка, облако).</p>'}
@@ -943,11 +958,11 @@ function vNetwork(){
   return `<h1>Работа по сети (несколько сотрудников)</h1>
   <div class="card"><p>Сейчас: <b>${Store.mode==='server'?'сетевой режим — все работают в одной базе на сервере':'офлайн-режим — база только на этом компьютере'}</b>.</p>
   <div class="sec">Как включить общую базу</div>
-  <ol><li>Выберите один компьютер-«сервер» (он должен быть включён, пока работают остальные). Установите на нём Python 3 с python.org (галочка «Add python.exe to PATH»).</li>
-  <li>Положите рядом файлы <b>Vzaimoraschety.html</b>, <b>server.py</b> и <b>start_server.bat</b> и запустите <b>start_server.bat</b>.</li>
+  <ol><li>Выберите компьютер-«сервер» (он должен быть включён, пока работают остальные). Распакуйте на нём все файлы программы в одну папку и дважды щёлкните <b>УСТАНОВИТЬ_СЕРВЕР.bat</b>: установщик сам поставит Python, скопирует программу в <b>C:\MobilineUchet</b>, откроет порт в брандмауэре и настроит запуск сервера при включении компьютера (без окон).</li>
+  <li>Вручную, без установки: положите рядом <b>Vzaimoraschety.html</b>, <b>server.py</b>, <b>katalog.js</b> и запустите <b>start_server.bat</b> (сервер работает, пока открыто окно).</li>
   <li>В окне появится адрес, например <b>http://192.168.1.10:8090</b>. На других компьютерах откройте его в браузере (Wi-Fi или кабель одной сети).</li>
   <li>Если раньше вели базу офлайн: на старом компьютере <i>Настройки → Сохранить копию в файл</i>, затем в сетевом режиме <i>Восстановить из файла</i>.</li></ol>
-  <p class="hint">Изменения других сотрудников появляются автоматически каждые несколько секунд. Если два человека одновременно правят один и тот же документ, сохранится последний вариант.</p></div>`;
+  <p class="hint">Изменения других сотрудников появляются сразу (меньше секунды); каталог и курсы валют сервер обновляет сам. Если два человека одновременно правят один и тот же документ, сохранится последний вариант.</p></div>`;
 }
 function exportJSON(){ S.settings.lastBackup=new Date().toISOString(); save(); download(JSON.stringify(S,null,1), `uchet_backup_${today()}.json`, 'application/json'); toast('Копия сохранена'); render(); }
 function importJSON(f){ if(!f) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.docs||!o.items) throw 0;
@@ -1849,7 +1864,7 @@ async function authLocal(){             // офлайн: после загруз
   if(u){ authDone(pubUser(u)); return; }
   await new Promise(res=>{ authWait=res; authScreen('login'); });
 }
-function authLost(){ if(Store.pollTimer){ clearInterval(Store.pollTimer); Store.pollTimer=null; } authWait=()=>location.reload(); authScreen('login','Сеанс завершён — войдите снова'); }
+function authLost(){ Store.polling=false; authWait=()=>location.reload(); authScreen('login','Сеанс завершён — войдите снова'); }
 async function authLogout(){ if(Store.mode==='server') await fetch('api/logout',{method:'POST',body:'{}'}).catch(()=>{}); sessionStorage.removeItem('vzr_sess'); location.reload(); }
 ['mousemove','keydown','pointerdown','wheel'].forEach(ev=>document.addEventListener(ev,()=>{ lastAct=Date.now(); },{passive:true}));
 setInterval(()=>{ const m=num(S?.settings?.lockMin)||30; if(ME && $('#auth')?.style.display!=='flex' && Date.now()-lastAct>m*60000){ if(Store.mode!=='server') sessionStorage.removeItem('vzr_sess'); authScreen('lock'); } },30000);
@@ -1904,6 +1919,261 @@ async function pwChange(){ const o=$('#pw_old').value, n=$('#pw_new').value; if(
   toast('Пароль изменён'); render(); }
 
 /* ============================================================
+   АВТООБНОВЛЕНИЕ И АВТОСОХРАНЕНИЕ
+   Сеть: изменения коллег приходят сразу (долгий опрос сервера), каталог и курсы обновляет сервер,
+   копии базы сервер сам пишет в указанную папку.
+   Офлайн: другие вкладки обновляются сразу; копия пишется в выбранную папку (Chrome/Edge).
+   ============================================================ */
+const BC = window.BroadcastChannel ? new BroadcastChannel('vzr_sync') : null;
+if(BC) BC.onmessage = async e => { if(e.data!=='saved' || Store.mode!=='local' || !Store.db) return;
+  const st=await new Promise(res=>{ const t=Store.db.transaction('kv').objectStore('kv').get('state'); t.onsuccess=()=>res(t.result||null); t.onerror=()=>res(null); });
+  if(!st) return; S=migrate(st); if($('#dlg').open || view==='kpedit') Store.pendingRender=true; else render(); };
+function katReload(){ const sc=document.createElement('script'); sc.src='katalog.js?v='+Date.now();
+  sc.onload=()=>{ catIdx=null; catNames=null; document.getElementById('dlCat')?.remove(); if(view==='catalog') render(); toast('Каталог товаров обновлён из новых прайсов'); }; document.head.appendChild(sc); }
+const idbGet = k => new Promise(res=>{ if(!Store.db) return res(null); const t=Store.db.transaction('kv').objectStore('kv').get(k); t.onsuccess=()=>res(t.result||null); t.onerror=()=>res(null); });
+const idbPut = (k,v) => new Promise(res=>{ if(!Store.db) return res(); const tx=Store.db.transaction('kv','readwrite'); tx.objectStore('kv').put(v,k); tx.oncomplete=res; tx.onerror=()=>res(); });
+const AutoSave = {
+  handle:null, state:'off', timer:null,
+  supported: () => !!window.showDirectoryPicker,
+  last: () => localStorage.getItem('vzr_autosave_at'),
+  async init(){ if(Store.mode!=='local'||!this.supported()) return; this.handle=await idbGet('backupDir');
+    if(this.handle){ try{ const p=await this.handle.queryPermission({mode:'readwrite'}); this.state=p==='granted'?'on':'need'; }catch(e){ this.state='need'; } } },
+  async pick(){ try{ const h=await window.showDirectoryPicker({id:'uchet-backup',mode:'readwrite'}); this.handle=h; await idbPut('backupDir',h); this.state='on'; await this.write(); toast('Автосохранение включено: папка «'+h.name+'»'); render(); }
+    catch(e){ if(e.name!=='AbortError') toast('Не удалось выбрать папку: '+e.message,1); } },
+  async grant(){ try{ const p=await this.handle.requestPermission({mode:'readwrite'}); this.state=p==='granted'?'on':'need'; if(this.state==='on'){ await this.write(); toast('Автосохранение снова работает'); } render(); }catch(e){ toast(e.message,1); } },
+  async off(){ this.handle=null; this.state='off'; await idbPut('backupDir',null); render(); },
+  schedule(){ if(this.state!=='on') return; clearTimeout(this.timer); this.timer=setTimeout(()=>this.write(),30000); },
+  async write(){
+    if(this.state!=='on'||!this.handle) return;
+    try{
+      const data=JSON.stringify(S), put=async(name)=>{ const fh=await this.handle.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(data); await w.close(); };
+      await put('uchet_avtosohranenie.json'); await put('uchet_'+today()+'.json');
+      const keep=num(S.settings.backupKeep)||30;
+      for await (const [name] of this.handle.entries()){ const m=/^uchet_(\d{4}-\d{2}-\d{2})\.json$/.exec(name); if(m && daysBetween(m[1],today())>keep) await this.handle.removeEntry(name); }
+      localStorage.setItem('vzr_autosave_at',new Date().toISOString()); const e=$('#asInfo'); if(e) e.innerHTML=asInfo();
+    }catch(e){ if(e.name==='NotAllowedError'||e.name==='SecurityError'){ this.state='need'; renderNav(); } else toast('Автосохранение не удалось: '+e.message,1); }
+  }
+};
+const asInfo = () => AutoSave.state==='on' ? `💾 Автосохранение: папка «${esc(AutoSave.handle?.name||'')}»${AutoSave.last()?', '+new Date(AutoSave.last()).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):''}`
+  : AutoSave.state==='need' ? `<button class="sm" onclick="AutoSave.grant()">⚠ Разрешить автосохранение</button>` : '';
+const asBanner = () => Store.mode==='local' && AutoSave.state==='need' ? `<div class="warnbox">Автосохранение в папку «${esc(AutoSave.handle?.name||'')}» приостановлено: браузер просит подтвердить доступ после перезапуска. <button class="sm" onclick="AutoSave.grant()">Разрешить</button></div>` : '';
+
+/* --- настройки: автосохранение, обновления, помощник --- */
+let srvStat=null;
+async function srvStatus(){ if(Store.mode!=='server'||!isAdmin()) return; try{ const r=await fetch('api/status',{cache:'no-store'}); if(r.ok){ srvStat=await r.json(); const e=$('#srvStat'); if(e&&view==='settings') e.innerHTML=autoSettingsBody(); } }catch(e){} }
+async function srvPost(url,body,okMsg){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); const j=await r.json().catch(()=>({}));
+  if(!r.ok) { toast(j.error||'Ошибка',1); return false; } if(okMsg) toast(okMsg); await srvStatus(); return j; }
+const fdt = s => s ? new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
+function autoSettings(){ if(Store.mode==='server') setTimeout(srvStatus); return `<h2>Автосохранение, обновления и помощник</h2><div class="card" id="srvStat">${autoSettingsBody()}</div>`; }
+function autoSettingsBody(){
+  const st=S.settings, f=(k,l,ph='',cls='')=>`<label class="f" ${/Dir$/.test(k)?'style="grid-column:1/-1"':''}>${l}<input class="${cls}" value="${esc(st[k]??'')}" placeholder="${esc(ph)}" onchange="S.settings['${k}']=${cls==='num'?'num(this.value)':'this.value.trim()'};save()"></label>`;
+  if(Store.mode!=='server'){
+    return `<div class="sec" style="margin-top:0">Автосохранение в папку</div>
+     ${AutoSave.supported()?`<p>${AutoSave.state==='on'?`Включено: папка <b>«${esc(AutoSave.handle.name)}»</b>. Копия пишется через полминуты после каждого изменения (файл <b>uchet_avtosohranenie.json</b>) и одна копия на каждый день (<b>uchet_ГГГГ-ММ-ДД.json</b>).`:AutoSave.state==='need'?`Папка «${esc(AutoSave.handle?.name||'')}» выбрана, но браузер просит подтвердить доступ.`:'Выключено.'}</p>
+     <p class="mut" id="asInfo">${asInfo()}</p>
+     <div class="bar"><button class="pri" onclick="AutoSave.pick()">${AutoSave.handle?'Выбрать другую папку…':'Выбрать папку…'}</button>${AutoSave.state==='need'?'<button onclick="AutoSave.grant()">Разрешить доступ</button>':''}${AutoSave.state==='on'?'<button onclick="AutoSave.write().then(()=>toast(\'Сохранено\'))">Сохранить сейчас</button><button onclick="AutoSave.off()">Выключить</button>':''}</div>
+     <div class="grid" style="max-width:420px">${f('backupKeep','Хранить ежедневные копии, дней','30','num')}</div>
+     <p class="hint">Выберите папку на другом диске, флешке или в папке облака (Google Диск, OneDrive, Яндекс Диск) — копия будет уходить туда сама. Браузер не даёт программе писать по произвольному пути, поэтому папку выбирают кнопкой.</p>`
+     :`<p class="warnbox">Этот браузер не умеет сохранять в папку. Откройте программу в Google Chrome или Microsoft Edge, либо работайте в сетевом режиме — там копии сохраняет сервер.</p>`}
+     <div class="sec">Чат-помощник</div><p class="hint">Помощник работает в сетевом режиме: ключ Claude API хранится на сервере, а не в браузере. Запустите сервер (install_server.ps1) и откройте программу по его адресу.</p>`;
+  }
+  const S2=srvStat||{}, b=S2.backup||{}, r=S2.rates||{}, c=S2.catalog||{}, ai=S2.ai||{};
+  return `<div class="sec" style="margin-top:0">Автосохранение базы (делает сервер)</div>
+   <div class="grid">${f('backupDir','Папка для копий (путь на сервере)','D:\\Копии\\Учёт')}${f('backupEvery','Как часто, часов','1','num')}${f('backupKeep','Хранить копии, дней','30','num')}</div>
+   <div class="bar"><button onclick="srvPost('api/dir/check',{path:S.settings.backupDir}).then(j=>j&&toast('Папка доступна: '+j.path))">Проверить папку</button><button class="pri" onclick="save().then(()=>srvPost('api/backup/now',{},'Копия сохранена'))">Сделать копию сейчас</button></div>
+   <p class="mut">${b.at?(b.ok?`Последняя копия: ${fdt(b.at)} — ${esc(b.file)}`:`<span class="neg">Ошибка ${fdt(b.at)}: ${esc(b.error)}</span>`):'Копий ещё не было.'}</p>
+   <p class="hint">Сервер сохраняет файл <b>uchet_ГГГГ-ММ-ДД_ЧЧ-ММ.json</b> (восстанавливается кнопкой «Восстановить из файла») только если были изменения, и раз в сутки — полную копию базы <b>baza_ГГГГ-ММ-ДД.sqlite</b> (с пользователями). Путь — на компьютере-сервере: другой диск, флешка, сетевая папка (\\\\NAS\\backup) или папка Google Диска/OneDrive. Старые копии удаляются сами.</p>
+   <div class="sec">Каталог из папки прайсов</div>
+   <div class="grid">${f('priceDir','Папка с прайсами Excel (на сервере)','D:\\Прайсы')}</div>
+   <div class="bar"><button onclick="save().then(()=>srvPost('api/catalog/rebuild',{},'Каталог пересобран'))">Пересобрать сейчас</button></div>
+   <p class="mut">${c.at?(c.ok?`Обновлён ${fdt(c.at)} из ${(c.files||[]).length} файлов: ${esc((c.files||[]).join(', '))}`:`<span class="neg">${fdt(c.at)}: ${esc(c.error)}</span>`):'Ещё не пересобирался.'}</p>
+   <p class="hint">Положите новые прайсы поставщиков в эту папку (старые можно заменить) — сервер раз в 5 минут проверяет её и сам пересобирает каталог, у всех он обновится без перезагрузки.</p>
+   <div class="sec">Курсы валют ЦБ</div>
+   <label class="chk"><input type="checkbox" ${st.rateAuto!==false?'checked':''} onchange="S.settings.rateAuto=this.checked;save()"> Обновлять курс USD для каталога и справочник «Валюты» по курсу ЦБ Узбекистана (каждые 6 часов)</label>
+   <p class="mut">${r.at?(r.ok?`Курсы на ${esc(r.date)}: USD ${fmt(r.USD,2)}, EUR ${fmt(r.EUR,2)}, RUB ${fmt(r.RUB,2)} (получены ${fdt(r.at)})`:`<span class="neg">Не получены ${fdt(r.at)}: ${esc(r.error)}</span>`):'Ещё не запрашивались.'} <button class="sm" onclick="srvPost('api/rates/update',{},'Курсы обновлены').then(()=>render())">Обновить сейчас</button></p>
+   <div class="sec">Чат-помощник (Claude)</div>
+   <p>${!ai.sdk?'<span class="neg">На сервере не установлена библиотека anthropic — запустите install_server.ps1 ещё раз или выполните <b>pip install anthropic</b>.</span>':ai.hasKey?'<span class="pos">Ключ задан.</span>':'<span class="neg">Ключ не задан.</span>'} Модель: <b>${esc(ai.model||'claude-opus-5-5')}</b>.</p>
+   <div class="grid"><label class="f">Ключ Claude API<input type="password" id="aiKey" placeholder="${ai.hasKey?'•••••• (задан — введите новый, чтобы заменить)':'sk-ant-…'}" autocomplete="off"></label>
+    <label class="f">Модель<select id="aiModel">${[['claude-opus-5-5','Claude Opus 5.5 — точнее (по умолчанию)'],['claude-sonnet-5-5','Claude Sonnet 5.5 — дешевле'],['claude-haiku-5-5','Claude Haiku 5.5 — самый дешёвый']].map(([v,n])=>`<option value="${v}" ${(ai.model||'claude-opus-5-5')===v?'selected':''}>${n}</option>`).join('')}</select></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="aiOn" ${ai.enabled!==false?'checked':''}> Помощник включён</label></div>
+   <div class="bar"><button class="pri" onclick="srvPost('api/ai/config',{key:$('#aiKey').value,model:$('#aiModel').value,enabled:$('#aiOn').checked},'Настройки помощника сохранены').then(()=>AI.status=null)">Сохранить</button>${ai.hasKey?`<button class="del" onclick="srvPost('api/ai/config',{removeKey:true},'Ключ удалён')">Удалить ключ</button>`:''}</div>
+   <p class="hint">Ключ создаётся на platform.claude.com (раздел API Keys) и хранится только на сервере. Оплата — по использованию: ориентировочно несколько центов за вопрос (Opus 5.5 — $4 за 1 млн токенов на входе и $20 на выходе; Sonnet 5.5 — $2/$10). Помощник видит данные только через инструменты программы и с правами вошедшего пользователя; при отправке вопросов нужные сведения из базы уходят в Claude.</p>`;
+}
+
+/* ============================================================
+   ЧАТ-ПОМОЩНИК
+   Сервер (api/ai) вызывает Claude со своим ключом; инструменты выполняет программа здесь,
+   с правами вошедшего пользователя. Создание документов — только после подтверждения человеком.
+   ============================================================ */
+const AI = {open:false, msgs:[], view:[], busy:false, status:null};
+const aiKey = () => 'vzr_ai_'+(ME?.id||'');
+function aiLoad(){ try{ const o=JSON.parse(sessionStorage.getItem(aiKey())||'null'); if(o){ AI.msgs=o.msgs||[]; AI.view=o.view||[]; } }catch(e){} }
+function aiStore(){ try{ sessionStorage.setItem(aiKey(),JSON.stringify({msgs:AI.msgs,view:AI.view})); }catch(e){} }
+const mgr = () => ME && ME.role!=='employee';
+const lim = (v,d,max) => Math.max(1,Math.min(max,Math.round(num(v)||d)));
+const findCus = n => { const q=String(n||'').trim().toLowerCase(); if(!q) return null; return S.customers.find(c=>c.name.toLowerCase()===q) || S.customers.find(c=>c.name.toLowerCase().includes(q)) || null; };
+const findSup = n => { const q=String(n||'').trim().toLowerCase(); return S.suppliers.find(c=>c.name.toLowerCase()===q) || S.suppliers.find(c=>c.name.toLowerCase().includes(q)) || null; };
+const inPeriod = (d,from,to) => (!from||d.date>=from)&&(!to||d.date<=to);
+
+/* Описание инструментов для Claude (одинаковый порядок — для кэша) */
+function aiTools(){
+  const T=[
+   {name:'search_catalog', desc:'Ищет товары в каталоге поставщиков (KSS, DARIAN, Age Computers и др.) по словам: модель, тип, характеристика. Возвращает цену в USD, цену с НДС в сумах и «нашу цену» с наценкой.', props:{query:{type:'string',description:'Слова для поиска, например «DS-2CD 4 Мп купольная» или «коммутатор PoE 16»'},supplier:{type:'string',description:'Необязательно: KSS, DARIAN или Age Computers'},max_price:{type:'number',description:'Необязательно: максимальная «наша цена» в сумах'},limit:{type:'integer',description:'Сколько позиций вернуть (до 30, по умолчанию 10)'}}, req:['query']},
+   {name:'find_customers', desc:'Ищет покупателей (организации) по названию или ИНН. Для менеджера и администратора показывает текущий долг.', props:{query:{type:'string'}}, req:['query']},
+   {name:'debtors', desc:'Список должников: сколько должен каждый покупатель, по срокам (до 30, 31–60, 61–90, больше 90 дней), самый старый долг, последняя оплата.', props:{min_days:{type:'integer',description:'Только долги старше этого числа дней'},limit:{type:'integer'}}, req:[], mgr:1},
+   {name:'customer_statement', desc:'Взаиморасчёты с покупателем за период: начальный долг, начислено, оплачено, конечный долг и последние документы.', props:{customer:{type:'string'},from:{type:'string',description:'ГГГГ-ММ-ДД'},to:{type:'string',description:'ГГГГ-ММ-ДД'}}, req:['customer'], mgr:1},
+   {name:'supplier_balances', desc:'Долги перед поставщиками и авансы им; можно указать одного поставщика.', props:{supplier:{type:'string'}}, req:[], mgr:1},
+   {name:'stock', desc:'Остатки товаров на складах (годные и брак). Без запроса — все товары с ненулевым остатком.', props:{query:{type:'string'}}, req:[]},
+   {name:'find_documents', desc:'Ищет документы: заказ-наряды, продажи, приходы, оплаты и т.д. Возвращает номер, дату, вид, контрагента, сумму, статус.', props:{type:{type:'string',enum:Object.keys(TYPES),description:'Вид документа: '+Object.entries(TYPES).map(([k,t])=>k+' — '+t.short).join(', ')},customer:{type:'string'},supplier:{type:'string'},status:{type:'string',enum:Object.keys(STATUS)},from:{type:'string'},to:{type:'string'},query:{type:'string',description:'Текст: номер, устройство, комментарий'},limit:{type:'integer'}}, req:[]},
+   {name:'sales_report', desc:'Сводка за период: выручка по видам документов, оплаты, заказ-наряды по исполнителям, крупнейшие покупатели.', props:{from:{type:'string'},to:{type:'string'}}, req:['from','to'], mgr:1},
+   {name:'list_quotes', desc:'Коммерческие предложения (КП): номер, дата, заказчик, сумма, статус.', props:{status:{type:'string',enum:Object.keys(KP_STATUS)},query:{type:'string'}}, req:[]},
+   {name:'list_services', desc:'Справочник услуг и работ с ценами (заправка, ремонт и т.д.).', props:{}, req:[]},
+   {name:'create_job', desc:'Создаёт заказ-наряд (работы для организации: заправка, ремонт картриджей и т.п.). Пользователь увидит итог и подтвердит.', props:{customer:{type:'string',description:'Название организации из справочника'},works:{type:'array',items:{type:'object',properties:{service:{type:'string',description:'Название услуги из справочника'},device:{type:'string',description:'Устройство: модель, инв. №'},qty:{type:'number'},price:{type:'number',description:'Цена; если не указана — из справочника'}},required:['service']}},status:{type:'string',enum:['accepted','work','done'],description:'accepted — принят, work — в работе, done — выполнен (начисляет долг)'},comment:{type:'string'}}, req:['customer','works']},
+   {name:'create_quote', desc:'Создаёт коммерческое предложение: подбирает позиции из каталога по описанию, ставит количества и цены. Пользователь подтвердит, затем КП можно открыть и поправить.', props:{customer:{type:'string'},title:{type:'string'},direction:{type:'string',enum:Object.keys(KP_DIRS)},items:{type:'array',items:{type:'object',properties:{query:{type:'string',description:'Модель или описание для поиска в каталоге'},qty:{type:'number'},price:{type:'number',description:'Своя цена в сумах (необязательно)'}},required:['query','qty']}},works:{type:'array',items:{type:'object',properties:{name:{type:'string'},qty:{type:'number'},unit:{type:'string'},price:{type:'number'}},required:['name','qty']}}}, req:['customer','items']},
+   {name:'add_customer', desc:'Добавляет покупателя (организацию) в справочник. Пользователь подтвердит.', props:{name:{type:'string'},kind:{type:'string',enum:Object.keys(KIND)},inn:{type:'string'},phone:{type:'string'},contact:{type:'string'},address:{type:'string'}}, req:['name']},
+   {name:'open_section', desc:'Открывает раздел программы на экране пользователя или конкретное КП по номеру.', props:{section:{type:'string',enum:['home','jobs','debtors','journal','catalog','kp','rep:stock','rep:settle','rep:sales','act:cus','ref:customers','ref:items']},quote_number:{type:'string'}}, req:[]},
+  ];
+  return T.filter(t=>!t.mgr||mgr()).map(t=>({name:t.name, description:t.desc, input_schema:{type:'object',properties:t.props,required:t.req}}));
+}
+function aiSystem(){
+  const s=S.settings;
+  return `Ты — помощник в программе учёта фирмы «${s.company}» (Узбекистан): системы видеонаблюдения, СКС, СКУД, компьютерная техника; заправка и ремонт картриджей для бюджетных организаций (работаем без предоплаты, долги ведутся по заказ-нарядам).
+Пользователь: ${ME.name}, роль — ${ROLE_N[ME.role]}. Сегодня ${fd(today())} (${today()}). Валюта — ${s.currency||'сум'}, НДС ${s.vat||12}%.
+Отвечай на языке вопроса (русский или узбекский), коротко и по делу; суммы пиши с пробелами между тысячами.
+Цифры и факты бери только из инструментов; если данных нет — так и скажи, не придумывай. Перед ответом о долгах, остатках, ценах — вызови нужный инструмент.
+Создавать документы можно только инструментами create_*: программа покажет пользователю подтверждение. Если не хватает данных (организация, услуга, количество) — спроси.
+Для подбора оборудования в КП сначала поищи в каталоге, выбери подходящие модели и объясни выбор в одном-двух предложениях.`;
+}
+
+/* --- выполнение инструментов --- */
+const AI_RUN = {
+  search_catalog(a){ const K=KAT(); if(!K) return {error:'Каталог не загружен (нет файла katalog.js)'};
+    const save={...catF}; catF.q=a.query||''; catF.src=a.supplier?(Object.values(K.src).find(s=>s.n.toLowerCase().includes(String(a.supplier).toLowerCase()))?.n||''):''; catF.cat=''; catF.price=false;
+    let list=catFilter(); catF=save;
+    if(!list.length){ const words=String(a.query||'').toLowerCase().split(/\s+/).filter(w=>w.length>2); const idx=catIndex(); list=K.items.map((r,i)=>[i,words.filter(w=>idx[i].includes(w)).length]).filter(x=>x[1]).sort((x,y)=>y[1]-x[1]).slice(0,60).map(x=>x[0]); }
+    let rows=list.map(i=>{ const r=K.items[i]; return {name:r[2],supplier:r[0],category:K.cats[r[1]],usd:r[3],uzs_vat:r[4],our_price:catPrice(r)||null,note:r[8]||undefined,desc:(r[5]||'').slice(0,140)||undefined}; });
+    if(a.max_price) rows=rows.filter(x=>x.our_price&&x.our_price<=num(a.max_price));
+    return {found:rows.length, rate_usd:catRate(), markup_pct:num(S.settings.catMarkup), items:rows.slice(0,lim(a.limit,10,30))}; },
+  find_customers(a){ const q=String(a.query||'').toLowerCase(); return S.customers.filter(c=>(c.name+' '+(c.inn||'')).toLowerCase().includes(q)).slice(0,15).map(c=>{ const o={name:c.name,kind:KIND[c.kind]||'',inn:c.inn||undefined,phone:c.phone||undefined,contact:c.contact||undefined,contract:c.contract||undefined};
+    if(mgr()){ const g=aging(c.id); o.debt=r2(g.total); o.oldest_debt=g.oldest||undefined; o.prepaid=g.prepaid||undefined; } return o; }); },
+  debtors(a){ return S.customers.map(c=>({c,g:aging(c.id)})).filter(x=>x.g.total>0.004&&(!a.min_days||x.g.oldest&&daysBetween(x.g.oldest,today())>=num(a.min_days))).sort((x,y)=>y.g.total-x.g.total).slice(0,lim(a.limit,20,50))
+    .map(({c,g})=>({customer:c.name,total:r2(g.total),d0_30:r2(g.a),d31_60:r2(g.b),d61_90:r2(g.c),over_90:r2(g.d),oldest:g.oldest,last_payment:settle('cus',c.id).lastPay||null})); },
+  customer_statement(a){ const c=findCus(a.customer); if(!c) return {error:'Покупатель не найден: '+a.customer};
+    const r=settle('cus',c.id,a.from,a.to); return {customer:c.name,from:a.from||null,to:a.to||null,opening:r.open,charged:r.inc,paid_or_returned:r.dec,closing:r.close,
+      docs:r.rows.slice(-15).map(({d,e})=>({date:d.date,doc:TYPES[d.type].name+' '+d.number,amount:r2(e),status:d.status?STATUS[d.status]:undefined}))}; },
+  supplier_balances(a){ const list=a.supplier?[findSup(a.supplier)].filter(Boolean):S.suppliers; if(!list.length) return {error:'Поставщик не найден'};
+    return list.map(s=>{ const r=settle('sup',s.id); return {supplier:s.name,balance:r.close,meaning:r.close>0?'мы должны':r.close<0?'аванс поставщику':'расчёты закрыты',last_payment:r.lastPay}; }).filter(x=>a.supplier||Math.abs(x.balance)>0.004); },
+  stock(a){ const st=stock(), q=String(a.query||'').toLowerCase();
+    return S.items.filter(i=>(!q||(i.name+' '+(i.sku||'')).toLowerCase().includes(q))&&(q||st[i.id]&&(st[i.id].good||st[i.id].bad))).slice(0,40).map(i=>{ const s=st[i.id]||{good:0,bad:0,val:0,wh:{}};
+      const o={item:i.name,unit:i.unit,good:r2(s.good),defect:r2(s.bad)||undefined,by_warehouse:Object.entries(s.wh).filter(([,w])=>w.good||w.bad).map(([w,v])=>({warehouse:wh(w)?.name,good:r2(v.good),defect:r2(v.bad)||undefined}))};
+      if(mgr()&&(s.good+s.bad)>0) o.avg_cost=r2(s.val/(s.good+s.bad)); if(i.salePrice) o.sale_price=i.salePrice; return o; }); },
+  find_documents(a){ const c=a.customer?findCus(a.customer):null, sp=a.supplier?findSup(a.supplier):null, q=String(a.query||'').toLowerCase();
+    if(a.customer&&!c) return {error:'Покупатель не найден: '+a.customer};
+    const docs=sortDocs(S.docs).reverse().filter(d=>(mgr()||d.type==='service')&&(!a.type||d.type===a.type)&&(!c||d.customerId===c.id)&&(!sp||d.supplierId===sp.id)&&(!a.status||d.status===a.status)&&inPeriod(d,a.from,a.to)
+      &&(!q||JSON.stringify([d.number,d.comment,(d.works||[]).map(w=>w.device+' '+(srv(w.serviceId)?.name||''))]).toLowerCase().includes(q)));
+    return {found:docs.length, docs:docs.slice(0,lim(a.limit,15,40)).map(d=>({number:d.number,date:d.date,type:TYPES[d.type].name,party:party(d)?.name,total:docTotals(d).tot,status:d.status?STATUS[d.status]:undefined,
+      works:d.type==='service'?(d.works||[]).map(w=>`${srv(w.serviceId)?.name||''}${w.device?' ('+w.device+')':''} ×${w.qty}`).join('; '):undefined,author:emp(d.authorId)?.name}))}; },
+  sales_report(a){ const by={}, emps={}, byCus={}; let paid=0;
+    S.docs.filter(d=>inPeriod(d,a.from,a.to)).forEach(d=>{ const e=effect(d); if(['sale','service'].includes(d.type)&&e>0){ by[TYPES[d.type].name]=(by[TYPES[d.type].name]||0)+e; byCus[d.customerId]=(byCus[d.customerId]||0)+e;
+      if(d.type==='service'){ const m=emp(d.masterId)?.name||'—'; emps[m]=emps[m]||{jobs:0,sum:0}; emps[m].jobs++; emps[m].sum+=e; } } if(d.type==='cpay') paid+=docTotals(d).tot; });
+    return {from:a.from,to:a.to,revenue_by_type:by,customer_payments:r2(paid),jobs_by_master:emps,top_customers:Object.entries(byCus).sort((x,y)=>y[1]-x[1]).slice(0,10).map(([id,v])=>({customer:cus(id)?.name,amount:r2(v)}))}; },
+  list_quotes(a){ const q=String(a.query||'').toLowerCase(); return S.quotes.filter(x=>(!a.status||x.status===a.status)&&(!q||(x.number+' '+kpCusName(x)+' '+x.title).toLowerCase().includes(q))).sort((x,y)=>(y.created||0)-(x.created||0)).slice(0,20)
+    .map(x=>({number:x.number,date:x.date,customer:kpCusName(x),title:x.title,total:kpTot(x).tot,status:KP_STATUS[x.status],positions:x.eq.length})); },
+  list_services(){ return S.services.map(s=>({name:s.name,price:s.price,note:s.note||undefined})); },
+  create_job(a){ if(!canDoc('service')) return {error:'Нет прав на заказ-наряды'};
+    const c=findCus(a.customer); if(!c) return {error:'Покупатель не найден: «'+a.customer+'». Есть: '+S.customers.slice(0,30).map(x=>x.name).join('; ')};
+    const works=[], miss=[]; (a.works||[]).forEach(w=>{ const q=String(w.service||'').toLowerCase(); const s=S.services.find(x=>x.name.toLowerCase()===q)||S.services.find(x=>x.name.toLowerCase().includes(q));
+      if(!s) miss.push(w.service); else works.push({serviceId:s.id,device:w.device||'',qty:num(w.qty)||1,price:w.price!=null?num(w.price):num(s.price)}); });
+    if(miss.length) return {error:'Нет таких услуг в справочнике: '+miss.join(', ')+'. Есть: '+S.services.map(s=>s.name).join('; ')};
+    if(!works.length) return {error:'Не указаны работы'};
+    const status=['accepted','work','done'].includes(a.status)?a.status:'accepted';
+    const d={id:uid(),created:Date.now(),type:'service',number:nextNum('service'),date:today(),customerId:c.id,pay:'bank',status,masterId:curUser(),works,materials:[],vatMode:'incl',vatRate:num(S.settings.vat),whId:S.warehouses[0]?.id||'wh_main',comment:a.comment||'',authorId:curUser()};
+    const sum=docTotals(d).tot;
+    if(!confirm(`Помощник создаёт заказ-наряд ${d.number}\n\nОрганизация: ${c.name}\n${works.map(w=>'• '+srv(w.serviceId).name+(w.device?' ('+w.device+')':'')+' × '+w.qty+' = '+fmt(w.qty*w.price,0)).join('\n')}\nИтого: ${fmt(sum,0)} · статус «${STATUS[status]}»\n\nСоздать?`)) return {cancelled:true, message:'Пользователь отказался создавать документ'};
+    S.docs.push(d); save(); render(); return {created:d.number,customer:c.name,total:sum,status:STATUS[status]}; },
+  create_quote(a){
+    const K=KAT(), c=findCus(a.customer), dir=KP_DIRS[a.direction]?a.direction:'cctv', lines=[], miss=[];
+    (a.items||[]).forEach(it=>{ let r=null; if(K){ const i=catByName(it.query); if(i>=0) r=K.items[i]; else { const res=AI_RUN.search_catalog({query:it.query,limit:1}); const nm=res.items?.[0]?.name; if(nm) r=K.items[catByName(nm)]; } }
+      if(!r){ miss.push(it.query); lines.push({grp:'Оборудование',name:it.query,unit:'шт',qty:num(it.qty)||1,price:num(it.price)||0}); return; }
+      const ex=S.items.find(x=>x.name.toLowerCase()===r[2].toLowerCase());
+      lines.push({grp:catGroup(r),name:r[2],unit:'шт',qty:num(it.qty)||1,price:it.price!=null?num(it.price):catPrice(r),img:catImg(r)||undefined,itemId:ex?.id||''}); });
+    const works=(a.works||[]).map(w=>({name:w.name,unit:w.unit||'шт',qty:num(w.qty)||1,price:num(w.price)||0}));
+    const tot=[...lines,...works].reduce((s,l)=>s+l.qty*l.price,0);
+    if(!confirm(`Помощник создаёт коммерческое предложение\n\nЗаказчик: ${c?.name||a.customer}\n${lines.map(l=>'• '+l.name+' × '+l.qty+' = '+fmt(l.qty*l.price,0)).join('\n')}${works.length?'\nРаботы:\n'+works.map(w=>'• '+w.name+' × '+w.qty+' = '+fmt(w.qty*w.price,0)).join('\n'):''}\nИтого: ${fmt(tot,0)}${miss.length?'\nНе найдено в каталоге (цену нужно указать): '+miss.join(', '):''}\n\nСоздать?`)) return {cancelled:true};
+    const d=today(), s=S.settings;
+    const q={id:uid(),created:Date.now(),number:kpNum(d),date:d,valid:s.kpValid||14,dir,theme:'blue',title:a.title||KP_DIRS[dir].t,customerId:c?.id||'',cusName:c?.name||a.customer,contact:c?.contact?'Руководителю: '+c.contact:'',
+      vatMode:'none',warranty:s.kpWarranty||12,delivery:s.kpDelivery||'со склада, 1–2 дня',pay:s.kpPay||'100% предоплата',intro:'',status:'draft',kpis:[{},{}],stages:(KP_STAGES[dir]||KP_STAGES.blank).map(([t,x])=>({t,d:x})),eq:lines,works,opt:[],plan:blankPlan(),showPlan:true,authorId:curUser()};
+    S.quotes.push(q); save(); render();
+    return {created:q.number,customer:q.cusName,total:Math.round(tot),not_found:miss.length?miss:undefined,hint:'Пользователь может открыть КП инструментом open_section с quote_number'}; },
+  add_customer(a){ if(!canRef('customers')) return {error:'Нет прав'}; if(S.customers.some(c=>c.name.toLowerCase()===String(a.name).trim().toLowerCase())) return {error:'Такой покупатель уже есть'};
+    if(!confirm(`Помощник добавляет покупателя:\n${a.name}${a.inn?'\nИНН '+a.inn:''}${a.phone?'\nТел. '+a.phone:''}\n\nДобавить?`)) return {cancelled:true};
+    const c={id:uid(),name:String(a.name).trim(),kind:KIND[a.kind]?a.kind:'budget',inn:a.inn||'',phone:a.phone||'',contact:a.contact||'',address:a.address||''}; S.customers.push(c); save(); render(); return {added:c.name}; },
+  open_section(a){ if(a.quote_number){ const q=S.quotes.find(x=>x.number===a.quote_number); if(!q) return {error:'КП не найдено'}; kpOpen(q.id); return {opened:'КП '+q.number}; }
+    if(!canView(a.section)) return {error:'Этот раздел недоступен для вашей роли'}; nav(a.section); return {opened:a.section}; },
+};
+const AI_LABEL = {search_catalog:'Ищу в каталоге',find_customers:'Ищу покупателя',debtors:'Смотрю должников',customer_statement:'Сверяю расчёты',supplier_balances:'Смотрю расчёты с поставщиками',stock:'Смотрю остатки',find_documents:'Ищу документы',sales_report:'Считаю сводку',list_quotes:'Смотрю КП',list_services:'Смотрю услуги',create_job:'Готовлю заказ-наряд',create_quote:'Готовлю КП',add_customer:'Добавляю покупателя',open_section:'Открываю раздел'};
+
+/* --- диалог --- */
+// после сбоя убираем незавершённый обмен, чтобы история снова кончалась ответом помощника
+function aiTrim(){ const ok=m=>m.role==='assistant'&&Array.isArray(m.content)&&!m.content.some(b=>b.type==='tool_use'); while(AI.msgs.length&&!ok(AI.msgs.at(-1))) AI.msgs.pop(); }
+async function aiAsk(text){
+  text=String(text||'').trim(); if(!text||AI.busy) return;
+  AI.busy=true; AI.msgs.push({role:'user',content:text}); AI.view.push({who:'me',text}); aiDraw();
+  const allowed=new Set(aiTools().map(t=>t.name));
+  try{
+    for(let step=0; step<10; step++){
+      const resp=await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:aiSystem(),tools:aiTools(),messages:AI.msgs})});
+      if(resp.status===401){ authLost(); break; }
+      const r=await resp.json().catch(()=>({error:'Сервер вернул непонятный ответ'}));
+      if(!resp.ok){ AI.view.push({who:'err',text:r.error||'Ошибка'}); aiTrim(); break; }
+      AI.msgs.push({role:'assistant',content:r.content});        // как есть, вместе со служебными блоками
+      const said=r.content.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+      if(said) AI.view.push({who:'ai',text:said});
+      if(r.stop_reason==='refusal'){ AI.view.push({who:'err',text:'Помощник не может ответить на этот запрос.'}); break; }
+      if(r.stop_reason==='max_tokens'){ AI.view.push({who:'err',text:'Ответ получился слишком длинным и обрезан. Уточните вопрос.'}); break; }
+      const calls=r.content.filter(b=>b.type==='tool_use');
+      if(r.stop_reason!=='tool_use'||!calls.length) break;
+      const results=[];
+      for(const c of calls){
+        AI.view.push({who:'tool',text:(AI_LABEL[c.name]||c.name)+'…'}); aiDraw();
+        let out, err=false;
+        try{ if(!allowed.has(c.name)||!AI_RUN[c.name]) throw new Error('Инструмент недоступен'); out=await AI_RUN[c.name](c.input||{}); if(out&&out.error) err=true; }
+        catch(e){ out={error:e.message}; err=true; }
+        results.push({type:'tool_result',tool_use_id:c.id,content:JSON.stringify(out??null).slice(0,60000),...(err?{is_error:true}:{})});
+      }
+      AI.msgs.push({role:'user',content:results});
+      aiDraw();
+    }
+  }catch(e){ AI.view.push({who:'err',text:'Нет связи с сервером: '+e.message}); aiTrim(); }
+  AI.busy=false; aiStore(); aiDraw();
+}
+function aiMd(t){ let h=esc(t);
+  h=h.replace(/((?:^\|.*\|\s*$\n?)+)/gm, blk=>{ const rows=blk.trim().split('\n').filter(r=>!/^\|\s*:?-{2,}/.test(r)); return '<table class="aitbl">'+rows.map((r,i)=>'<tr>'+r.replace(/^\||\|$/g,'').split('|').map(c=>i?`<td>${c.trim()}</td>`:`<th>${c.trim()}</th>`).join('')+'</tr>').join('')+'</table>'; });
+  h=h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/^#{1,4} (.+)$/gm,'<b>$1</b>');
+  h=h.replace(/^(?:[-•*]) (.+)$/gm,'<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g,m=>'<ul>'+m.replace(/\n/g,'')+'</ul>');
+  return h.replace(/\n/g,'<br>').replace(/<\/(table|ul)><br>/g,'</$1>'); }
+const AI_HINTS = () => mgr() ? ['Кто должен больше всех и с какого числа?','Найди купольную IP-камеру 4 Мп до 700 000','Сколько осталось тонера?','Сводка продаж за этот месяц','Сделай КП для Школы №5: 8 камер, регистратор, диск 4 ТБ']
+  : ['Найди купольную IP-камеру 4 Мп','Покажи открытые заказ-наряды','Создай заказ-наряд: заправка 2 картриджей HP 85A для БПИ'];
+function aiDraw(){
+  const p=$('#aiPanel'); if(!p) return;
+  if(!AI.open){ p.classList.remove('on'); return; } p.classList.add('on');
+  const off=Store.mode!=='server';
+  const st=AI.status, warn=off?'Помощник работает в сетевом режиме: ключ Claude API хранится на сервере. Запустите сервер (install_server.ps1) и откройте программу по его адресу.'
+    : st&&!st.sdk?'На сервере не установлена библиотека anthropic.' : st&&!st.hasKey?(isAdmin()?'Введите ключ Claude API: Настройки → «Чат-помощник».':'Администратор ещё не подключил помощника (нет ключа API).') : st&&!st.enabled?'Помощник отключён администратором.':'';
+  $('#aiBody').innerHTML = (AI.view.length?AI.view.map(m=>`<div class="aim ${m.who}">${m.who==='ai'?aiMd(m.text):esc(m.text)}</div>`).join(''):
+    `<div class="aihello"><b>Здравствуйте, ${esc(ME?.name||'')}!</b><br>Спросите про долги, остатки, документы, цены в каталоге — или попросите создать заказ-наряд, КП, покупателя (я покажу итог и попрошу подтвердить).</div>
+     <div class="aichips">${AI_HINTS().map(h=>`<button class="sm" onclick="aiAsk(this.textContent)">${esc(h)}</button>`).join('')}</div>`)
+    + (AI.busy?'<div class="aim tool">Думаю…</div>':'') + (warn?`<div class="warnbox">${warn}</div>`:'');
+  $('#aiBody').scrollTop=1e9; $('#aiSend').disabled=AI.busy||!!warn; $('#aiIn').disabled=!!warn;
+}
+async function aiToggle(){ AI.open=!AI.open; if(AI.open){ if(!AI.view.length) aiLoad(); if(Store.mode==='server'&&!AI.status){ try{ AI.status=await (await fetch('api/ai/status',{cache:'no-store'})).json(); }catch(e){} } } aiDraw(); if(AI.open) setTimeout(()=>$('#aiIn')?.focus(),50); }
+function aiClear(){ AI.msgs=[]; AI.view=[]; aiStore(); aiDraw(); }
+function aiMount(){ if($('#aiBtn')) return;
+  document.body.insertAdjacentHTML('beforeend',`<button id="aiBtn" class="noprint" onclick="aiToggle()" title="Чат-помощник">💬 Помощник</button>
+  <div id="aiPanel" class="noprint"><div class="aih"><b>Помощник</b><span class="mut" style="font-size:12px">Claude</span><span style="flex:1"></span><button class="sm" onclick="aiClear()" title="Начать заново">Очистить</button><button class="sm" onclick="aiToggle()">✕</button></div>
+   <div id="aiBody"></div><form class="aif" onsubmit="event.preventDefault();const t=$('#aiIn').value;$('#aiIn').value='';aiAsk(t)"><textarea id="aiIn" rows="2" placeholder="Спросите или поручите…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="pri" id="aiSend">➤</button></form></div>`); }
+
+/* ============================================================
    СТАРТ
    ============================================================ */
 (async()=>{
@@ -1913,6 +2183,7 @@ async function pwChange(){ const o=$('#pw_old').value, n=$('#pw_new').value; if(
   if(Store.mode==='server'){ Store.shadow=Store.snap(raw); await save(); } else if(!st) await save();
   if(Store.mode==='local' && st && st.ver!==2) await save();
   if(Store.mode==='local') await authLocal();
+  await AutoSave.init(); aiMount();
   render();
 })();
 document.addEventListener('keydown',e=>{ if(e.key==='Insert'&&!$('#dlg').open) nav('new:service'); });
