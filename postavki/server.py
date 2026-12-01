@@ -26,12 +26,12 @@ from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
-COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes"}
+COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes", "contracts"}
 # ---------- Права (те же названия, что в программе: Сервис → Пользователи и права) ----------
 DOC_TYPES = ["receipt", "return", "payment", "refund", "opening", "service", "sale", "creturn", "cpay", "copening",
              "defect", "writeoff", "transfer", "stockopen"]
-REF_COLLS = ["customers", "suppliers", "items", "services", "warehouses", "employees", "currencies"]
-VIEWS = ["home", "journal", "catalog", "jobs", "debtors", "act:cus", "rep:emp", "rep:sales", "rep:settle", "act:sup", "rep:vat",
+REF_COLLS = ["customers", "suppliers", "items", "services", "warehouses", "employees", "currencies", "contracts"]
+VIEWS = ["home", "journal", "catalog", "jobs", "debtors", "act:cus", "rep:emp", "rep:sales", "rep:settle", "act:sup", "act:goods", "rep:vat",
          "rep:stock", "rep:move", "kp", "import", "network"]
 ALL_PERMS = ([f"view:{v}" for v in VIEWS] + [f"view:ref:{c}" for c in REF_COLLS] + [f"edit:{c}" for c in REF_COLLS] + ["delref"]
              + [f"doc:{t}" for t in DOC_TYPES] + [f"del:{t}" for t in DOC_TYPES] + ["kp:edit", "kp:del", "see:money", "set:prices",
@@ -43,7 +43,7 @@ DEFAULT_ROLES = {
                 "perms": [p for p in ALL_PERMS if p not in ("set:company", "set:server", "restore")]},
     "storekeeper": {"name": "Заведующий складом", "desc": "Приход, возврат поставщику, брак, списание, перемещение, остатки и номенклатура",
                     "perms": ["view:home", "view:journal", "view:catalog", "view:rep:stock", "view:rep:move", "view:ref:items", "view:ref:warehouses",
-                              "view:ref:suppliers", "view:ref:services"] + [f"doc:{t}" for t in STOCK_DOCS] + ["edit:items", "edit:warehouses", "ai:use"]},
+                              "view:ref:suppliers", "view:ref:services", "view:ref:contracts", "view:act:goods"] + [f"doc:{t}" for t in STOCK_DOCS] + ["edit:items", "edit:warehouses", "ai:use"]},
     "employee": {"name": "Сотрудник", "desc": "Заказ-наряды и журнал работ, покупатели, каталог, КП",
                  "perms": ["view:jobs", "view:catalog", "view:kp", "view:ref:customers", "view:ref:services", "view:ref:items", "doc:service",
                            "edit:customers", "kp:edit", "ai:use", "ai:act"]},
@@ -51,8 +51,9 @@ DEFAULT_ROLES = {
 # Поля настроек и право, которое нужно, чтобы их менять
 SET_FIELDS = {
     "set:company": {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
-                    "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit"},
-    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin"},
+                    "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
+                    "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
+    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken"},
     "set:prices": {"catRate", "catMarkup", "kpPrices", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
@@ -634,6 +635,39 @@ def make_handler(store):
             except json.JSONDecodeError:
                 return None
 
+        def upload_price(self):
+            me = self.user()
+            if not me:
+                return self.send(401, {"error": "auth"})
+            if "set:server" not in store.perms(me["role"]):
+                return self.send(403, {"error": "Загружать прайсы может администратор"})
+            from urllib.parse import unquote
+            name = os.path.basename(unquote(self.headers.get("X-File-Name") or "")).strip()
+            if not re.search(r"\.xlsx?$", name, re.I) or name.startswith("~$"):
+                return self.send(400, {"error": "Нужен файл Excel (.xlsx)"})
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 80_000_000:
+                return self.send(400, {"error": "Файл пустой или больше 80 МБ"})
+            data = self.rfile.read(length)
+            st = store.settings()
+            if not str(st.get("priceDir") or "").strip():   # иначе каталог пересоберётся из одного этого файла
+                return self.send(400, {"error": "Сначала в Настройках → «Каталог из прайсов» укажите папку, где лежат ВСЕ прайс-листы: каталог собирается из всех файлов этой папки."})
+            d = resolve_dir(st["priceDir"])
+            d.mkdir(parents=True, exist_ok=True)
+            try:                                          # прежний прайс того же поставщика убираем в архив
+                sys.path.insert(0, str(HERE)); import katalog_build  # noqa: PLC0415
+                src = katalog_build.source_name(name)
+                arch = d / "Архив"
+                for old in d.glob("*.xls*"):
+                    if old.name != name and katalog_build.source_name(old.name) == src:
+                        arch.mkdir(exist_ok=True); old.replace(arch / f"{datetime.now():%Y-%m-%d}_{old.name}")
+            except Exception as e:  # noqa: BLE001
+                log("Архив прайсов:", e)
+            (d / name).write_bytes(data)
+            threading.Thread(target=rebuild_catalog, args=(store, True), daemon=True).start()
+            log("Загружен прайс:", name, "от", me["login"])
+            return self.send(200, {"ok": True, "file": name, "dir": str(d)})
+
         def do_GET(self):
             u = urlparse(self.path)
             if u.path in ("/", "/index.html", "/Vzaimoraschety.html"):
@@ -677,6 +711,8 @@ def make_handler(store):
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if path == "/api/prices/upload":                 # файл Excel без JSON-обёртки
+                return self.upload_price()
             body = self.body()
             if body is None:
                 return self.send(400, {"error": "bad json"})
@@ -745,6 +781,9 @@ def make_handler(store):
                     if body.get("model"): cfg["model"] = str(body["model"]).strip()
                     store.set_meta("ai", cfg); err = None
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
+            if path in ("/api/kassa/send", "/api/kassa/check", "/api/kassa/config"):
+                code, res = kassa_call(store, me, path, body)
+                return self.send(code, res)
             if path == "/api/password":
                 err = store.set_password(me["id"], body.get("old"), body.get("new"))
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
@@ -758,6 +797,60 @@ def make_handler(store):
             self.send(404, {"error": "not found"})
 
     return H
+
+
+def kassa_call(store, me, path, body):
+    """Онлайн-касса: сервер пересылает чек в API кассы/оператора (адрес — в настройках, токен — в meta)."""
+    perms = store.perms(me["role"])
+    st = store.settings()
+    cfg = store.meta("kassa", {}) or {}
+    if path == "/api/kassa/config":
+        if "set:server" not in perms:
+            return 403, {"error": "Нет прав"}
+        if body.get("token"): cfg["token"] = str(body["token"]).strip()
+        if body.get("removeToken"): cfg.pop("token", None)
+        store.set_meta("kassa", cfg)
+        return 200, {"ok": True}
+    if st.get("kassaMode") != "http" or not str(st.get("kassaUrl") or "").strip():
+        return 400, {"error": "В настройках не задан адрес API кассы"}
+    url = str(st["kassaUrl"]).strip()
+    if not re.match(r"^https?://", url):
+        return 400, {"error": "Адрес кассы должен начинаться с http:// или https://"}
+    if path == "/api/kassa/send" and not any(p in perms for p in ("doc:sale", "doc:cpay", "doc:service")):
+        return 403, {"error": "Нет прав пробивать чеки"}
+    import urllib.request, urllib.error  # noqa: PLC0415,E401
+    hdr = {"Content-Type": "application/json", "Accept": "application/json"}
+    if cfg.get("token"):
+        h = str(st.get("kassaAuthHeader") or "Authorization").strip() or "Authorization"
+        tok = cfg["token"]
+        hdr[h] = tok if (h.lower() != "authorization" or " " in tok) else "Bearer " + tok
+    payload = {"ping": True} if path == "/api/kassa/check" else body
+    req = urllib.request.Request(url, data=json.dumps(payload, ensure_ascii=False).encode(), headers=hdr, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        txt = e.read().decode("utf-8", "replace")[:300]
+        if path == "/api/kassa/check" and e.code < 500:
+            return 200, {"ok": True, "note": f"касса ответила {e.code}"}
+        return 502, {"error": f"Касса ответила ошибкой {e.code}: {txt}"}
+    except Exception as e:  # noqa: BLE001
+        return 502, {"error": f"Нет связи с кассой ({url}): {e}"}
+    if path == "/api/kassa/check":
+        return 200, {"ok": True}
+    try:
+        j = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        j = {"raw": raw[:300]}
+    if isinstance(j, dict) and isinstance(j.get("data"), dict):
+        j = {**j, **j["data"]}
+    g = lambda *ks: next((str(j[k]) for k in ks if isinstance(j, dict) and j.get(k) not in (None, "")), "")  # noqa: E731
+    res = {"ok": True, "fiscalNo": g("fiscalNo", "receiptId", "receipt_id", "receiptSeq", "number"),
+           "fiscalSign": g("fiscalSign", "fiscal_sign", "fiscalSignature", "fp"),
+           "fiscalDev": g("fiscalDev", "terminalId", "terminal_id", "fiscalModule", "fm"),
+           "fiscalUrl": g("fiscalUrl", "qr_url", "qrCodeURL", "qrUrl", "url")}
+    log("Касса: чек", body.get("number"), "->", res["fiscalNo"] or "без номера", "от", me["login"])
+    return 200, res
 
 
 DISCOVERY_PORT = 8091
