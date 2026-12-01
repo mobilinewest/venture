@@ -1,9 +1,15 @@
 <!doctype html>
+<!--
+  Учёт Mobiline West. © 2025–2026 ООО «Mobiline West». Все права защищены.
+  Копирование, распространение и изменение без письменного разрешения правообладателя запрещены (см. LICENSE.txt).
+-->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Учёт: поставщики, должники, склад</title>
+<meta name="author" content="ООО «Mobiline West»">
+<meta name="copyright" content="© 2025–2026 ООО «Mobiline West». Все права защищены.">
 <style>
 :root{--bg:#f3f4f6;--panel:#fff;--text:#1f2329;--muted:#6b7280;--line:#e2e5ea;--acc:#E30613;--acc2:#b8000f;--soft:#fdecee;--ok:#15803d;--side:#2b2d33;--sideText:#d7d9de;--r:8px}
 *{box-sizing:border-box}
@@ -118,7 +124,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 .roles tr.rg td{background:#f1f3f6;padding-top:10px}.roles tr.rg a{font-size:11px;margin-left:8px;color:var(--muted)}.roles td:first-child{position:sticky;left:0;background:#fff}.roles tr.rg td:first-child{background:#f1f3f6}
 .secTab.on{border-color:var(--acc);background:var(--soft)}
 .selplus{display:flex;gap:6px;align-items:stretch}.selplus>select,.selplus>input{flex:1;min-width:0}.selplus>button{white-space:nowrap}
-.dlgC{width:min(1000px,96vw)}.scanbox{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:18px}.scanbox input{width:230px;font-size:14px}.casec{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dlgC{width:min(1000px,96vw)}.mode.copy a{color:inherit;opacity:.7;cursor:pointer;font-size:11px}.mode.copy a:hover{opacity:1;text-decoration:underline}.scanbox{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:18px}.scanbox input{width:230px;font-size:14px}.casec{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .backbar{margin:-6px 0 8px}td.ra,th.ra{white-space:nowrap;width:1%;text-align:right}td.ra button{margin-left:3px;padding:1px 6px}
 .lotst select{min-width:150px}.lotst input{min-width:90px}
 .imgslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
@@ -141,6 +147,8 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <datalist id="dlItems"></datalist><datalist id="dlServices"></datalist>
 <script src="katalog.js"></script>
 <script>
+/*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
+const APP_VER='2026.12', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 'use strict';
 /* ============================================================
    ВИДЫ ДОКУМЕНТОВ
@@ -404,7 +412,7 @@ function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>{ const ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); return ok.length?`<div class="grp">${g}</div>`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join(''):''; }).join('');
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
   $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="Чат-помощник (F2)">💬</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
-   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
+   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div><div class="mode copy"><a onclick="aboutDlg()">${APP_COPY}</a></div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
 }
 function render(){
   if(!ME) return;
@@ -1931,7 +1939,7 @@ function authScreen(mode, msg){
    ${setup?'<label class="f">Пароль ещё раз<input id="au_pw2" type="password" autocomplete="new-password"></label><p class="hint">Не короче 6 символов. Запишите пароль: восстановить его нельзя, только назначить новый другим администратором.</p>':''}
    <div class="autherr" id="au_err">${esc(msg||'')}</div>
    <button class="pri" type="submit" id="au_btn">${setup?'Создать и войти':'Войти'}</button>
-   ${lock?'<button type="button" onclick="authLogout()">Войти под другим пользователем</button>':''}</form>`;
+   ${lock?'<button type="button" onclick="authLogout()">Войти под другим пользователем</button>':''}<p class="hint" style="text-align:center;margin:10px 0 0">${APP_COPY}. Все права защищены.</p></form>`;
   el.style.display='flex'; setTimeout(()=>$(setup?'#au_name':lock?'#au_pw':'#au_login')?.focus(),30);
 }
 function authHide(){ const el=$('#auth'); if(el){ el.style.display='none'; el.innerHTML=''; } }
@@ -2842,6 +2850,15 @@ function wmSettings(){
    <p class="hint">Знак ставится на все печатные формы: счета, акты, накладные, счета-фактуры, акты сверки, коммерческие предложения. Используется логотип из раздела «Коммерческие предложения»${st.logo==='none'?' (сейчас там «без логотипа» — будет взят стандартный логотип)':''}. На чеках и этикетках знак не ставится — термопринтеры печатают только чёрным.</p>
    ${st.wmOn!==false?`<div style="position:relative;height:120px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;max-width:260px"><img src="${wmSrc()}" alt="" style="position:absolute;left:50%;top:50%;width:${num(st.wmSize)||55}%;transform:translate(-50%,-50%) rotate(-25deg);opacity:${num(st.wmOpacity)||.07}"><div style="padding:10px;font:11px Arial;color:#000;position:relative;z-index:1">СЧЁТ НА ОПЛАТУ № 15<br>…</div></div>`:''}</div>`; }
 
+/* ============================================================
+   О ПРОГРАММЕ И АВТОРСКИЕ ПРАВА
+   ============================================================ */
+function aboutDlg(){
+  openDlg('О программе', `<p style="font-size:16px"><b>Учёт Mobiline West</b> — поставщики, должники, склад, заказ-наряды, коммерческие предложения.<br>Версия ${APP_VER}</p>
+   <p><b>${APP_COPY}. Все права защищены.</b></p>
+   <p>Программа охраняется Законом Республики Узбекистан «Об авторском праве и смежных правах» и Гражданским кодексом Республики Узбекистан. Исключительные права принадлежат ООО «Mobiline West».</p>
+   <p>Без письменного разрешения правообладателя запрещается копировать, продавать и передавать программу третьим лицам, изменять её, декомпилировать, удалять сведения об авторских правах и обходить защиту. Данные, которые вы вносите в программу, принадлежат вам.</p>
+   <p class="hint">Полный текст — в файле LICENSE.txt в папке программы.</p>`, '<button class="pri" onclick="closeDlg()">Закрыть</button>'); }
 /* ============================================================
    СТАРТ
    ============================================================ */

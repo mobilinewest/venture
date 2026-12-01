@@ -1,3 +1,5 @@
+# Учёт Mobiline West. © 2025–2026 ООО «Mobiline West». Все права защищены.
+# Копирование, распространение и изменение без письменного разрешения правообладателя запрещены (LICENSE.txt).
 """Сборка каталога (katalog.js) из прайс-листов Excel с картинками.
 
 Запуск:  python katalog_build.py прайс1.xlsx прайс2.xlsx ...
@@ -177,7 +179,7 @@ def build(paths, out):
         rows.append([x['s'], ci[x['c']], x['n'], x['u'], x['z'], x['d'], x['k'], x['i'], x['o']])
     data = {'date': datetime.date.today().strftime('%d.%m.%Y'), 'rate': rate or 12500, 'src': srcs, 'cats': cats, 'items': rows, 'imgs': C.imgs}
     with open(out, 'w', encoding='utf-8') as f:
-        f.write('/* Каталог товаров: собран katalog_build.py */\nwindow.KATALOG=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
+        f.write('/* Каталог товаров: собран katalog_build.py. Учёт Mobiline West © ООО «Mobiline West» */\nwindow.KATALOG=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
     print(f'Готово: {len(rows)} позиций, {len(C.imgs)} фото → {out} ({os.path.getsize(out) // 1024} КБ)')
 
 if __name__ == '__main__':

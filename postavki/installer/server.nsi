@@ -20,7 +20,7 @@ VIAddVersionKey /LANG=1049 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1049 "CompanyName" "OOO Mobiline West"
 VIAddVersionKey /LANG=1049 "FileDescription" "Установка сервера программы учёта"
 VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1049 "LegalCopyright" "OOO Mobiline West"
+VIAddVersionKey /LANG=1049 "LegalCopyright" "© 2025–2026 OOO Mobiline West. Все права защищены."
 
 !define MUI_ICON "uchet.ico"
 !define MUI_UNICON "uchet.ico"
@@ -30,6 +30,8 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "OOO Mobiline West"
 !define MUI_WELCOMEPAGE_TITLE "Установка сервера учёта"
 !define MUI_WELCOMEPAGE_TEXT "Этот компьютер станет сервером: на нём будет храниться общая база, а сотрудники будут работать с других компьютеров сети.$\r$\n$\r$\nУстановщик:$\r$\n• при необходимости установит Python (нужен интернет);$\r$\n• настроит запуск сервера при включении компьютера (без окон);$\r$\n• откроет доступ из локальной сети;$\r$\n• создаст ярлык и файл с адресом для сотрудников.$\r$\n$\r$\nЕсли сервер уже установлен, база данных сохранится — обновятся только файлы программы."
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_LICENSEPAGE_CHECKBOX
+!insertmacro MUI_PAGE_LICENSE "build/app/LICENSE.txt"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Сервер установлен"
@@ -70,11 +72,12 @@ Section "Сервер" SecMain
   Sleep 1500
 
   SetOutPath "$INSTDIR"
-  File "../Vzaimoraschety.html"
-  File "../server.py"
-  File "../katalog.js"
-  File "../katalog_build.py"
-  File "../README.md"
+  File "build/app/Vzaimoraschety.html"
+  File "build/app/server.py"
+  File "build/app/katalog.js"
+  File "build/app/katalog_build.py"
+  File "build/app/README.md"
+  File "build/app/LICENSE.txt"
   File "uchet.ico"
   SetOutPath "$INSTDIR\wheels"
   File "build/wheels/*.whl"

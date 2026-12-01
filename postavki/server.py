@@ -1,3 +1,5 @@
+# Учёт Mobiline West. © 2025–2026 ООО «Mobiline West». Все права защищены.
+# Копирование, распространение и изменение без письменного разрешения правообладателя запрещены (LICENSE.txt).
 """Сетевой режим для Vzaimoraschety.html.
 
 Запуск:  python server.py  [--port 8090] [--db baza.sqlite] [--log server.log]
@@ -598,6 +600,8 @@ FAILS = {}
 
 def make_handler(store):
     class H(BaseHTTPRequestHandler):
+        server_version = "MobilineUchet"
+        sys_version = ""
         def log_message(self, *a):
             pass
 
@@ -610,6 +614,11 @@ def make_handler(store):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+            self.send_header("X-Copyright", "(c) 2025-2026 OOO Mobiline West. All rights reserved.")
             if cookie is not None:
                 self.send_header("Set-Cookie", f"sid={cookie}; Path=/; HttpOnly; SameSite=Strict" + ("; Max-Age=0" if cookie == "" else f"; Max-Age={SESSION_TTL}"))
             self.end_headers()

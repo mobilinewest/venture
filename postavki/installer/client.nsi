@@ -21,7 +21,7 @@ VIAddVersionKey /LANG=1049 "ProductName" "${APPNAME}"
 VIAddVersionKey /LANG=1049 "CompanyName" "OOO Mobiline West"
 VIAddVersionKey /LANG=1049 "FileDescription" "Установка программы учёта на рабочее место"
 VIAddVersionKey /LANG=1049 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1049 "LegalCopyright" "OOO Mobiline West"
+VIAddVersionKey /LANG=1049 "LegalCopyright" "© 2025–2026 OOO Mobiline West. Все права защищены."
 
 !define MUI_ICON "uchet.ico"
 !define MUI_UNICON "uchet.ico"
@@ -31,6 +31,8 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "OOO Mobiline West"
 !define MUI_WELCOMEPAGE_TITLE "Установка программы учёта"
 !define MUI_WELCOMEPAGE_TEXT "Программа будет подключаться к серверу учёта в вашей локальной сети — все сотрудники работают в одной базе.$\r$\n$\r$\nУстановщик сам найдёт сервер, создаст ярлык «Учёт Mobiline West» на рабочем столе и в меню «Пуск». Программа открывается отдельным окном, как обычное приложение.$\r$\n$\r$\nПрава администратора не нужны."
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_LICENSEPAGE_CHECKBOX
+!insertmacro MUI_PAGE_LICENSE "build/app/LICENSE.txt"
 Page custom ServerPage ServerLeave
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -107,6 +109,7 @@ Section "Программа учёта (подключение к серверу
   SetOutPath "$INSTDIR"
   File "client/launch.ps1"
   File "client/launch.vbs"
+  File "build/app/LICENSE.txt"
   File "uchet.ico"
   WriteINIStr "$INSTDIR\client.ini" "server" "url" "$Url"
   CreateDirectory "$SMPROGRAMS\Учёт Mobiline West"
@@ -129,8 +132,8 @@ SectionEnd
 
 Section /o "Офлайн-версия (работа без сервера, отдельная база на этом компьютере)" SecOffline
   SetOutPath "$INSTDIR\offline"
-  File "../Vzaimoraschety.html"
-  File "../katalog.js"
+  File "build/app/Vzaimoraschety.html"
+  File "build/app/katalog.js"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Учёт — офлайн (без сервера).lnk" "$INSTDIR\offline\Vzaimoraschety.html" "" "$INSTDIR\uchet.ico" 0
 SectionEnd
 
