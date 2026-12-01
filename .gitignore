@@ -4,3 +4,5 @@ __pycache__/
 *.sqlite
 *.log
 postavki_out/
+postavki/installer/build/
+postavki/installer/dist/

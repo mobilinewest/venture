@@ -2,7 +2,7 @@
 
 Запуск:  python server.py  [--port 8090] [--db baza.sqlite] [--log server.log]
 Затем на всех компьютерах сети открыть http://<IP этого компьютера>:8090
-Основа — стандартная библиотека Python 3. Дополнительно (ставит install_server.ps1):
+Основа — стандартная библиотека Python 3. Дополнительно (ставит MobilineUchet-Server-Setup.exe):
   anthropic        — чат-помощник (Claude);
   openpyxl, pillow — автоматическая пересборка каталога из папки с прайсами.
 """
@@ -760,6 +760,27 @@ def make_handler(store):
     return H
 
 
+DISCOVERY_PORT = 8091
+
+
+def discovery_loop(port):
+    """Отвечает программам-клиентам, которые ищут сервер в локальной сети (широковещательный UDP-запрос)."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(("", DISCOVERY_PORT))
+    except OSError as e:
+        log("Автопоиск сервера недоступен (порт", DISCOVERY_PORT, "занят):", e)
+        return
+    while True:
+        try:
+            data, addr = s.recvfrom(512)
+            if data.startswith(b"MOBILINE_UCHET?"):
+                s.sendto(json.dumps({"app": "mobiline-uchet", "port": port, "host": socket.gethostname()}).encode(), addr)
+        except OSError:
+            time.sleep(1)
+
+
 def local_ip():
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -783,6 +804,7 @@ def main():
     store = Store(a.db)
     for fn in (backup_loop, rates_loop, prices_loop):
         threading.Thread(target=fn, args=(store,), daemon=True).start()
+    threading.Thread(target=discovery_loop, args=(a.port,), daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(store))
     print(f"[{datetime.now():%H:%M}] Сервер учёта запущен.")
     print(f"  На этом компьютере:  http://127.0.0.1:{a.port}")

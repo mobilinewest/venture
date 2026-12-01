@@ -1004,7 +1004,8 @@ function vNetwork(){
   return `<h1>Работа по сети (несколько сотрудников)</h1>
   <div class="card"><p>Сейчас: <b>${Store.mode==='server'?'сетевой режим — все работают в одной базе на сервере':'офлайн-режим — база только на этом компьютере'}</b>.</p>
   <div class="sec">Как включить общую базу</div>
-  <ol><li>Выберите компьютер-«сервер» (он должен быть включён, пока работают остальные). Распакуйте на нём все файлы программы в одну папку и дважды щёлкните <b>УСТАНОВИТЬ_СЕРВЕР.bat</b>: установщик сам поставит Python, скопирует программу в <b>C:\MobilineUchet</b>, откроет порт в брандмауэре и настроит запуск сервера при включении компьютера (без окон).</li>
+  <ol><li>На компьютере-«сервере» (он должен быть включён, пока работают остальные) запустите <b>MobilineUchet-Server-Setup.exe</b>: установщик поставит всё нужное, настроит запуск сервера при включении компьютера и откроет доступ из локальной сети.</li>
+  <li>На рабочих местах запустите <b>MobilineUchet-Client-Setup.exe</b> (права администратора не нужны): он сам найдёт сервер и создаст ярлык «Учёт Mobiline West» — программа открывается отдельным окном.</li>
   <li>Вручную, без установки: положите рядом <b>Vzaimoraschety.html</b>, <b>server.py</b>, <b>katalog.js</b> и запустите <b>start_server.bat</b> (сервер работает, пока открыто окно).</li>
   <li>В окне появится адрес, например <b>http://192.168.1.10:8090</b>. На других компьютерах откройте его в браузере (Wi-Fi или кабель одной сети).</li>
   <li>Если раньше вели базу офлайн: на старом компьютере <i>Настройки → Сохранить копию в файл</i>, затем в сетевом режиме <i>Восстановить из файла</i>.</li></ol>
@@ -2095,7 +2096,7 @@ function autoSettingsBody(){
      <div class="grid" style="max-width:420px">${f('backupKeep','Хранить ежедневные копии, дней','30','num')}</div>
      <p class="hint">Выберите папку на другом диске, флешке или в папке облака (Google Диск, OneDrive, Яндекс Диск) — копия будет уходить туда сама. Браузер не даёт программе писать по произвольному пути, поэтому папку выбирают кнопкой.</p>`
      :`<p class="warnbox">Этот браузер не умеет сохранять в папку. Откройте программу в Google Chrome или Microsoft Edge, либо работайте в сетевом режиме — там копии сохраняет сервер.</p>`}
-     <div class="sec">Чат-помощник</div><p class="hint">Помощник работает в сетевом режиме: ключ Claude API хранится на сервере, а не в браузере. Запустите сервер (install_server.ps1) и откройте программу по его адресу.</p>`;
+     <div class="sec">Чат-помощник</div><p class="hint">Помощник работает в сетевом режиме: ключ Claude API хранится на сервере, а не в браузере. Запустите сервер (MobilineUchet-Server-Setup.exe) и откройте программу по его адресу.</p>`;
   }
   const S2=srvStat||{}, b=S2.backup||{}, r=S2.rates||{}, c=S2.catalog||{}, ai=S2.ai||{};
   return `<div class="sec" style="margin-top:0">Автосохранение базы (делает сервер)</div>
@@ -2112,7 +2113,7 @@ function autoSettingsBody(){
    <label class="chk"><input type="checkbox" ${st.rateAuto!==false?'checked':''} onchange="S.settings.rateAuto=this.checked;save()"> Обновлять курс USD для каталога и справочник «Валюты» по курсу ЦБ Узбекистана (каждые 6 часов)</label>
    <p class="mut">${r.at?(r.ok?`Курсы на ${esc(r.date)}: USD ${fmt(r.USD,2)}, EUR ${fmt(r.EUR,2)}, RUB ${fmt(r.RUB,2)} (получены ${fdt(r.at)})`:`<span class="neg">Не получены ${fdt(r.at)}: ${esc(r.error)}</span>`):'Ещё не запрашивались.'} <button class="sm" onclick="srvPost('api/rates/update',{},'Курсы обновлены').then(()=>render())">Обновить сейчас</button></p>
    <div class="sec">Чат-помощник (Claude)</div>
-   <p>${!ai.sdk?'<span class="neg">На сервере не установлена библиотека anthropic — запустите install_server.ps1 ещё раз или выполните <b>pip install anthropic</b>.</span>':ai.hasKey?'<span class="pos">Ключ задан.</span>':'<span class="neg">Ключ не задан.</span>'} Модель: <b>${esc(ai.model||'claude-opus-5-5')}</b>.</p>
+   <p>${!ai.sdk?'<span class="neg">На сервере не установлена библиотека anthropic — запустите MobilineUchet-Server-Setup.exe ещё раз или выполните <b>pip install anthropic</b>.</span>':ai.hasKey?'<span class="pos">Ключ задан.</span>':'<span class="neg">Ключ не задан.</span>'} Модель: <b>${esc(ai.model||'claude-opus-5-5')}</b>.</p>
    <div class="grid"><label class="f">Ключ Claude API<input type="password" id="aiKey" placeholder="${ai.hasKey?'•••••• (задан — введите новый, чтобы заменить)':'sk-ant-…'}" autocomplete="off"></label>
     <label class="f">Модель<select id="aiModel">${[['claude-opus-5-5','Claude Opus 5.5 — точнее (по умолчанию)'],['claude-sonnet-5-5','Claude Sonnet 5.5 — дешевле'],['claude-haiku-5-5','Claude Haiku 5.5 — самый дешёвый']].map(([v,n])=>`<option value="${v}" ${(ai.model||'claude-opus-5-5')===v?'selected':''}>${n}</option>`).join('')}</select></label>
     <label class="chk" style="align-self:end"><input type="checkbox" id="aiOn" ${ai.enabled!==false?'checked':''}> Помощник включён</label></div>
@@ -2278,7 +2279,7 @@ function aiDraw(){
   const p=$('#aiPanel'); if(!p) return;
   if(!AI.open){ p.classList.remove('on'); return; } p.classList.add('on');
   const off=Store.mode!=='server';
-  const st=AI.status, warn=off?'Помощник работает в сетевом режиме: ключ Claude API хранится на сервере. Запустите сервер (install_server.ps1) и откройте программу по его адресу.'
+  const st=AI.status, warn=off?'Помощник работает в сетевом режиме: ключ Claude API хранится на сервере. Запустите сервер (MobilineUchet-Server-Setup.exe) и откройте программу по его адресу.'
     : st&&!st.sdk?'На сервере не установлена библиотека anthropic.' : st&&!st.hasKey?(can('set:server')?'Введите ключ Claude API: Настройки → «Чат-помощник».':'Администратор ещё не подключил помощника (нет ключа API).') : st&&!st.enabled?'Помощник отключён администратором.':'';
   $('#aiBody').innerHTML = (AI.view.length?AI.view.map(m=>`<div class="aim ${m.who}">${m.who==='ai'?aiMd(m.text):esc(m.text)}</div>`).join(''):
     `<div class="aihello"><b>Здравствуйте, ${esc(ME?.name||'')}!</b><br>Спросите про долги, остатки, документы, цены в каталоге — или попросите создать заказ-наряд, КП, покупателя (я покажу итог и попрошу подтвердить).</div>

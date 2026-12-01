@@ -1,0 +1,131 @@
+﻿<#
+  Настройка сервера учёта. Запускается установщиком MobilineUchet-Server-Setup.exe (с правами администратора).
+  1) находит Python 3 или устанавливает официальный Python 3.12 (winget, иначе загрузка с python.org);
+  2) ставит библиотеки из папки wheels (без интернета), при неудаче — из интернета;
+  3) открывает порты: TCP 8090 (программа) и UDP 8091 (автопоиск сервера рабочими местами);
+  4) регистрирует задачу «MobilineUchet»: сервер стартует при включении компьютера, без окна, и перезапускается при сбое;
+  5) проверяет, что сервер отвечает, и пишет на общий рабочий стол файл с адресом для сотрудников.
+  Код выхода 0 — успех.
+#>
+param([Parameter(Mandatory = $true)][string]$Dir, [int]$Port = 8090, [switch]$Remove)
+$ErrorActionPreference = "Stop"
+$Task = "MobilineUchet"
+function Say($t) { Write-Output $t }
+
+if ($Remove) {
+    Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
+    Get-NetFirewallRule -DisplayName "Mobiline Uchet*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    Get-Process pythonw, python -ErrorAction SilentlyContinue | Where-Object { $_.Path -and (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -like "*$Dir*server.py*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Say "Автозапуск и правила брандмауэра удалены."
+    exit 0
+}
+
+function Find-Python {
+    $old = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"
+    try {
+        foreach ($c in @(@("py", "-3"), @("python"))) {
+            if (-not (Get-Command $c[0] -ErrorAction SilentlyContinue)) { continue }
+            $extra = @($c | Select-Object -Skip 1)
+            $p = & $c[0] @extra -c "import sys;print(sys.executable) if sys.version_info>=(3,10) else None" 2>$null
+            if ($p) { $p = "$p".Trim() }
+            if ($p -and (Test-Path $p) -and ($p -notmatch "WindowsApps")) { return $p }
+        }
+        $cand = Get-ChildItem "C:\Program Files\Python3*\python.exe", "C:\Python3*\python.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "Python3(1[0-9])" } | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($cand) { return $cand.FullName }
+        return $null
+    } finally { $ErrorActionPreference = $old }
+}
+
+try {
+    # --- 1. Python ---
+    Say "== Python"
+    $py = Find-Python
+    if (-not $py) {
+        $ErrorActionPreference = "Continue"
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            Say "Python не найден — устанавливаю Python 3.12 через winget..."
+            winget install -e --id Python.Python.3.12 --scope machine --silent --accept-package-agreements --accept-source-agreements 2>&1 | Out-String | Write-Output
+            $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+            $py = Find-Python
+        }
+        if (-not $py) {
+            Say "Загружаю установщик Python 3.12 с python.org..."
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            $exe = Join-Path $env:TEMP "python-3.12.8-amd64.exe"
+            Invoke-WebRequest "https://www.python.org/ftp/python/3.12.8/python-3.12.8-amd64.exe" -OutFile $exe -UseBasicParsing
+            $sig = Get-AuthenticodeSignature $exe
+            if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") { throw "Подпись загруженного установщика Python не прошла проверку." }
+            Start-Process $exe -ArgumentList "/quiet InstallAllUsers=1 PrependPath=1 Include_test=0 Include_launcher=1" -Wait
+            Remove-Item $exe -ErrorAction SilentlyContinue
+            $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
+            $py = Find-Python
+        }
+        $ErrorActionPreference = "Stop"
+        if (-not $py) { throw "Не удалось установить Python. Установите Python 3.12 с python.org (галочка «Add python.exe to PATH») и запустите установку сервера ещё раз." }
+    }
+    Say "Python: $py"
+    $pyw = Join-Path (Split-Path $py) "pythonw.exe"
+    if (-not (Test-Path $pyw)) { $pyw = $py }
+
+    # --- 2. Библиотеки ---
+    Say "== Библиотеки (помощник Claude, сборка каталога из прайсов)"
+    $ErrorActionPreference = "Continue"
+    $wh = Join-Path $Dir "wheels"
+    & $py -m pip install --disable-pip-version-check --no-index --find-links "$wh" anthropic openpyxl pillow 2>&1 | Out-String | Write-Output
+    if ($LASTEXITCODE -ne 0) {
+        Say "Из комплекта не подошло — пробую загрузить из интернета..."
+        & $py -m pip install --disable-pip-version-check anthropic openpyxl pillow 2>&1 | Out-String | Write-Output
+        if ($LASTEXITCODE -ne 0) { Say "ВНИМАНИЕ: библиотеки не установлены. Сервер будет работать, но без помощника и автосборки каталога." }
+    }
+    $ErrorActionPreference = "Stop"
+
+    # --- 3. Брандмауэр ---
+    Say "== Брандмауэр: порт $Port (программа) и 8091 (автопоиск)"
+    Get-NetFirewallRule -DisplayName "Mobiline Uchet*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -DisplayName "Mobiline Uchet $Port" -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Private, Domain | Out-Null
+    New-NetFirewallRule -DisplayName "Mobiline Uchet discovery" -Direction Inbound -Protocol UDP -LocalPort 8091 -Action Allow -Profile Private, Domain | Out-Null
+    $pub = Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq "Public" }
+    if ($pub) { Say "ВНИМАНИЕ: сеть «$($pub[0].Name)» отмечена как общественная — рабочие места могут не подключиться. В параметрах Windows сделайте её «Частной»." }
+
+    # --- 4. Автозапуск ---
+    Say "== Автозапуск сервера"
+    if (Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue) { Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue; Start-Sleep 2 }
+    $db = Join-Path $Dir "baza.sqlite"
+    $taskArgs = "`"$Dir\server.py`" --port $Port --db `"$db`" --log `"$Dir\server.log`""
+    $action = New-ScheduledTaskAction -Execute $pyw -Argument $taskArgs -WorkingDirectory $Dir
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
+    Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description "Сервер учёта Mobiline West (порт $Port)" -Force | Out-Null
+    Start-ScheduledTask -TaskName $Task
+
+    Say "== Проверка"
+    $ok = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep 1
+        try { if ((Invoke-WebRequest "http://127.0.0.1:$Port/api/ping" -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200) { $ok = $true; break } } catch {}
+    }
+    if (-not $ok) { throw "Сервер не ответил. Журнал: $Dir\server.log (порт $Port может быть занят другой программой)." }
+
+    # --- 5. Адрес для сотрудников ---
+    $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.PrefixOrigin -ne "WellKnown" } | Select-Object -ExpandProperty IPAddress
+    $lines = @("Программа учёта Mobiline West — сервер на компьютере $env:COMPUTERNAME", "",
+        "Рабочие места: запустите MobilineUchet-Client-Setup.exe — он найдёт сервер сам.",
+        "Или откройте в браузере:")
+    foreach ($ip in $ips) { $lines += "   http://${ip}:$Port" }
+    $lines += "   http://$($env:COMPUTERNAME.ToLower()):$Port"
+    $lines += ""
+    $lines += "Чтобы адрес не менялся, закрепите IP этого компьютера в роутере (DHCP reservation)."
+    $lines += "База: $db    Журнал: $Dir\server.log"
+    $desk = [Environment]::GetFolderPath("CommonDesktopDirectory")
+    $lines | Set-Content -Encoding UTF8 (Join-Path $desk "Адрес программы учёта.txt")
+    $lines | Set-Content -Encoding UTF8 (Join-Path $Dir "Адрес для сотрудников.txt")
+    $lines | ForEach-Object { Say $_ }
+    exit 0
+} catch {
+    Say ""
+    Say "ОШИБКА: $($_.Exception.Message)"
+    exit 1
+}
