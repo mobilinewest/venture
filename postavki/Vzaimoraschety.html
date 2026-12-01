@@ -117,6 +117,8 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 .roles table{width:auto}.roles th.rc,.roles td.rc{text-align:center;min-width:150px}.roles th.rc input{width:146px;font-weight:600;text-align:center}
 .roles tr.rg td{background:#f1f3f6;padding-top:10px}.roles tr.rg a{font-size:11px;margin-left:8px;color:var(--muted)}.roles td:first-child{position:sticky;left:0;background:#fff}.roles tr.rg td:first-child{background:#f1f3f6}
 .secTab.on{border-color:var(--acc);background:var(--soft)}
+.selplus{display:flex;gap:6px;align-items:stretch}.selplus>select,.selplus>input{flex:1;min-width:0}.selplus>button{white-space:nowrap}
+.dlgC{width:min(760px,96vw)}.casec{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .imgslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .imgslot{border:1px dashed #c7ccd4;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .imgslot .pv{width:100%;height:90px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f3f4f6 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px;color:var(--muted);font-size:12px}.imgslot .pv img{max-width:100%;max-height:86px}
@@ -386,7 +388,7 @@ function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').in
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
   ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг']]],
-  ['Покупатели и должники',[['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
+  ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам']]],
   ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
@@ -394,7 +396,7 @@ const MENU = [
   ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){ if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; render(); $('#main').scrollTop=0; }
+function nav(v,arg){ if(v==='cus:new'){ cusAdd(); return; } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; render(); $('#main').scrollTop=0; }
 const curUser = () => ME ? (ME.empId||'') : (localStorage.getItem('vzr_user')||'');
 function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>{ const ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); return ok.length?`<div class="grp">${g}</div>`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join(''):''; }).join('');
@@ -427,7 +429,7 @@ function lowStock(){ const st=stock(); return S.items.filter(i=>num(i.minQty)>0&
 function vHomeLite(){
   const acts=MENU.flatMap(([,its])=>its).filter(([k])=>k.startsWith('new:')&&canDoc(k.slice(4))), low=lowStock();
   const open=S.docs.filter(d=>d.type==='service'&&['accepted','work'].includes(d.status)).length, mine=S.docs.filter(d=>d.date>=monthStart()&&d.authorId&&d.authorId===curUser()).length;
-  return `<h1>Рабочий стол</h1>${asBanner()}<div class="bar">${acts.map(([k,t])=>`<button class="pri" onclick="nav('${k}')">${esc(t.replace(/^\+ /,''))}</button>`).join('')}</div>
+  return `<h1>Рабочий стол</h1>${asBanner()}<div class="bar">${canRef('customers')?'<button class="pri" onclick="cusAdd()">+ Новый клиент</button>':''}${acts.map(([k,t])=>`<button class="pri" onclick="nav('${k}')">${esc(t.replace(/^\+ /,''))}</button>`).join('')}</div>
   <div class="kpis">${can('view:jobs')?`<div class="card kpi click" onclick="nav('jobs')"><div class="l">Заказ-наряды в работе</div><div class="v">${open}</div></div>`:''}
    ${can('view:rep:stock')?`<div class="card kpi click" onclick="nav('rep:stock')"><div class="l">Товаров ниже минимума</div><div class="v ${low.length?'neg':''}">${low.length}</div><div class="hint">минимум задаётся в номенклатуре</div></div>`:''}
    <div class="card kpi"><div class="l">Мои документы за месяц</div><div class="v">${mine}</div></div></div>
@@ -450,7 +452,7 @@ function vHome(){
     <div class="card kpi"><div class="l">Работ выполнено за месяц</div><div class="v">${mJobs}</div><div class="hint">на сумму ${fmt(mJobsSum,0)}</div></div>
     <div class="card kpi"><div class="l">Заказов в работе</div><div class="v">${open}</div><div class="hint">статус «Принят» / «В работе»</div></div>
   </div>
-  <div class="bar"><button class="pri" onclick="nav('new:service')">+ Заказ-наряд (работы)</button><button onclick="nav('new:cpay')">+ Оплата от покупателя</button><button onclick="nav('new:sale')">+ Реализация</button><button onclick="nav('new:receipt')">+ Поступление</button><button onclick="nav('new:payment')">+ Оплата поставщику</button></div>
+  <div class="bar"><button class="pri" onclick="nav('new:service')">+ Заказ-наряд (работы)</button>${canRef('customers')?'<button onclick="cusAdd()">+ Клиент</button>':''}<button onclick="nav('new:cpay')">+ Оплата от покупателя</button><button onclick="nav('new:sale')">+ Реализация</button><button onclick="nav('new:receipt')">+ Поступление</button><button onclick="nav('new:payment')">+ Оплата поставщику</button></div>
   <h2>Главные должники</h2>
   ${debtors.length? `<div class="tw"><table><thead><tr><th>Организация</th><th class="n">Долг</th><th class="n">из них старше 60 дн.</th><th>Самый старый долг</th><th></th></tr></thead><tbody>
   ${debtors.slice(0,10).map(x=>`<tr class="click" onclick="nav('act:cus','${x.c.id}')"><td>${esc(x.c.name)}</td><td class="n neg">${fmt(x.a.total)}</td><td class="n">${x.a.c+x.a.d?fmt(x.a.c+x.a.d):''}</td><td>${fd(x.a.oldest)} <span class="mut">(${daysBetween(x.a.oldest,today())} дн.)</span></td><td class="mut">акт сверки →</td></tr>`).join('')}</tbody></table></div>`
@@ -498,7 +500,7 @@ function vJobs(){
     <td>${BILLED(d.status)?(unpaidSet.has(d.id)?'<span class="neg">не оплачен</span>':'<span class="pos">оплачен</span>'):'<span class="mut">—</span>'}</td>
     <td class="noprint"><button class="sm" onclick="printDoc('${d.id}','act')">Акт</button> <button class="sm" onclick="printDoc('${d.id}','invoice')">Счёт</button></td></tr>`;}).join('');
   return `<h1>Журнал работ: заправка и ремонт</h1>
-  <div class="bar"><button class="pri" onclick="nav('new:service')">+ Новый заказ-наряд</button>
+  <div class="bar">${canDoc('service')?'<button class="pri" onclick="nav(\'new:service\')">+ Новый заказ-наряд</button>':''}${canRef('customers')?'<button onclick="cusAdd()">+ Новый клиент</button>':''}
     <select onchange="jb.status=this.value;render()"><option value="">Все статусы</option>${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${jb.status===k?'selected':''}>${v}</option>`).join('')}</select>
     <select onchange="jb.cus=this.value;render()">${opts(S.customers,jb.cus,'— все организации —')}</select>
     <select onchange="jb.master=this.value;render()">${opts(S.employees,jb.master,'— все исполнители —')}</select>
@@ -536,7 +538,7 @@ function renderDoc(){
   f.push(`<label class="f">Номер<input value="${esc(D.number)}" onchange="D.number=this.value"></label>`);
   f.push(`<label class="f">Дата<input type="date" value="${D.date}" onchange="D.date=this.value;renderDoc()"></label>`);
   if(T.side==='sup') f.push(sel('Поставщик *',opts(S.suppliers,D.supplierId),"D.supplierId=this.value;fillPrices();renderDoc()"));
-  if(T.side==='cus') f.push(sel(D.type==='service'?'Организация (заказчик) *':'Покупатель *',opts(S.customers,D.customerId),"D.customerId=this.value;fillPrices();renderDoc()"));
+  if(T.side==='cus') f.push(`<label class="f">${D.type==='service'?'Организация (заказчик) *':'Покупатель *'}<span class="selplus"><select onchange="D.customerId=this.value;fillPrices();renderDoc()">${opts(S.customers,D.customerId)}</select>${canRef('customers')?`<button type="button" class="sm" title="Новый клиент" onclick="cusAdd(c=>{D.customerId=c.id;fillPrices();renderDoc()})">+ Новый</button>`:''}</span></label>`);
   if(['defect'].includes(D.type)) f.push(sel('Поставщик (необязательно)',opts(S.suppliers,D.supplierId,'—'),"D.supplierId=this.value"));
   if(T.goods||D.type==='service') f.push(sel(D.type==='transfer'?'Со склада':'Склад',whOpts(D.whId),"D.whId=this.value;renderDoc()"));
   if(D.type==='transfer') f.push(sel('На склад *',`<option value="">— выберите —</option>`+whOpts(D.toWhId),"D.toWhId=this.value"));
@@ -1486,7 +1488,7 @@ function kpForm1(){
   const K=kpKpis({...Q,kpis:[]},kpPlanCalc(Q.plan));
   return `<datalist id="dlCus">${sortBy(S.customers).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>
   <div class="card"><div class="sec" style="margin-top:0">Заказчик</div><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">
-   <label class="f">Организация<input list="dlCus" value="${esc(kpCusName(Q))}" oninput="Q.cusName=this.value;Q.customerId='';kpChanged()" onchange="kpCusPick(this.value)" placeholder="Начните вводить или выберите"></label>
+   <label class="f">Организация<span class="selplus"><input list="dlCus" value="${esc(kpCusName(Q))}" oninput="Q.cusName=this.value;Q.customerId='';kpChanged()" onchange="kpCusPick(this.value)" placeholder="Начните вводить или выберите">${canRef('customers')?`<button type="button" class="sm" title="Новый клиент" onclick="cusAdd(c=>{Q.customerId=c.id;Q.cusName=c.name;if(!Q.contact&&c.director)Q.contact='Руководителю: '+c.director;$('#kpForm').innerHTML=kpForm1();kpChanged()}, Q.customerId?'':Q.cusName)">+ Новый</button>`:''}</span></label>
    ${kpIn('contact','Кому (строка под названием)','placeholder="Руководителю: Ф.И.О."')}</div>
    <div class="sec">Предложение</div><div class="grid">
    <label class="f">Направление<select onchange="Q.dir=this.value;kpChanged()">${Object.entries(KP_DIRS).map(([k,d])=>`<option value="${k}" ${Q.dir===k?'selected':''}>${d.n}</option>`).join('')}</select></label>
@@ -1868,6 +1870,7 @@ function permsOf(role){ return role==='admin' ? new Set(ALL_PERMS) : new Set(ROL
 const can = p => !!ME && (ME.role==='admin' || !!ME.perms?.has(p));
 function canView(v){ if(!ME) return false; if(isAdmin()||v==='account') return true;
   if(v==='users') return false;
+  if(v==='cus:new') return canRef('customers');
   if(v==='settings') return can('set:prices')||can('set:company')||can('set:server')||can('backup')||can('restore');
   if(v==='kpedit') return can('view:kp'); if(v==='kp:new') return can('kp:edit');
   return can('view:'+v); }
@@ -2393,6 +2396,39 @@ function aiDragInit(){ const p=$('#aiPanel'), h=p?.querySelector('.aih'); if(!h|
 function aiPosSave(){ const p=$('#aiPanel'), r=p.getBoundingClientRect(); if(p.style.left) localStorage.setItem('vzr_ai_pos',JSON.stringify({x:r.left,y:r.top,w:r.width,h:p.classList.contains('min')?undefined:r.height})); }
 function aiMin(){ $('#aiPanel').classList.toggle('min'); }
 document.addEventListener('keydown',e=>{ if(!ME||!can('ai:use')) return; if(e.key==='F2'||(e.ctrlKey&&e.key==='/')){ e.preventDefault(); aiToggle(); } });
+
+/* ============================================================
+   БЫСТРОЕ ДОБАВЛЕНИЕ КЛИЕНТА (окно поверх любого раздела и документа)
+   ============================================================ */
+let CA={sec:'gov', cb:null};
+function cusAdd(cb, name){
+  if(!canRef('customers')) return noRight();
+  CA={sec:CA.sec||'gov', cb:cb||null, vals:{}}; const old=$('#dlgCB'); if(old) old.innerHTML='';
+  let d=$('#dlgC'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgC" class="dlgC"><div class="dh"><h3>Новый клиент</h3><button onclick="$(\'#dlgC\').close()">✕</button></div><div class="db" id="dlgCB"></div><div class="df"><button onclick="$(\'#dlgC\').close()">Отмена</button><button class="pri" onclick="cusAddSave()">Добавить клиента</button></div></dialog>'); d=$('#dlgC'); }
+  cusAddForm(name||''); if(!d.open) d.showModal(); setTimeout(()=>$('#ca_name')?.focus(),30);
+}
+function cusAddForm(name){
+  document.querySelectorAll('#dlgCB [id^="ca_"]').forEach(e=>CA.vals[e.id]=e.value); if(name) CA.vals.ca_name=name;
+  const keep=CA.vals; if(keep.ca_kind&&sectorOfKind(keep.ca_kind)!==CA.sec) delete keep.ca_kind;
+  const kinds=Object.entries(KIND).filter(([k])=>sectorOfKind(k)===CA.sec), f=(id,l,ph='')=>`<label class="f">${l}<input id="${id}" value="${esc(keep[id]||'')}" placeholder="${esc(ph)}"></label>`;
+  $('#dlgCB').innerHTML=`<div class="casec">${[['gov','🏛 Государственный заказчик','бюджетная организация, госпредприятие'],['private','🏢 Частный клиент','ООО, ИП, физическое лицо']].map(([k,t,s])=>`<div class="kpc ${CA.sec===k?'on':''}" onclick="CA.sec='${k}';cusAddForm()"><b>${t}</b><span>${s}</span></div>`).join('')}</div>
+   <div class="grid" style="margin-top:12px">${f('ca_name','Наименование *',CA.sec==='gov'?'Например, Школа №12 Бухарского района':'Например, ООО «Сардор Текстиль»')}
+    <label class="f">Тип<select id="ca_kind">${kinds.map(([k,n])=>`<option value="${k}" ${keep.ca_kind===k?'selected':''}>${n}</option>`).join('')}</select></label>
+    ${f('ca_inn','ИНН / ПИНФЛ')}${f('ca_director','Руководитель (ФИО)')}${f('ca_contact','Контактное лицо')}${f('ca_phone','Телефон','+998 ')}${f('ca_address','Адрес')}${f('ca_contract','Договор №, дата')}
+    ${CA.sec==='gov'?f('ca_treasury','Лицевой счёт (казначейство)')+f('ca_financing','Источник финансирования','Республиканский / местный бюджет')+f('ca_higher','Вышестоящая организация'):f('ca_oked','ОКЭД')+f('ca_account','Расчётный счёт')+f('ca_mfo','МФО')}</div>
+   <p class="hint">Остальные реквизиты можно дописать позже: Справочники → Клиенты.</p>`;
+}
+function cusAddSave(){
+  const v=id=>($('#ca_'+id)?.value||'').trim(), name=v('name');
+  if(!name) return toast('Укажите наименование клиента',1);
+  const dup=S.customers.find(c=>c.name.toLowerCase()===name.toLowerCase()||(v('inn')&&c.inn===v('inn')));
+  if(dup){ if(!confirm(`Такой клиент уже есть: «${dup.name}»${dup.inn?' (ИНН '+dup.inn+')':''}. Выбрать его?`)) return; $('#dlgC').close(); CA.cb?CA.cb(dup):toast('Выбран существующий клиент'); return; }
+  const c={id:uid(),name,kind:v('kind')||(CA.sec==='gov'?'budget':'company')};
+  ['inn','director','contact','phone','address','contract','treasury','financing','higher','oked','account','mfo'].forEach(k=>{ if(v(k)) c[k]=v(k); });
+  S.customers.push(c); save(); $('#dlgC').close();
+  toast(`Клиент «${c.name}» добавлен (${SECTOR[sectorOf(c)].toLowerCase()})`);
+  if(CA.cb) CA.cb(c); else if(!$('#dlg').open) render();
+}
 
 /* ============================================================
    СТАРТ
