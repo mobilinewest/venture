@@ -9,6 +9,8 @@
 #>
 param([Parameter(Mandatory = $true)][string]$Dir, [int]$Port = 8090, [switch]$Remove)
 $ErrorActionPreference = "Stop"
+$Dir = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd("\")   # «C:\папка\.» из .bat -> «C:\папка»
+Get-ChildItem -LiteralPath $Dir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue   # снять отметку «скачано из интернета»
 $Task = "MobilineUchet"
 function Say($t) { Write-Output $t }
 

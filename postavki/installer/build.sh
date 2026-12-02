@@ -18,4 +18,14 @@ fi
 node protect.js
 makensis -V2 -DVERSION="$VERSION" server.nsi
 makensis -V2 -DVERSION="$VERSION" client.nsi
+# Архив программы без установщика: распаковать и запустить УСТАНОВИТЬ_СЕРВЕР.bat
+python3 - <<'PY'
+import zipfile, os
+files = {f"build/app/{n}": n for n in os.listdir("build/app")}
+files.update({"../start_server.bat": "start_server.bat", "../УСТАНОВИТЬ_СЕРВЕР.bat": "УСТАНОВИТЬ_СЕРВЕР.bat",
+              "../УДАЛИТЬ_СЕРВЕР.bat": "УДАЛИТЬ_СЕРВЕР.bat", "configure_server.ps1": "tools/configure_server.ps1"})
+with zipfile.ZipFile("dist/Uchet_programma.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    for src, name in files.items():
+        z.write(src, "Uchet_programma/" + name)
+PY
 ls -la dist
