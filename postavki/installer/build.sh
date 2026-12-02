@@ -8,9 +8,9 @@ export LC_ALL=C.UTF-8   # без UTF-8-локали makensis падает на �
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(date +%Y.%-m.%-d)}"
 mkdir -p build/wheels dist
-if ! ls build/wheels/anthropic-*.whl >/dev/null 2>&1; then
+if ! ls build/wheels/cryptography-*.whl >/dev/null 2>&1; then
   for v in 3.10 3.11 3.12 3.13; do
-    python3 -m pip download -q anthropic openpyxl pillow --platform win_amd64 --python-version "$v" --only-binary=:all: -d build/wheels
+    python3 -m pip download -q anthropic openpyxl pillow cryptography --platform win_amd64 --python-version "$v" --only-binary=:all: -d build/wheels
   done
 fi
 # Защищённая копия программы (сжатие и запутывание скриптов) — build/app

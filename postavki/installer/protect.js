@@ -17,7 +17,7 @@ const SRC = path.join(__dirname, '..'), OUT = path.join(__dirname, 'build/app');
   parts.push(html.slice(last)); html = parts.join('');
   html = html.replace(/<style>([\s\S]*?)<\/style>/, (_, c) => '<style>' + c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\n\s*/g, '\n') + '</style>');
   fs.writeFileSync(path.join(OUT, 'Vzaimoraschety.html'), html);
-  for (const f of ['server.py', 'katalog_build.py', 'katalog.js', 'README.md', 'LICENSE.txt']) fs.copyFileSync(path.join(SRC, f), path.join(OUT, f));
+  for (const f of ['server.py', 'netsec.py', 'katalog_build.py', 'katalog.js', 'README.md', 'LICENSE.txt', 'manifest.webmanifest', 'sw.js', 'icon-180.png', 'icon-192.png', 'icon-512.png']) fs.copyFileSync(path.join(SRC, f), path.join(OUT, f));
   const kb = n => Math.round(fs.statSync(n).size / 1024) + ' КБ';
   console.log('Защищённая копия:', kb(path.join(SRC, 'Vzaimoraschety.html')), '→', kb(path.join(OUT, 'Vzaimoraschety.html')));
 })().catch(e => { console.error(e); process.exit(1); });

@@ -130,6 +130,10 @@ Section "Ярлык на рабочем столе" SecDesk
   CreateShortCut "$DESKTOP\Учёт Mobiline West.lnk" "$SYSDIR\wscript.exe" '"$INSTDIR\launch.vbs"' "$INSTDIR\uchet.ico" 0 SW_SHOWNORMAL "" "Программа учёта Mobiline West"
 SectionEnd
 
+Section "Запускать при входе в Windows (в трее)" SecAuto
+  CreateShortCut "$SMSTARTUP\Учёт Mobiline West.lnk" "$SYSDIR\wscript.exe" '"$INSTDIR\launch.vbs" /tray' "$INSTDIR\uchet.ico" 0 SW_SHOWNORMAL "" "Программа учёта Mobiline West (в трее)"
+SectionEnd
+
 Section /o "Офлайн-версия (работа без сервера, отдельная база на этом компьютере)" SecOffline
   SetOutPath "$INSTDIR\offline"
   File "build/app/Vzaimoraschety.html"
@@ -139,6 +143,7 @@ SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "Ярлык в меню «Пуск». Программа открывается отдельным окном и работает с общей базой на сервере."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAuto} "Программа запускается при входе в Windows свёрнутой в трей — сообщения чата и напоминания приходят сразу."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesk} "Ярлык «Учёт Mobiline West» на рабочем столе."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecOffline} "Копия программы для работы без сети (например, на выезде). Её данные хранятся только на этом компьютере и с сервером не объединяются."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
@@ -149,6 +154,8 @@ FunctionEnd
 
 Section "Uninstall"
   Delete "$DESKTOP\Учёт Mobiline West.lnk"
+  Delete "$SMSTARTUP\Учёт Mobiline West.lnk"
+  Delete "$INSTDIR\LICENSE.txt"
   RMDir /r "$SMPROGRAMS\Учёт Mobiline West"
   RMDir /r "$INSTDIR\offline"
   Delete "$INSTDIR\launch.ps1"

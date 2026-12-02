@@ -2,9 +2,12 @@
   Запуск программы учёта на рабочем месте.
   Берёт адрес сервера из client.ini; если сервер не отвечает — ищет его в локальной сети (UDP 8091),
   запоминает новый адрес и открывает программу отдельным окном (Edge или Chrome в режиме приложения).
-  Ключи: -Find — только найти сервер и вывести адрес (используется установщиком); -Change — задать адрес вручную.
+  Программа живёт в трее (значок у часов): окно открывается по щелчку, при долгом простое и при сворачивании
+  прячется в трей, о новых сообщениях чата сообщает всплывающей подсказкой. Повторный запуск показывает уже открытое окно.
+  Ключи: -Find — только найти сервер и вывести адрес (используется установщиком); -Change — задать адрес вручную;
+         -Tray — запуститься сразу свёрнутой в трей (автозапуск при входе в Windows).
 #>
-param([switch]$Find, [switch]$Change)
+param([switch]$Find, [switch]$Change, [switch]$Tray)
 $here = Split-Path -Parent $PSCommandPath
 $ini = Join-Path $here "client.ini"
 Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms
@@ -29,9 +32,21 @@ function Test-Server($url) {
 }
 function Normalize($s) { $s = "$s".Trim(); if (-not $s) { return "" }; if ($s -notmatch "^https?://") { $s = "http://$s" }; if ($s -notmatch ":\d+(/|$)") { $s = $s.TrimEnd("/") + ":8090" }; return $s.TrimEnd("/") + "/" }
 function Get-Url { if (Test-Path $ini) { $l = Get-Content $ini -Encoding UTF8 | Where-Object { $_ -like "url=*" } | Select-Object -First 1; if ($l) { return (Normalize $l.Substring(4)) } }; return "" }
-function Set-Url($u) { "[server]`r`nurl=$u`r`n" | Set-Content $ini -Encoding UTF8 }
+function Get-Ini($k, $def) { if (Test-Path $ini) { $l = Get-Content $ini -Encoding UTF8 | Where-Object { $_ -like "$k=*" } | Select-Object -First 1; if ($l) { return $l.Substring($k.Length + 1) } }; return $def }
+function Set-Ini($k, $v) {
+    $lines = @(); if (Test-Path $ini) { $lines = @(Get-Content $ini -Encoding UTF8 | Where-Object { $_ -notlike "$k=*" }) }
+    if (-not ($lines -contains "[server]")) { $lines = @("[server]") + $lines }
+    ($lines + "$k=$v") | Set-Content $ini -Encoding UTF8
+}
+function Set-Url($u) { Set-Ini "url" $u }
 
 if ($Find) { $f = Find-Server; if ($f) { Write-Output $f }; exit 0 }
+
+# --- один экземпляр: повторный запуск просто показывает окно ---
+$created = $false
+$mutex = New-Object System.Threading.Mutex($true, "Local\MobilineUchetTray", [ref]$created)
+$showEv = New-Object System.Threading.EventWaitHandle($false, [System.Threading.EventResetMode]::AutoReset, "Local\MobilineUchetShow")
+if (-not $created -and -not $Change) { [void]$showEv.Set(); exit 0 }
 
 $url = Get-Url
 if ($Change -or -not (Test-Server $url)) {
@@ -50,8 +65,143 @@ if ($Change -or -not (Test-Server $url)) {
     }
 }
 
+
+# --- защищённый адрес (https://uchet.local:8443): нужен для входа по Windows Hello; сертификат сервера ставится один раз ---
+function Try-Secure($base) {
+    try {
+        $j = Invoke-RestMethod ($base.TrimEnd("/") + "/api/secure") -TimeoutSec 3
+        if (-not $j.https) { return $null }
+        $s = "https://$($j.name):$($j.https)/"
+        if (Test-Server $s) { return $s }
+        $tmp = Join-Path $env:TEMP "uchet-mobiline-ca.crt"
+        Invoke-WebRequest ($base.TrimEnd("/") + "/ca.crt") -OutFile $tmp -UseBasicParsing -TimeoutSec 5
+        Import-Certificate -FilePath $tmp -CertStoreLocation Cert:\CurrentUser\Root | Out-Null   # Windows спросит подтверждение
+        Remove-Item $tmp -ErrorAction SilentlyContinue
+        if (Test-Server $s) { return $s }
+    } catch { if ("$_" -match "cancel|отмен|denied") { Set-Ini "secure" "0" } }
+    return $null
+}
+$open = $url
+if ((Get-Ini "secure" "1") -ne "0" -and $url -like "http://*") { $sec = Try-Secure $url; if ($sec) { $open = $sec } }
+
+if (-not $created) {   # программа уже открыта (меняли адрес сервера) — новый адрес подхватится при следующем запуске
+    [System.Windows.Forms.MessageBox]::Show("Адрес сервера сохранён: $url`n`nЗакройте программу (значок в трее → «Выход») и откройте её снова.", "Учёт Mobiline West", "OK", "Information") | Out-Null
+    exit 0
+}
+
+# --- окно программы: Edge или Chrome в режиме приложения, со своим профилем ---
+$prof = Join-Path $env:LOCALAPPDATA "MobilineUchet\browser"
+New-Item -ItemType Directory -Force -Path $prof | Out-Null
 $browsers = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
     "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
     "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe")
 $b = $browsers | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if ($b) { Start-Process $b -ArgumentList "--app=$url" } else { Start-Process $url }
+if (-not $b) { Start-Process $url; exit 0 }
+$exeName = [IO.Path]::GetFileName($b)
+$bargs = @("--app=$open", "--user-data-dir=`"$prof`"", "--no-first-run", "--no-default-browser-check", "--disable-features=Translate", "--window-size=1400,900")
+if ($Tray) { $bargs += "--start-minimized" }
+
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class UchetWin {
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] public static extern IntPtr PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] struct LII { public uint cb; public uint t; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LII i);
+  public static uint IdleMs() { LII i = new LII(); i.cb = (uint)Marshal.SizeOf(i); GetLastInputInfo(ref i); return (uint)Environment.TickCount - i.t; }
+  public static string Title(IntPtr h) { StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256); return t.ToString(); }
+  public static IntPtr Find(int[] pids) {
+    IntPtr found = IntPtr.Zero; HashSet<int> set = new HashSet<int>(pids);
+    EnumWindows(delegate(IntPtr h, IntPtr l) {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (!set.Contains((int)pid) || !IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
+      StringBuilder c = new StringBuilder(64); GetClassName(h, c, 64);
+      if (c.ToString() != "Chrome_WidgetWin_1" || Title(h).Length == 0) return true;
+      found = h; return false;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
+
+$state = @{ hwnd = [IntPtr]::Zero; pids = @(); lastPids = [DateTime]::MinValue; started = Get-Date; hidden = $false; unread = 0; tipShown = $false; seenWindow = $false }
+function Get-Pids {
+    $flt = "Name='$exeName'"
+    @(Get-CimInstance Win32_Process -Filter $flt -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($prof) } | ForEach-Object { [int]$_.ProcessId })
+}
+function Show-App {
+    if (-not [UchetWin]::IsWindow($state.hwnd)) { Start-Process $b -ArgumentList ($bargs | Where-Object { $_ -ne "--start-minimized" }); return }
+    [void][UchetWin]::ShowWindow($state.hwnd, 9); [void][UchetWin]::ShowWindow($state.hwnd, 5); [void][UchetWin]::SetForegroundWindow($state.hwnd)
+    $state.hidden = $false
+}
+function Hide-App($why) {
+    if (-not [UchetWin]::IsWindow($state.hwnd)) { return }
+    [void][UchetWin]::ShowWindow($state.hwnd, 0); $state.hidden = $true
+    if (-not $state.tipShown) { $tray.ShowBalloonTip(4000, "Учёт Mobiline West", "$why Программа работает в трее — щёлкните значок, чтобы открыть.", "Info"); $state.tipShown = $true }
+}
+
+$idleMin = [int](Get-Ini "idle" "15")
+$tray = New-Object System.Windows.Forms.NotifyIcon
+$icoPath = Join-Path $here "uchet.ico"
+$tray.Icon = if (Test-Path $icoPath) { New-Object System.Drawing.Icon $icoPath } else { [System.Drawing.SystemIcons]::Application }
+$tray.Text = "Учёт Mobiline West"
+$tray.Visible = $true
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+[void]$menu.Items.Add("Открыть программу", $null, { Show-App })
+[void]$menu.Items.Add("Свернуть в трей", $null, { Hide-App "" })
+$idleItem = New-Object System.Windows.Forms.ToolStripMenuItem "Сворачивать при простое"
+foreach ($m in 5, 15, 30, 60, 0) {
+    $it = New-Object System.Windows.Forms.ToolStripMenuItem ($(if ($m) { "через $m мин" } else { "никогда" }))
+    $it.Tag = $m; $it.Checked = ($m -eq $idleMin)
+    $it.add_Click({ param($s) $script:idleMin = [int]$s.Tag; Set-Ini "idle" $s.Tag; foreach ($x in $idleItem.DropDownItems) { $x.Checked = ($x.Tag -eq $s.Tag) } })
+    [void]$idleItem.DropDownItems.Add($it)
+}
+[void]$menu.Items.Add($idleItem)
+[void]$menu.Items.Add("Сменить адрес сервера…", $null, { Start-Process "wscript.exe" -ArgumentList "`"$(Join-Path $here 'launch.vbs')`" /change" })
+[void]$menu.Items.Add("-")
+[void]$menu.Items.Add("Выход", $null, { if ([UchetWin]::IsWindow($state.hwnd)) { [void][UchetWin]::PostMessage($state.hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() })
+$tray.ContextMenuStrip = $menu
+$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { if ($state.hidden -or -not [UchetWin]::IsWindowVisible($state.hwnd)) { Show-App } else { Hide-App "" } } })
+$tray.add_BalloonTipClicked({ Show-App })
+
+Start-Process $b -ArgumentList $bargs
+
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 1000
+$timer.add_Tick({
+    try {
+        if ($showEv.WaitOne(0)) { Show-App }
+        $now = Get-Date
+        if (($now - $state.lastPids).TotalSeconds -ge 4) { $state.pids = Get-Pids; $state.lastPids = $now }
+        if (-not $state.pids.Count) {                 # окно программы закрыли — выходим (после запуска даём 30 с на открытие)
+            if ($state.seenWindow -or ($now - $state.started).TotalSeconds -gt 30) { $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() }
+            return
+        }
+        if (-not [UchetWin]::IsWindow($state.hwnd)) {
+            $h = [UchetWin]::Find([int[]]$state.pids)
+            if ($h -ne [IntPtr]::Zero) { $state.hwnd = $h; $state.seenWindow = $true; $state.hidden = $false; if ($Tray) { Hide-App "Программа запущена."; $script:Tray = $false } }
+            return
+        }
+        $title = [UchetWin]::Title($state.hwnd)
+        $tray.Text = $(if ($title.Length -gt 60) { $title.Substring(0, 60) } else { $title })
+        $n = 0; if ($title -match "^\((\d+)\+?\)") { $n = [int]$Matches[1] }
+        if ($n -gt $state.unread -and ($state.hidden -or [UchetWin]::IsIconic($state.hwnd))) { $tray.ShowBalloonTip(5000, "Учёт Mobiline West", "Новые сообщения в чате: $n", "Info") }
+        $state.unread = $n
+        $vis = [UchetWin]::IsWindowVisible($state.hwnd)
+        if ($vis -and [UchetWin]::IsIconic($state.hwnd)) { Hide-App "Окно свёрнуто." }
+        elseif ($vis -and $idleMin -gt 0 -and [UchetWin]::IdleMs() -gt $idleMin * 60000) { Hide-App "Долгий простой — окно спрятано." }
+    } catch {}
+})
+$timer.Start()
+[System.Windows.Forms.Application]::Run()
+$tray.Dispose(); $mutex.ReleaseMutex()

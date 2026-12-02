@@ -75,10 +75,10 @@ try {
     Say "== Библиотеки (помощник Claude, сборка каталога из прайсов)"
     $ErrorActionPreference = "Continue"
     $wh = Join-Path $Dir "wheels"
-    & $py -m pip install --disable-pip-version-check --no-index --find-links "$wh" anthropic openpyxl pillow 2>&1 | Out-String | Write-Output
+    & $py -m pip install --disable-pip-version-check --no-index --find-links "$wh" anthropic openpyxl pillow cryptography 2>&1 | Out-String | Write-Output
     if ($LASTEXITCODE -ne 0) {
         Say "Из комплекта не подошло — пробую загрузить из интернета..."
-        & $py -m pip install --disable-pip-version-check anthropic openpyxl pillow 2>&1 | Out-String | Write-Output
+        & $py -m pip install --disable-pip-version-check anthropic openpyxl pillow cryptography 2>&1 | Out-String | Write-Output
         if ($LASTEXITCODE -ne 0) { Say "ВНИМАНИЕ: библиотеки не установлены. Сервер будет работать, но без помощника и автосборки каталога." }
     }
     $ErrorActionPreference = "Stop"
@@ -88,6 +88,8 @@ try {
     Get-NetFirewallRule -DisplayName "Mobiline Uchet*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     New-NetFirewallRule -DisplayName "Mobiline Uchet $Port" -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow -Profile Private, Domain | Out-Null
     New-NetFirewallRule -DisplayName "Mobiline Uchet discovery" -Direction Inbound -Protocol UDP -LocalPort 8091 -Action Allow -Profile Private, Domain | Out-Null
+    New-NetFirewallRule -DisplayName "Mobiline Uchet HTTPS 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private, Domain | Out-Null
+    New-NetFirewallRule -DisplayName "Mobiline Uchet name uchet.local" -Direction Inbound -Protocol UDP -LocalPort 5353 -Action Allow -Profile Private, Domain | Out-Null
     $pub = Get-NetConnectionProfile -ErrorAction SilentlyContinue | Where-Object { $_.NetworkCategory -eq "Public" }
     if ($pub) { Say "ВНИМАНИЕ: сеть «$($pub[0].Name)» отмечена как общественная — рабочие места могут не подключиться. В параметрах Windows сделайте её «Частной»." }
 
@@ -117,6 +119,10 @@ try {
         "Рабочие места: запустите MobilineUchet-Client-Setup.exe — он найдёт сервер сам.",
         "Или откройте в браузере:")
     foreach ($ip in $ips) { $lines += "   http://${ip}:$Port" }
+    $lines += ""
+    $lines += "Телефоны (iPhone) и вход по Face ID / Windows Hello — защищённый адрес:"
+    $lines += "   https://uchet.local:8443"
+    $lines += "   (один раз установите сертификат: http://<адрес сервера>:$Port/ca.crt — подробно в программе: Настройки → Сеть → «Телефон и Face ID»)"
     $lines += "   http://$($env:COMPUTERNAME.ToLower()):$Port"
     $lines += ""
     $lines += "Чтобы адрес не менялся, закрепите IP этого компьютера в роутере (DHCP reservation)."

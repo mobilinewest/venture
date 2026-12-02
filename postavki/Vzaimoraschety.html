@@ -6,7 +6,14 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Учёт MW">
+<meta name="theme-color" content="#E30613">
 <title>Учёт: поставщики, должники, склад</title>
 <meta name="author" content="ООО «Mobiline West»">
 <meta name="copyright" content="© 2025–2026 ООО «Mobiline West». Все права защищены.">
@@ -124,18 +131,42 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 .roles tr.rg td{background:#f1f3f6;padding-top:10px}.roles tr.rg a{font-size:11px;margin-left:8px;color:var(--muted)}.roles td:first-child{position:sticky;left:0;background:#fff}.roles tr.rg td:first-child{background:#f1f3f6}
 .secTab.on{border-color:var(--acc);background:var(--soft)}
 .selplus{display:flex;gap:6px;align-items:stretch}.selplus>select,.selplus>input{flex:1;min-width:0}.selplus>button{white-space:nowrap}
-.dlgC{width:min(1000px,96vw)}.mode.copy a{color:inherit;opacity:.7;cursor:pointer;font-size:11px}.mode.copy a:hover{opacity:1;text-decoration:underline}.scanbox{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:18px}.scanbox input{width:230px;font-size:14px}.casec{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cbadge{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:var(--acc);color:#fff;font:600 11px/18px Arial;text-align:center;font-style:normal}
+.chat{display:grid;grid-template-columns:280px 1fr;height:calc(100vh - 150px);min-height:420px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}.chat.drag{outline:3px dashed var(--acc)}
+.crooms{border-right:1px solid var(--line);overflow:auto}.crooms a{display:block;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}.crooms a.on{background:var(--soft)}.crooms a small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crooms .grp{padding:8px 12px 4px;font-size:11px;text-transform:uppercase;color:var(--muted)}
+.cmain{display:flex;flex-direction:column;min-width:0}.chead{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}.cback{display:none}
+.cmsgs{flex:1;overflow:auto;padding:12px 16px;background:var(--bg)}.cmsg{margin-top:8px;max-width:72%}.cmsg.same{margin-top:2px}.cmsg.me{margin-left:auto}.cwho{font-size:12px;color:var(--muted);margin:0 0 2px 4px}.cmsg.me .cwho{text-align:right}
+.cbub{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 10px;word-wrap:break-word;overflow-wrap:anywhere}.cmsg.me .cbub{background:var(--soft);border-color:transparent}
+.ctime{float:right;margin:4px 0 0 10px;font-size:11px;color:var(--muted)}.cdel{cursor:pointer;opacity:.5}.cdel:hover{opacity:1;color:var(--acc)}.cday{text-align:center;color:var(--muted);font-size:12px;margin:12px 0 4px}
+.cimg{max-width:280px;max-height:220px;border-radius:8px;display:block}.cfile{display:inline-block;margin-top:3px}.cin{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);align-items:flex-end}.cin textarea{flex:1;resize:none;min-height:38px}
+@media (max-width:760px){.chat{grid-template-columns:1fr;height:calc(100vh - 120px)}.chat .cmain{display:none}.chat.room .crooms{display:none}.chat.room .cmain{display:flex}.cback{display:inline-block}.cmsg{max-width:88%}}
+.dlgC{width:min(1000px,96vw)}.pkbtn{margin-top:8px;width:100%;padding:11px;font-size:15px;background:#111;color:#fff;border-color:#111}.phsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin:10px 0}.phsteps>div{border:1px solid var(--line);border-radius:10px;padding:12px}.phsteps p{font-size:13px;margin:6px 0}.phsteps a{font-size:12px;word-break:break-all}.qrbox{width:150px;height:150px;margin:0 auto 8px}.qrbox svg{width:100%;height:100%}.dpick{position:relative}.dpick summary{cursor:pointer;padding:6px 8px;border:1px solid var(--line);border-radius:6px;min-height:34px;list-style:none;font-size:13px}.dpick[open]>div{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 6px 20px #0002;display:grid;gap:4px;min-width:260px}.mode.copy a{color:inherit;opacity:.7;cursor:pointer;font-size:11px}.mode.copy a:hover{opacity:1;text-decoration:underline}.scanbox{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:18px}.scanbox input{width:230px;font-size:14px}.casec{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .backbar{margin:-6px 0 8px}td.ra,th.ra{white-space:nowrap;width:1%;text-align:right}td.ra button{margin-left:3px;padding:1px 6px}
 .lotst select{min-width:150px}.lotst input{min-width:90px}
 .imgslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
 .imgslot{border:1px dashed #c7ccd4;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .imgslot .pv{width:100%;height:90px;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#f3f4f6 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:6px;color:var(--muted);font-size:12px}.imgslot .pv img{max-width:100%;max-height:86px}
 @media (max-width:800px){.kpwrap{height:auto}.kpbody,.pe{grid-template-columns:1fr}.pecv{height:70vh}.kpbody.full .kpform{overflow:visible}}
-@media (max-width:800px){body{flex-direction:column}aside{width:100%;height:auto}main{height:auto}}
+#mtop,#mshade{display:none}
+@media (max-width:800px){
+ body{flex-direction:column}
+ #mtop{display:flex;align-items:center;gap:10px;position:fixed;top:0;left:0;right:0;z-index:40;background:var(--side);color:#fff;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;min-height:50px}
+ #mtop b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mtop button{background:#3a3d45;color:#fff;border:none;font-size:18px;padding:6px 12px;border-radius:8px}#mtop #mchat{font-size:14px}
+ aside{position:fixed;top:0;bottom:0;left:0;width:86vw;max-width:330px;height:100%;z-index:60;transform:translateX(-105%);transition:transform .2s;padding-top:env(safe-area-inset-top)}
+ body.menu aside{transform:none;box-shadow:0 0 40px #0006}body.menu #mshade{display:block;position:fixed;inset:0;z-index:55;background:#0005}
+ main{height:auto;min-height:100vh;padding:12px 12px calc(20px + env(safe-area-inset-bottom));padding-top:calc(62px + env(safe-area-inset-top))}
+ aside a{padding:10px 16px;font-size:15px}
+ .grid{grid-template-columns:1fr 1fr!important}.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ dialog{width:100vw;max-width:100vw;max-height:100%;height:100%;margin:0;border-radius:0;padding-top:env(safe-area-inset-top)}
+ input,select,textarea{font-size:16px}
+ h1{font-size:20px}
+}
+@media (max-width:480px){.grid{grid-template-columns:1fr!important}}
 @media print{aside,.bar,.noprint{display:none!important}main{padding:0;height:auto}body{background:#fff}}
 </style>
 </head>
 <body>
+<div id="mtop"><button onclick="document.body.classList.toggle('menu')" aria-label="Меню">☰</button><b id="mtitle">Учёт</b><button id="mchat" onclick="nav('chat')" style="display:none">Чат</button></div><div id="mshade" onclick="document.body.classList.remove('menu')"></div>
 <aside>
   <div class="brand" id="brand"></div>
   <div class="user" id="userbox"></div>
@@ -149,6 +180,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
 const APP_VER='2026.12', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
    ВИДЫ ДОКУМЕНТОВ
@@ -259,7 +291,8 @@ const Store = {
       if(!resp.ok) return false;
       const r=await resp.json();
       if(r.kat && this.kat && r.kat!==this.kat) katReload(); if(r.kat) this.kat=r.kat;
-      if(r.uv!==undefined){ if(this.uv!==undefined && r.uv!==this.uv) refreshMe(); this.uv=r.uv; }
+      if(r.uv!==undefined){ if(this.uv!==undefined && r.uv!==this.uv){ refreshMe(); if(Chat.on) Chat.loadUsers(); } this.uv=r.uv; }
+      if(r.chat!==undefined){ if(this.chatv!==undefined && r.chat!==this.chatv) Chat.pull(); this.chatv=r.chat; }
       if(!r.puts.length && !r.dels.length){ this.rev=r.rev; return true; }
       r.puts.forEach(({coll,obj})=>{ if(coll==='settings'){ const o={...obj}; delete o.id; S.settings=Object.assign(blankSettings(),o); return; }
         const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else { a.push(obj); try{ notifyNew(coll,obj,false); }catch(e){} } });
@@ -397,22 +430,25 @@ function toast(m,err){ const t=$('#toast'); t.textContent=m; t.className='toast 
 function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').innerHTML=body; $('#dlgF').innerHTML=foot||''; if(!$('#dlg').open) $('#dlg').showModal(); }
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
-  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик']]],
+  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['chat','Чат сотрудников']]],
   ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
-  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['contracts','Договоры с поставщиками'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
+  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам']]],
   ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
   ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){ if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; render(); $('#main').scrollTop=0; }
+function nav(v,arg){ if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
 const curUser = () => ME ? (ME.empId||'') : (localStorage.getItem('vzr_user')||'');
 function renderNav(){
   $('#nav').innerHTML = MENU.map(([g,its])=>{ const ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); return ok.length?`<div class="grp">${g}</div>`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join(''):''; }).join('');
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
-  $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="Чат-помощник (F2)">💬</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
+  $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="Чат-помощник (F2)">💬</button>':''}${Store.mode==='server'?'<button id="chatBtn" onclick="nav(\'chat\')" title="Чат сотрудников">Чат</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
    <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div><div class="mode copy"><a onclick="aboutDlg()">${APP_COPY}</a></div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
+  const mt=$('#mtitle'); if(mt) mt.textContent=(MENU.flatMap(g=>g[1]).find(x=>x[0]===view)||[,S.settings.company||'Учёт'])[1];
+  const mc=$('#mchat'); if(mc) mc.style.display=Store.mode==='server'&&ME?'':'none';
+  if(Chat.on) Chat.badge();
 }
 function render(){
   if(!ME) return;
@@ -420,7 +456,7 @@ function render(){
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
     'rep:settle':vSettle, 'rep:stock':vStock, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
-    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods};
+    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
   $('#dlServices').innerHTML = S.services.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -598,7 +634,7 @@ function renderDoc(){
       <td><input class="num" value="${l.qty}" onchange="D.lines[${i}].qty=num(this.value);renderDoc()"></td><td class="mut">${esc(it?.unit||'')}</td>
       ${priced?`<td><input class="num" value="${l.price}" onchange="D.lines[${i}].price=num(this.value);renderDoc()"></td><td class="n">${fmt(c.net)}</td><td class="n">${fmt(c.vat)}</td><td class="n"><b>${fmt(c.tot)}</b></td>`:''}
       <td class="n mut">${l.itemId?stockCell(l.itemId):''}</td><td><button class="sm del" onclick="D.lines.splice(${i},1);renderDoc()">✕</button></td></tr>`; });
-    h+=`</tbody></table></div><div class="bar" style="margin-top:8px"><button onclick="D.lines.push({itemId:'',qty:'',price:''});renderDoc()">+ Строка</button><button onclick="quickRef('items')">+ Новый товар</button>${D.type==='receipt'&&KAT()?`<button class="pri" onclick="rcptPick()">+ Из прайс-листа поставщика${sup(D.supplierId)?.priceSrc?' ('+esc(sup(D.supplierId).priceSrc)+')':''}</button>`:''}${scanBtn()}</div>`;
+    h+=`</tbody></table></div><div class="bar" style="margin-top:8px"><button onclick="D.lines.push({itemId:'',qty:'',price:''});renderDoc()">+ Строка</button><button onclick="quickRef('items')">+ Новый товар</button>${D.type==='receipt'&&sup(D.supplierId)?.goods?.length?'<button onclick="supListPick()">+ Из списка поставщика</button>':''}${D.type==='receipt'&&KAT()?`<button class="pri" onclick="rcptPick()">+ Из прайс-листа поставщика${sup(D.supplierId)?.priceSrc?' ('+esc(sup(D.supplierId).priceSrc)+')':''}</button>`:''}${scanBtn()}</div>`;
   }
   if(T.priced||D.type==='service'||(T.money&&D.curId)){ const t=docTotals(D);
     h+=`<div class="tot">${T.money?'':`<span>Без НДС: <b>${fmt(t.net)}</b></span><span>НДС ${D.vatRate}%: <b>${fmt(t.vat)}</b></span>`}<span>Итого: <b style="font-size:18px">${fmt(t.tot)} ${esc(S.settings.currency)}</b></span>${D.curId?`<span class="mut">(${fmt(t.cur)} ${esc(byId('currencies',D.curId)?.name||'')})</span>`:''}</div>`; }
@@ -1032,7 +1068,7 @@ function vNetwork(){
   <li>Вручную, без установки: положите рядом <b>Vzaimoraschety.html</b>, <b>server.py</b>, <b>katalog.js</b> и запустите <b>start_server.bat</b> (сервер работает, пока открыто окно).</li>
   <li>В окне появится адрес, например <b>http://192.168.1.10:8090</b>. На других компьютерах откройте его в браузере (Wi-Fi или кабель одной сети).</li>
   <li>Если раньше вели базу офлайн: на старом компьютере <i>Настройки → Сохранить копию в файл</i>, затем в сетевом режиме <i>Восстановить из файла</i>.</li></ol>
-  <p class="hint">Изменения других сотрудников появляются сразу (меньше секунды); каталог и курсы валют сервер обновляет сам. Если два человека одновременно правят один и тот же документ, сохранится последний вариант.</p></div>`;
+  <p class="hint">Изменения других сотрудников появляются сразу (меньше секунды); каталог и курсы валют сервер обновляет сам. Если два человека одновременно правят один и тот же документ, сохранится последний вариант.</p></div>${phoneBlock()}`;
 }
 function exportJSON(){ S.settings.lastBackup=new Date().toISOString(); save(); download(JSON.stringify(S,null,1), `uchet_backup_${today()}.json`, 'application/json'); toast('Копия сохранена'); render(); }
 function importJSON(f){ if(!f||!can('restore')) return; const r=new FileReader(); r.onload=()=>{ try{ const o=JSON.parse(r.result); if(!o.docs||!o.items) throw 0;
@@ -1895,9 +1931,11 @@ function permsOf(role){ return role==='admin' ? new Set(ALL_PERMS) : new Set(ROL
 const can = p => !!ME && (ME.role==='admin' || !!ME.perms?.has(p));
 function canView(v){ if(!ME) return false; if(isAdmin()||v==='account') return true;
   if(v==='users') return false;
+  if(v==='chat') return true;
   if(v==='cus:new') return canRef('customers');
   if(v==='sup:new') return canRef('suppliers');
   if(v==='contracts') return can('view:ref:contracts');
+  if(v==='sup:goods'||v==='sup:contacts') return can('view:ref:suppliers')||canRef('suppliers');
   if(v==='settings') return can('set:prices')||can('set:company')||can('set:server')||can('backup')||can('restore');
   if(v==='kpedit') return can('view:kp'); if(v==='kp:new') return can('kp:edit');
   return can('view:'+v); }
@@ -1938,7 +1976,7 @@ function authScreen(mode, msg){
    <label class="f">Пароль<input id="au_pw" type="password" autocomplete="${setup?'new-password':'current-password'}"></label>
    ${setup?'<label class="f">Пароль ещё раз<input id="au_pw2" type="password" autocomplete="new-password"></label><p class="hint">Не короче 6 символов. Запишите пароль: восстановить его нельзя, только назначить новый другим администратором.</p>':''}
    <div class="autherr" id="au_err">${esc(msg||'')}</div>
-   <button class="pri" type="submit" id="au_btn">${setup?'Создать и войти':'Войти'}</button>
+   <button class="pri" type="submit" id="au_btn">${setup?'Создать и войти':'Войти'}</button>${pkLoginBtn(mode)}
    ${lock?'<button type="button" onclick="authLogout()">Войти под другим пользователем</button>':''}<p class="hint" style="text-align:center;margin:10px 0 0">${APP_COPY}. Все права защищены.</p></form>`;
   el.style.display='flex'; setTimeout(()=>$(setup?'#au_name':lock?'#au_pw':'#au_login')?.focus(),30);
 }
@@ -1964,6 +2002,7 @@ function authDone(user, relock){
   localStorage.setItem('vzr_user',user.empId||'');
   if(relock && !same){ location.reload(); return; }
   authHide(); if(authWait){ const f=authWait; authWait=null; f(); } else if(S) render();
+  if(Store.mode==='server'&&!Chat.on) setTimeout(()=>Chat.init(),400);
 }
 async function authServer(){            // сетевой режим: до загрузки данных
   try{ const r=await fetch('api/me',{cache:'no-store'}); const j=await r.json(); if(r.ok&&j.user){ authDone(setRoles(j)); return; }
@@ -2040,7 +2079,7 @@ function normalizeRoles(saved){ const d=defaultRoles(), out={...d};
 const setRoles = j => { if(j&&j.roles) ROLES=normalizeRoles(j.roles); return j.user; };
 function vAccount(){ return `<h1>Мой профиль</h1><div class="card" style="max-width:520px"><p><b>${esc(ME.name)}</b> (${esc(ME.login)}) — ${esc(roleName(ME.role))}</p><p class="hint">${esc(roleDesc(ME.role))}</p>
   <div class="sec">Сменить пароль</div><label class="f">Текущий пароль<input type="password" id="pw_old" autocomplete="current-password"></label><label class="f">Новый пароль<input type="password" id="pw_new" autocomplete="new-password"></label><label class="f">Новый пароль ещё раз<input type="password" id="pw_new2" autocomplete="new-password"></label>
-  <div class="bar" style="margin-top:10px"><button class="pri" onclick="pwChange()">Сменить пароль</button><span class="sp"></span><button onclick="authLogout()">Выйти</button></div></div>`; }
+  <div class="bar" style="margin-top:10px"><button class="pri" onclick="pwChange()">Сменить пароль</button><span class="sp"></span><button onclick="authLogout()">Выйти</button></div>${pkAccount()}</div>`; }
 async function usrSave(id){
   const u={id:id||undefined, login:$('#us_login').value.trim(), name:$('#us_name').value.trim(), role:$('#us_role').value, empId:$('#us_emp').value, password:$('#us_pw').value, active:$('#us_act').checked};
   if(!/^[\w.\-@]{2,40}$/.test(u.login)) return toast('Логин: 2–40 символов — латинские буквы, цифры, точка, дефис',1);
@@ -2533,7 +2572,7 @@ function lotField(){ const c=cus(D.customerId), ls=(c?.lots||[]).filter(l=>l.lot
 let SA={cb:null,id:null};
 function supAdd(cb,id){
   if(!canRef('suppliers')) return noRight();
-  SA={cb:cb||null,id:id||null}; const o=id?sup(id):{};
+  const o=id?sup(id):{}; SA={cb:cb||null,id:id||null,contacts:JSON.parse(JSON.stringify(o.contacts||[])),goods:JSON.parse(JSON.stringify(o.goods||[]))};
   let d=$('#dlgS'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgS" class="dlgC"><div class="dh"><h3 id="dlgST"></h3><button onclick="$(\'#dlgS\').close()">✕</button></div><div class="db" id="dlgSB"></div><div class="df" id="dlgSF"></div></dialog>'); d=$('#dlgS'); }
   const f=(k,l,ph='')=>`<label class="f">${l}<input id="sa_${k}" value="${esc(o[k]||'')}" placeholder="${esc(ph)}"></label>`, K=KAT();
   $('#dlgST').textContent=id?'Поставщик: '+o.name:'Новый поставщик';
@@ -2541,7 +2580,7 @@ function supAdd(cb,id){
     <label class="f">Прайс-лист в каталоге<select id="sa_priceSrc"><option value="">— нет —</option>${K?Object.values(K.src).map(s=>`<option ${o.priceSrc===s.n?'selected':''}>${esc(s.n)}</option>`).join(''):''}</select></label>
     <label class="f">Цены прайса<select id="sa_priceCur"><option value="auto" ${o.priceCur!=='usd'?'selected':''}>как в прайсе (сумы с НДС, иначе USD × курс)</option><option value="usd" ${o.priceCur==='usd'?'selected':''}>всегда USD × курс</option></select></label>
     ${f('note','Примечание')}</div>
-   <p class="hint">Прайс-лист связывает поставщика с его позициями в каталоге: в приходе можно выбирать товары прямо из его прайса, а при обновлении прайса — обновить цены в номенклатуре.</p>`;
+   <p class="hint">Прайс-лист связывает поставщика с его позициями в каталоге: в приходе можно выбирать товары прямо из его прайса, а при обновлении прайса — обновить цены в номенклатуре.</p>${supExtraBox()}`; supExtraDraw();
   $('#dlgSF').innerHTML=`${id&&can('delref')?`<button class="del" onclick="$('#dlgS').close();refDel('suppliers','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="$('#dlgS').close()">Отмена</button><button class="pri" onclick="supSave()">${id?'Сохранить':'Добавить поставщика'}</button>`;
   if(!d.open) d.showModal(); setTimeout(()=>$('#sa_name')?.focus(),30);
 }
@@ -2550,6 +2589,7 @@ function supSave(){
   const dup=S.suppliers.find(s=>s.id!==SA.id&&(s.name.toLowerCase()===name.toLowerCase()||(v('inn')&&s.inn===v('inn'))));
   if(dup){ if(SA.id) return toast('Такой поставщик уже есть: '+dup.name,1); if(!confirm(`Такой поставщик уже есть: «${dup.name}». Выбрать его?`)) return; $('#dlgS').close(); if(SA.cb) SA.cb(dup); return; }
   const o=SA.id?sup(SA.id):{id:uid()}; o.name=name; ['inn','phone','contact','address','bank','account','mfo','contract','priceSrc','priceCur','note'].forEach(k=>{ const x=v(k); if(x) o[k]=x; else delete o[k]; });
+  supExtraSave(o);
   if(!SA.id) S.suppliers.push(o); save(); $('#dlgS').close(); toast(SA.id?'Поставщик сохранён':`Поставщик «${o.name}» добавлен`);
   if(SA.cb) SA.cb(o); else if(!$('#dlg').open) render(); }
 function homeSuppliers(){
@@ -2859,6 +2899,221 @@ function aboutDlg(){
    <p>Программа охраняется Законом Республики Узбекистан «Об авторском праве и смежных правах» и Гражданским кодексом Республики Узбекистан. Исключительные права принадлежат ООО «Mobiline West».</p>
    <p>Без письменного разрешения правообладателя запрещается копировать, продавать и передавать программу третьим лицам, изменять её, декомпилировать, удалять сведения об авторских правах и обходить защиту. Данные, которые вы вносите в программу, принадлежат вам.</p>
    <p class="hint">Полный текст — в файле LICENSE.txt в папке программы.</p>`, '<button class="pri" onclick="closeDlg()">Закрыть</button>'); }
+/* ============================================================
+   ПОСТАВЩИК: ЧТО ПОСТАВЛЯЕТ (товары, работы, услуги) И ОТВЕТСТВЕННЫЕ ПО НАПРАВЛЕНИЯМ
+   ============================================================ */
+const SDEPT = {net:'Сетевое оборудование', cctv:'Системы видеонаблюдения', skud:'СКУД (контроль доступа)', pc:'Компьютерная техника', parts:'Компьютерные комплектующие',
+  print:'Оргтехника и картриджи', soft:'Программное обеспечение', tel:'Телефония и АТС', power:'Электропитание (ИБП)', serv:'Работы и услуги',
+  acc:'Бухгалтерия и оплата', log:'Доставка и склад', boss:'Руководство', other:'Прочее'};
+const GKIND = {item:'Товар', work:'Работа', service:'Услуга'};
+const deptText = a => (a||[]).map(k=>SDEPT[k]||k).join(', ');
+function supExtraBox(){
+  return `<div class="sec">Ответственные лица поставщика по направлениям</div><div id="saCont"></div>
+   <div class="sec">Что поставляет: товары, работы, услуги</div><div id="saGoods"></div>`; }
+function supExtraDraw(){
+  const dsel=(c,i)=>`<details class="dpick"><summary>${c.dept?.length?esc(deptText(c.dept)):'<span class="mut">выбрать…</span>'}</summary><div>${Object.entries(SDEPT).map(([k,n])=>`<label class="chk"><input type="checkbox" ${c.dept?.includes(k)?'checked':''} onchange="supDept(${i},'${k}',this.checked)"> ${n}</label>`).join('')}</div></details>`;
+  const ci=(i,k,ph='',w='')=>`<input value="${esc(SA.contacts[i][k]||'')}" placeholder="${ph}" style="${w}" oninput="SA.contacts[${i}]['${k}']=this.value">`;
+  $('#saCont').innerHTML=`<div class="tw"><table class="lines"><thead><tr><th>ФИО</th><th>Должность</th><th style="width:26%">Направления</th><th>Телефон</th><th>E-mail / Telegram</th><th></th></tr></thead><tbody>
+   ${SA.contacts.map((c,i)=>`<tr><td>${ci(i,'name','Иванов Алишер')}</td><td>${ci(i,'pos','менеджер')}</td><td>${dsel(c,i)}</td><td>${ci(i,'phone','+998 ')}</td><td>${ci(i,'email','@telegram / почта')}</td><td><button class="sm del" onclick="SA.contacts.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Никого не добавлено</td></tr>'}</tbody></table></div>
+   <div class="bar" style="margin-top:6px"><button onclick="SA.contacts.push({name:'',pos:'',dept:[],phone:'',email:''});supExtraDraw()">+ Ответственное лицо</button></div>`;
+  const gi=(i,k,ph='',cls='')=>`<input class="${cls}" value="${esc(SA.goods[i][k]??'')}" placeholder="${ph}" ${k==='name'?`list="${SA.goods[i].kind==='item'?'dlItems':'dlServices'}"`:''} oninput="SA.goods[${i}]['${k}']=this.value">`;
+  $('#saGoods').innerHTML=`<div class="tw"><table class="lines"><thead><tr><th>Вид</th><th style="width:34%">Наименование</th><th>Направление</th><th>Ед.</th><th class="n">Цена</th><th>Примечание</th><th></th></tr></thead><tbody>
+   ${SA.goods.map((g,i)=>`<tr><td><select style="min-width:96px" onchange="SA.goods[${i}].kind=this.value;supExtraDraw()">${Object.entries(GKIND).map(([k,n])=>`<option value="${k}" ${g.kind===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'name','Коммутатор TP-Link…')}</td>
+     <td><select onchange="SA.goods[${i}].dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${g.dept===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'unit','шт')}</td><td>${gi(i,'price','0','num')}</td><td>${gi(i,'note','')}</td>
+     <td><button class="sm del" onclick="SA.goods.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Список пуст</td></tr>'}</tbody></table></div>
+   <div class="bar" style="margin-top:6px"><button onclick="SA.goods.push({kind:'item',name:'',unit:'шт',price:'',dept:'',note:''});supExtraDraw()">+ Товар</button><button onclick="SA.goods.push({kind:'work',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Работа</button><button onclick="SA.goods.push({kind:'service',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Услуга</button>
+   <span class="hint">Новые позиции при сохранении заносятся в номенклатуру (товары) или в справочник услуг (работы, услуги).</span></div>`; }
+function supDept(i,k,on){ const a=SA.contacts[i].dept||(SA.contacts[i].dept=[]); if(on&&!a.includes(k)) a.push(k); if(!on) a.splice(a.indexOf(k),1);
+  const s=document.querySelectorAll('#saCont details summary')[i]; if(s) s.innerHTML=a.length?esc(deptText(a)):'<span class="mut">выбрать…</span>'; }
+function supExtraSave(o){
+  o.contacts=SA.contacts.filter(c=>(c.name||'').trim()||(c.phone||'').trim()).map(c=>({name:(c.name||'').trim(),pos:(c.pos||'').trim(),dept:c.dept||[],phone:(c.phone||'').trim(),email:(c.email||'').trim()}));
+  if(!o.contacts.length) delete o.contacts;
+  o.goods=SA.goods.filter(g=>(g.name||'').trim()).map(g=>{ const name=g.name.trim(), x={kind:g.kind||'item',name,unit:(g.unit||'').trim(),price:num(g.price),dept:g.dept||'',note:(g.note||'').trim()};
+    if(x.kind==='item'){ let it=S.items.find(i=>i.name.toLowerCase()===name.toLowerCase());
+      if(!it&&canRef('items')){ it={id:uid(),name,unit:x.unit||'шт',sku:'',priceCash:0,priceBank:x.price,salePrice:0}; S.items.push(it); }
+      if(it){ x.itemId=it.id; if(!it.priceBank&&x.price) it.priceBank=x.price; } }
+    else { let sv=S.services.find(s=>s.name.toLowerCase()===name.toLowerCase());
+      if(!sv&&canRef('services')){ sv={id:uid(),name,cat:SDEPT[x.dept]||'',unit:x.unit||'усл',price:0}; S.services.push(sv); }
+      if(sv) x.serviceId=sv.id; }
+    return x; });
+  if(!o.goods.length) delete o.goods; }
+/* список поступающих товаров, работ и услуг по всем поставщикам */
+let sgF={q:'',sup:'',kind:'',dept:''};
+function vSupGoods(){
+  const q=sgF.q.toLowerCase(), rows=[];
+  sortBy(S.suppliers).forEach(s=>(s.goods||[]).forEach(g=>{ if(sgF.sup&&s.id!==sgF.sup||sgF.kind&&g.kind!==sgF.kind||sgF.dept&&g.dept!==sgF.dept) return; if(q&&!(g.name+' '+s.name+' '+(g.note||'')).toLowerCase().includes(q)) return; rows.push({s,g}); }));
+  const st=stock(), last=itemId=>{ const d=S.docs.filter(d=>d.type==='receipt'&&(d.lines||[]).some(l=>l.itemId===itemId)).sort((a,b)=>a.date<b.date?1:-1)[0]; return d?fd(d.date):''; };
+  const sel=(k,o,all)=>`<select onchange="sgF.${k}=this.value;render()"><option value="">${all}</option>${o.map(([v,n])=>`<option value="${v}" ${sgF[k]===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+  return `<h1>Поступающие товары, работы и услуги</h1><div class="bar">${canRef('suppliers')?'<button class="pri" onclick="supGoodsAdd()">+ Добавить позицию поставщику</button>':''}<input type="search" placeholder="Поиск…" value="${esc(sgF.q)}" onchange="sgF.q=this.value;render()">
+   ${sel('sup',sortBy(S.suppliers).map(s=>[s.id,s.name]),'Все поставщики')}${sel('kind',Object.entries(GKIND),'Товары, работы, услуги')}${sel('dept',Object.entries(SDEPT),'Все направления')}<span class="sp"></span><button onclick="csvTable('rep','postupleniya')">Excel</button></div>
+   <div class="tw"><table id="rep"><thead><tr><th>Поставщик</th><th>Вид</th><th>Наименование</th><th>Направление</th><th>Ед.</th><th class="n">Цена</th><th class="n">Остаток</th><th>Посл. приход</th><th>Ответственный</th></tr></thead><tbody>
+   ${rows.map(({s,g})=>{ const who=(s.contacts||[]).find(c=>c.dept?.includes(g.dept)); return `<tr class="click" data-ref="suppliers:${s.id}" onclick="supAdd(null,'${s.id}')"><td>${esc(s.name)}</td><td><span class="tag">${GKIND[g.kind]}</span></td><td>${esc(g.name)}${g.note?`<div class="mut">${esc(g.note)}</div>`:''}</td><td class="mut">${esc(SDEPT[g.dept]||'')}</td><td>${esc(g.unit||'')}</td><td class="n">${g.price?fmt(g.price):''}</td><td class="n">${g.itemId&&st[g.itemId]?fq(st[g.itemId].good):''}</td><td class="mut">${g.itemId?last(g.itemId):''}</td><td>${who?esc(who.name)+(who.phone?`<div class="mut">${esc(who.phone)}</div>`:''):''}</td></tr>`; }).join('')||'<tr><td colspan="9" class="mut">Список пуст. Откройте поставщика и добавьте, что он поставляет.</td></tr>'}</tbody></table></div>`; }
+function supGoodsAdd(){ const id=sgF.sup||(S.suppliers.length===1?S.suppliers[0].id:''); if(!id){ toast('Выберите поставщика в фильтре или откройте его карточку'); return; } supAdd(null,id); setTimeout(()=>{ SA.goods.push({kind:'item',name:'',unit:'шт',price:'',dept:'',note:''}); supExtraDraw(); $('#saGoods')?.scrollIntoView({block:'center'}); },60); }
+/* ответственные лица всех поставщиков по направлениям */
+let scF={q:'',dept:''};
+function vSupContacts(){
+  const q=scF.q.toLowerCase(), rows=[];
+  sortBy(S.suppliers).forEach(s=>(s.contacts||[]).forEach(c=>{ if(scF.dept&&!c.dept?.includes(scF.dept)) return; if(q&&!(c.name+' '+s.name+' '+c.phone+' '+deptText(c.dept)).toLowerCase().includes(q)) return; rows.push({s,c}); }));
+  const tel=p=>p?`<a href="tel:${esc(p.replace(/[^\d+]/g,''))}" onclick="event.stopPropagation()">${esc(p)}</a>`:'';
+  const em=e=>!e?'':e.startsWith('@')?`<a href="https://t.me/${esc(e.slice(1))}" target="_blank" onclick="event.stopPropagation()">${esc(e)}</a>`:e.includes('@')?`<a href="mailto:${esc(e)}" onclick="event.stopPropagation()">${esc(e)}</a>`:esc(e);
+  return `<h1>Ответственные лица поставщиков</h1><div class="bar"><input type="search" placeholder="ФИО, поставщик, телефон…" value="${esc(scF.q)}" onchange="scF.q=this.value;render()">
+   <select onchange="scF.dept=this.value;render()"><option value="">Все направления</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${scF.dept===k?'selected':''}>${n}</option>`).join('')}</select><span class="sp"></span><button onclick="csvTable('rep','kontakty_postavshikov')">Excel</button></div>
+   <div class="tw"><table id="rep"><thead><tr><th>Поставщик</th><th>ФИО</th><th>Должность</th><th>Отвечает за</th><th>Телефон</th><th>E-mail / Telegram</th></tr></thead><tbody>
+   ${rows.map(({s,c})=>`<tr class="click" data-ref="suppliers:${s.id}" onclick="supAdd(null,'${s.id}')"><td>${esc(s.name)}</td><td><b>${esc(c.name)}</b></td><td>${esc(c.pos||'')}</td><td>${(c.dept||[]).map(k=>`<span class="tag">${esc(SDEPT[k]||k)}</span>`).join(' ')}</td><td>${tel(c.phone)}</td><td>${em(c.email)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Нет ответственных лиц. Добавьте их в карточке поставщика.</td></tr>'}</tbody></table></div>`; }
+/* в приходе: добавить из списка поставщика */
+function supListPick(){
+  const s=sup(D.supplierId); if(!s) return toast('Сначала выберите поставщика',1); const L=(s.goods||[]).filter(g=>g.kind==='item'&&g.itemId&&itm(g.itemId));
+  if(!L.length) return toast('У поставщика нет товаров в списке — добавьте их в карточке поставщика',1);
+  let d=$('#dlgP2'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgP2"><div class="dh"><h3 id="dlgP2T"></h3><button onclick="$(\'#dlgP2\').close()">✕</button></div><div class="db" id="dlgP2B"></div><div class="df"><button onclick="$(\'#dlgP2\').close()">Готово</button></div></dialog>'); d=$('#dlgP2'); }
+  $('#dlgP2T').textContent='Что поставляет: '+s.name;
+  $('#dlgP2B').innerHTML=`<div class="tw"><table><thead><tr><th>Товар</th><th>Направление</th><th class="n">Цена</th><th class="n">Кол-во</th><th></th></tr></thead><tbody>${L.map((g,i)=>`<tr><td>${esc(g.name)}</td><td class="mut">${esc(SDEPT[g.dept]||'')}</td><td class="n">${fmt(g.price||autoPrice(g.itemId))}</td><td class="n"><input class="num" id="slq${i}" value="1" style="width:70px"></td><td><button class="sm pri" onclick="supListAdd('${g.itemId}',${num(g.price)},num($('#slq${i}').value))">В приход</button></td></tr>`).join('')}</tbody></table></div>`;
+  if(!d.open) d.showModal(); }
+function supListAdd(itemId,price,qty){ if(!qty) return; const ex=D.lines.find(l=>l.itemId===itemId);
+  if(ex) ex.qty=num(ex.qty)+qty; else { const e=D.lines.findIndex(l=>!l.itemId), row={itemId,qty,price:price||autoPrice(itemId)}; if(e>=0) D.lines[e]=row; else D.lines.push(row); }
+  renderDoc(); toast(itm(itemId).name+' × '+qty); }
+
+/* ============================================================
+   ВНУТРЕННИЙ ЧАТ СОТРУДНИКОВ (сетевой режим): общий канал, личные сообщения, файлы
+   ============================================================ */
+const Chat = {
+  on:false, users:[], msgs:{}, lastId:0, ev:0, room:'all', unread:{}, drafts:{}, read:{}, more:{},
+  key(){ return 'vzr_chat_read_'+(ME?.id||''); },
+  async loadUsers(){ try{ this.users=await (await fetch('api/chat/users',{cache:'no-store'})).json(); this.uAt=Date.now(); }catch(e){} },
+  dm(uid){ return 'dm:'+[ME.id,uid].sort().join(':'); },
+  peer(room){ if(room==='all') return null; const [,a,b]=room.split(':'); return a===ME.id?b:a; },
+  title(room){ if(room==='all') return 'Общий чат'; const u=this.users.find(x=>x.id===this.peer(room)); return u?u.name:'Сотрудник'; },
+  uname(id){ return id===ME?.id?'Вы':(this.users.find(u=>u.id===id)?.name||'Сотрудник'); },
+  async init(){
+    if(Store.mode!=='server'||!ME) return; this.on=true;
+    try{ this.read=JSON.parse(localStorage.getItem(this.key())||'{}'); }catch(e){ this.read={}; }
+    await this.loadUsers();
+    await this.fetch(0,true); this.badge(); },
+  async fetch(after,first){
+    try{ const r=await (await fetch(`api/chat/list?after=${after}&ev=${this.ev}&limit=${first?400:200}`,{cache:'no-store'})).json(); if(!r.msgs) return [];
+      (r.dels||[]).forEach(id=>Object.values(this.msgs).forEach(a=>{ const m=a.find(x=>x.id===id); if(m){ m.deleted=true; delete m.text; delete m.file; } }));
+      const fresh=[]; r.msgs.forEach(m=>{ const a=this.msgs[m.room]||(this.msgs[m.room]=[]); if(!a.some(x=>x.id===m.id)){ a.push(m); fresh.push(m); } this.lastId=Math.max(this.lastId,m.id); });
+      if(first) Object.keys(this.msgs).forEach(k=>this.more[k]=this.msgs[k].length>=20);
+      this.ev=r.ev; this.count(); return fresh; }catch(e){ return []; } },
+  async pull(){
+    if(!this.on) return; const fresh=await this.fetch(this.lastId);
+    const seeing=room=>view==='chat'&&this.room===room&&document.visibilityState==='visible';
+    fresh.filter(m=>m.user!==ME.id).forEach(m=>{ if(seeing(m.room)) this.markRead(m.room); else this.notify(m); });
+    if(view==='chat') this.draw(); this.badge();
+    if(fresh.some(m=>!this.users.some(u=>u.id===m.user))) await this.loadUsers(); },
+  count(){ this.unread={}; Object.entries(this.msgs).forEach(([room,a])=>{ const r=this.read[room]||0; this.unread[room]=a.filter(m=>m.id>r&&m.user!==ME.id&&!m.deleted).length; }); },
+  total(){ return Object.values(this.unread).reduce((a,b)=>a+b,0); },
+  markRead(room){ const a=this.msgs[room]||[]; if(!a.length) return; this.read[room]=Math.max(this.read[room]||0,a[a.length-1].id); try{ localStorage.setItem(this.key(),JSON.stringify(this.read)); }catch(e){} this.count(); this.badge(); },
+  badge(){ const n=this.total(); const bd=n?`<i class="cbadge">${n>99?'99+':n}</i>`:''; const b=$('#chatBtn'); if(b) b.innerHTML='Чат'+bd; const mc=$('#mchat'); if(mc) mc.innerHTML='Чат'+bd;
+    const a=document.querySelector(`#nav a[onclick="nav('chat')"]`); if(a){ a.querySelector('.cbadge')?.remove(); if(n) a.insertAdjacentHTML('beforeend',`<i class="cbadge">${n}</i>`); }
+    document.title=(n?`(${n}) `:'')+document.title.replace(/^\(\d+\+?\) /,''); },
+  notify(m){ const who=this.uname(m.user), txt=m.file?'📎 '+m.file.name+(m.text?' — '+m.text:''):m.text, where=m.room==='all'?'Общий чат':'лично';
+    beepChat(); toast(`💬 ${who} (${where}): ${txt.slice(0,80)}`);
+    try{ if('Notification' in window&&Notification.permission==='granted'&&document.visibilityState!=='visible'){ const n=new Notification(`${who} — ${where}`,{body:txt.slice(0,160),tag:'chat'+m.room}); n.onclick=()=>{ window.focus(); Chat.room=m.room; nav('chat'); n.close(); }; } }catch(e){} },
+  open(room){ this.room=room; this.mobileRoom=true; this.markRead(room); if(view!=='chat') nav('chat'); else render(); setTimeout(()=>$('#chatIn')?.focus(),30); },
+  async send(){ const t=$('#chatIn'), text=(t?.value||'').trim(); if(!text) return; t.value=''; this.drafts[this.room]='';
+    const r=await fetch('api/chat/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:this.room,text})}); if(!r.ok){ t.value=text; return toast(((await r.json().catch(()=>({}))).error)||'Не отправлено',1); }
+    await this.pull(); this.markRead(this.room); },
+  async upload(files){ for(const f of files){ if(f.size>50e6){ toast(f.name+': больше 50 МБ',1); continue; } toast('Отправляю '+f.name+'…');
+      const r=await fetch('api/chat/file',{method:'POST',headers:{'X-File-Name':encodeURIComponent(f.name),'X-Room':encodeURIComponent(this.room),'Content-Type':f.type||'application/octet-stream'},body:f});
+      if(!r.ok) toast(((await r.json().catch(()=>({}))).error)||'Файл не отправлен',1); }
+    await this.pull(); this.markRead(this.room); },
+  pick(){ const i=document.createElement('input'); i.type='file'; i.multiple=true; i.onchange=()=>this.upload([...i.files]); i.click(); },
+  async del(id){ if(!confirm('Удалить сообщение у всех?')) return; const r=await fetch('api/chat/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})}); if(!r.ok) return toast(((await r.json().catch(()=>({}))).error)||'Ошибка',1); await this.pull(); },
+  async older(){ const a=this.msgs[this.room]||[]; const r=await (await fetch(`api/chat/list?room=${encodeURIComponent(this.room)}&before=${a[0]?.id||0}&limit=100`)).json();
+    this.msgs[this.room]=[...r.msgs.filter(m=>!a.some(x=>x.id===m.id)),...a]; this.more[this.room]=r.msgs.length>=100; this.draw(true); },
+  msgHTML(m,prev){ const mine=m.user===ME.id, d=new Date(m.ts*1000), day=d.toLocaleDateString('ru-RU'), pday=prev?new Date(prev.ts*1000).toLocaleDateString('ru-RU'):'';
+    const sep=day!==pday?`<div class="cday">${day===new Date().toLocaleDateString('ru-RU')?'Сегодня':day}</div>`:'';
+    const same=prev&&prev.user===m.user&&day===pday&&m.ts-prev.ts<300;
+    let body=m.deleted?'<i class="mut">сообщение удалено</i>':'';
+    if(!m.deleted){ if(m.file){ const u='api/chat/file/'+m.file.id; body+=(m.file.type||'').startsWith('image/')?`<a href="${u}" target="_blank"><img class="cimg" src="${u}" alt="${esc(m.file.name)}" loading="lazy"></a><br><a href="${u}?dl=1" class="cfile">⬇ ${esc(m.file.name)}</a>`:`<a href="${u}?dl=1" class="cfile">📎 ${esc(m.file.name)} <span class="mut">${m.file.size<1048576?Math.max(1,Math.round(m.file.size/1024))+' КБ':(m.file.size/1048576).toFixed(1)+' МБ'}</span></a>`; }
+      if(m.text) body+=(m.file?'<br>':'')+esc(m.text).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g,'<br>'); }
+    return `${sep}<div class="cmsg ${mine?'me':''} ${same?'same':''}">${same?'':`<div class="cwho">${esc(this.uname(m.user))}</div>`}<div class="cbub">${body}<span class="ctime">${d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}${(mine||isAdmin())&&!m.deleted?` <a class="cdel" title="Удалить" onclick="Chat.del(${m.id})">✕</a>`:''}</span></div></div>`; },
+  draw(keepTop){ const box=$('#chatMsgs'); if(!box) return; const a=this.msgs[this.room]||[], atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<80, h0=box.scrollHeight;
+    box.innerHTML=(this.more[this.room]?'<div class="cday"><button class="sm" onclick="Chat.older()">Показать более ранние</button></div>':'')+(a.map((m,i)=>this.msgHTML(m,a[i-1])).join('')||'<p class="mut" style="text-align:center;margin-top:40px">Сообщений пока нет — напишите первым.</p>');
+    if(keepTop) box.scrollTop=box.scrollHeight-h0; else if(atBottom||!this._drawn) box.scrollTop=box.scrollHeight; this._drawn=true;
+    const L=$('#chatRooms'); if(L) L.innerHTML=this.roomsHTML(); if(view==='chat'&&document.visibilityState==='visible') this.markRead(this.room); },
+  roomsHTML(){ const last=room=>{ const a=this.msgs[room]||[]; const m=a[a.length-1]; return m?(m.deleted?'':m.file?'📎 '+m.file.name:m.text).slice(0,40):''; };
+    const item=(room,name,sub)=>`<a class="${this.room===room?'on':''}" onclick="Chat.open('${room}')"><b>${esc(name)}</b>${this.unread[room]?`<i class="cbadge">${this.unread[room]}</i>`:''}<small>${esc(sub||last(room)||'')}</small></a>`;
+    const others=this.users.filter(u=>u.id!==ME.id).map(u=>({u,room:this.dm(u.id)})).sort((x,y)=>((this.msgs[y.room]||[]).at(-1)?.id||0)-((this.msgs[x.room]||[]).at(-1)?.id||0)||x.u.name.localeCompare(y.u.name));
+    return item('all','👥 Общий чат','все сотрудники')+'<div class="grp">Личные сообщения</div>'+others.map(({u,room})=>item(room,u.name,last(room)||roleName(u.role))).join(''); }
+};
+function beepChat(){ try{ const a=new AudioContext(), o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; g.gain.value=.08; o.connect(g); g.connect(a.destination); o.start(); o.frequency.setValueAtTime(660,a.currentTime+.09); setTimeout(()=>{o.stop();a.close();},180); }catch(e){} }
+function vChat(){
+  if(Store.mode!=='server') return `<h1>Чат сотрудников</h1><div class="card"><p>Чат работает в сетевом режиме: все сотрудники подключены к одному серверу учёта. Сейчас программа открыта в офлайн-режиме (база только на этом компьютере).</p></div>`;
+  if(!Chat.on){ Chat.init().then(()=>view==='chat'&&render()); return '<h1>Чат сотрудников</h1><p class="mut">Загрузка…</p>'; }
+  if(Date.now()-(Chat.uAt||0)>30000) Chat.loadUsers().then(()=>view==='chat'&&Chat.draw());
+  setTimeout(()=>{ Chat._drawn=false; Chat.draw(); const t=$('#chatIn'); if(t){ t.value=Chat.drafts[Chat.room]||''; if(!('ontouchstart' in window)) t.focus(); } },0);
+  const ask='Notification' in window&&Notification.permission==='default'?`<div class="hint" style="margin-bottom:6px"><button class="sm" onclick="Notification.requestPermission().then(()=>render())">Включить уведомления о сообщениях</button></div>`:'';
+  return `<h1>Чат сотрудников</h1>${ask}<div class="chat ${Chat.mobileRoom?'room':''}" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');Chat.upload([...event.dataTransfer.files])">
+   <div class="crooms" id="chatRooms">${Chat.roomsHTML()}</div>
+   <div class="cmain"><div class="chead"><button class="sm cback" onclick="Chat.mobileRoom=false;render()">←</button><b>${esc(Chat.title(Chat.room))}</b></div><div class="cmsgs" id="chatMsgs"></div>
+    <div class="cin"><button title="Прикрепить файл" onclick="Chat.pick()">📎</button><textarea id="chatIn" rows="1" placeholder="Сообщение…" title="Enter — отправить, Shift+Enter — новая строка. Файлы: 📎, перетащить сюда или вставить Ctrl+V"
+     oninput="Chat.drafts[Chat.room]=this.value;this.style.height='auto';this.style.height=Math.min(this.scrollHeight,160)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();Chat.send()}"
+     onpaste="const f=[...(event.clipboardData?.files||[])];if(f.length){event.preventDefault();Chat.upload(f)}"></textarea><button class="pri" onclick="Chat.send()">➤</button></div></div></div>`; }
+
+/* ============================================================
+   ВХОД ПО FACE ID / TOUCH ID / WINDOWS HELLO (WebAuthn, ключи-passkey) И ПОДКЛЮЧЕНИЕ ТЕЛЕФОНА
+   ============================================================ */
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)), c=>c.charCodeAt(0));
+const isIPHost = () => /^(\d+\.){3}\d+$|^\[|:/.test(location.hostname);
+const pkOK = () => Store.mode==='server' && !!window.PublicKeyCredential && isSecureContext && location.protocol==='https:' && !isIPHost();
+const bioName = () => /iPhone|iPad/.test(navigator.userAgent)?'Face ID / Touch ID':/Macintosh/.test(navigator.userAgent)?'Touch ID':/Windows/.test(navigator.userAgent)?'Windows Hello':'отпечаток / лицо';
+const devName = () => { const u=navigator.userAgent; return (/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Android/.test(u)?'Android':/Macintosh/.test(u)?'Mac':/Windows/.test(u)?'Windows':'Устройство')+(/Edg\//.test(u)?' · Edge':/Chrome\//.test(u)?' · Chrome':/Safari\//.test(u)?' · Safari':''); };
+async function pkPost(url,body){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||'Ошибка '+r.status); return j; }
+const pkErr = e => e?.name==='NotAllowedError'?'Отменено или время ожидания истекло':e?.name==='InvalidStateError'?'Это устройство уже добавлено':e?.name==='SecurityError'?'Face ID работает только по защищённому адресу с именем (https://uchet.local:8443)':(e?.message||String(e));
+async function pkRegister(){
+  if(!pkOK()) return toast('Откройте программу по защищённому адресу https://'+(SECURE?.name||'uchet.local')+':'+(SECURE?.https||8443)+' — см. Настройки → Сеть',1);
+  try{ const b=await pkPost('api/passkey/reg/begin'); if(!b.crypto) throw new Error('На сервере нет библиотеки cryptography — переустановите сервер');
+    const c=await navigator.credentials.create({publicKey:{challenge:unb64u(b.challenge), rp:{name:'Учёт Mobiline West', id:location.hostname},
+      user:{id:unb64u(b.user.id), name:b.user.name, displayName:b.user.displayName}, pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform', userVerification:'required', residentKey:'preferred', requireResidentKey:false},
+      excludeCredentials:b.exclude.map(id=>({type:'public-key',id:unb64u(id)})), attestation:'none', timeout:90000}});
+    await pkPost('api/passkey/reg/finish',{id:c.id, clientDataJSON:b64u(c.response.clientDataJSON), attestationObject:b64u(c.response.attestationObject), name:devName()});
+    try{ localStorage.setItem('vzr_pk_login',ME.login); }catch(e){}
+    toast(bioName()+' подключён: теперь можно входить без пароля'); PKLIST=null; render();
+  }catch(e){ toast(pkErr(e),1); } }
+async function pkLogin(mode){
+  const err=m=>{ const el=$('#au_err'); if(el) el.textContent=m; };
+  try{ const login=($('#au_login')?.value||'').trim()||(()=>{ try{ return localStorage.getItem('vzr_pk_login')||''; }catch(e){ return ''; } })();
+    const b=await pkPost('api/passkey/login/begin',{login});
+    if(login&&!b.allow.length) return err('Для «'+login+'» вход по '+bioName()+' не включён. Войдите паролем, затем «Мой профиль» → «Включить вход по '+bioName()+'».');
+    const c=await navigator.credentials.get({publicKey:{challenge:unb64u(b.challenge), rpId:location.hostname, userVerification:'required', timeout:90000,
+      allowCredentials:b.allow.map(id=>({type:'public-key',id:unb64u(id),transports:['internal','hybrid']}))}});
+    const j=await pkPost('api/passkey/login/finish',{id:c.id, clientDataJSON:b64u(c.response.clientDataJSON), authenticatorData:b64u(c.response.authenticatorData), signature:b64u(c.response.signature), userHandle:c.response.userHandle?b64u(c.response.userHandle):''});
+    try{ localStorage.setItem('vzr_pk_login',j.user.login); }catch(e){}
+    authDone(setRoles(j), mode==='lock');
+  }catch(e){ err(pkErr(e)); } }
+function pkLoginBtn(mode){ if(!pkOK()||mode==='setup') return ''; return `<button type="button" class="pkbtn" onclick="pkLogin('${mode}')">${/iPhone|iPad|Macintosh/.test(navigator.userAgent)?'':'🔐 '}Войти по ${bioName()}</button>`; }
+let PKLIST=null;
+function pkAccount(){
+  if(Store.mode!=='server') return ''; secureLoad();
+  if(!pkOK()) return `<div class="sec">Вход по Face ID / Windows Hello</div><p class="hint">Работает в сетевом режиме, когда программа открыта по защищённому адресу <b>https://${esc(SECURE?.name||'uchet.local')}:${SECURE?.https||8443}</b> (сейчас: ${esc(location.origin)}). Как подключить телефон и компьютеры — «Настройки → Сеть», раздел «Телефон и Face ID».</p>`;
+  if(PKLIST===null){ fetch('api/passkey/list').then(r=>r.json()).then(l=>{ PKLIST=l; if(view==='account') render(); }).catch(()=>{}); }
+  const L=PKLIST||[];
+  return `<div class="sec">Вход по ${bioName()}</div>${L.length?`<table><tbody>${L.map(k=>`<tr><td>🔐 ${esc(k.name)}<div class="mut">добавлен ${new Date(k.created*1000).toLocaleDateString('ru-RU')}${k.used?', последний вход '+new Date(k.used*1000).toLocaleString('ru-RU'):''}</div></td><td class="n"><button class="sm del" onclick="pkDel('${k.id}')">Отключить</button></td></tr>`).join('')}</tbody></table>`:'<p class="hint">Пока не подключено ни одного устройства.</p>'}
+   <div class="bar" style="margin-top:8px"><button class="pri" onclick="pkRegister()">Включить вход по ${bioName()} на этом устройстве</button></div>
+   <p class="hint">Отпечаток или лицо не покидают устройство: телефон или компьютер хранит секретный ключ и подтверждает вход подписью. Если устройство потеряно — отключите его здесь или попросите администратора.</p>`; }
+async function pkDel(id){ if(!confirm('Отключить вход по этому устройству?')) return; await pkPost('api/passkey/delete',{id}).catch(e=>toast(e.message,1)); PKLIST=null; render(); }
+/* сведения о защищённом адресе */
+let SECURE=null;
+function secureLoad(){ if(Store.mode!=='server'||SECURE) return; fetch('api/secure').then(r=>r.json()).then(j=>{ SECURE=j; if(['network','account'].includes(view)) render(); }).catch(()=>{}); }
+function phoneBlock(){
+  if(Store.mode!=='server') return `<h2>Телефон (iPhone) и Face ID</h2><div class="card"><p>Мобильное приложение и вход по Face ID работают в сетевом режиме — сначала установите сервер (см. выше).</p></div>`;
+  secureLoad(); const s=SECURE; if(!s) return '<h2>Телефон (iPhone) и Face ID</h2><p class="mut">Загрузка…</p>';
+  if(!s.crypto||!s.https) return `<h2>Телефон (iPhone) и Face ID</h2><div class="card warnbox">На сервере не включён защищённый адрес (HTTPS): нет библиотеки <b>cryptography</b>. Запустите установщик сервера ещё раз (или «УСТАНОВИТЬ_СЕРВЕР.bat») — он её поставит.</div>`;
+  const ip=(s.ips||[])[0]||location.hostname, caUrl=`http://${ip}:${s.http}/ca.crt`, appUrl=`https://${s.name}:${s.https}`, own=(S.settings.pubHost||'').trim();
+  const qr=t=>{ try{ return QR.svg(t,3,'#000'); }catch(e){ return ''; } };
+  return `<h2>Телефон (iPhone) и Face ID</h2><div class="card">
+   <p>Программа открывается на iPhone как обычное приложение (значок на экране «Домой», без адресной строки Safari) со всеми разделами: документы, склад, должники, КП, чат. Вход — по Face ID. Телефон должен быть в Wi-Fi офиса (из дома — через VPN к офисной сети).</p>
+   <div class="phsteps"><div><div class="qrbox">${qr(caUrl)}</div><b>1. Сертификат</b><p>Наведите камеру iPhone на код → Safari → «Разрешить». Затем <i>Настройки → Профиль загружен → Установить</i>, и <i>Настройки → Основные → Об этом устройстве → Доверие сертификатам</i> → включить «Uchet Mobiline West CA».</p><a href="${caUrl}">${esc(caUrl)}</a></div>
+   <div><div class="qrbox">${qr(appUrl)}</div><b>2. Приложение</b><p>Наведите камеру на этот код → войдите логином и паролем → кнопка «Поделиться» ⬆ → <i>«На экран "Домой"»</i>. На экране появится значок «Учёт MW».</p><a href="${appUrl}">${esc(appUrl)}</a></div>
+   <div><div class="qrbox" style="font-size:54px;line-height:150px;text-align:center">🔐</div><b>3. Face ID</b><p>В приложении: меню ☰ → «Мой профиль» → <i>«Включить вход по Face ID»</i>. Дальше вход — одним взглядом.</p></div></div>
+   <div class="sec">Компьютеры (Windows Hello)</div><p class="hint">Программа на рабочих местах (MobilineUchet-Client-Setup.exe) сама устанавливает сертификат и открывается по защищённому адресу — тогда в «Мой профиль» можно включить вход по Windows Hello (лицо, отпечаток или PIN).</p>
+   <div class="sec">Своё имя сервера (необязательно)</div><p class="hint">Имя <b>${esc(s.name)}</b> работает в локальной сети само. Если у вас есть домен (например uchet.mobiline.uz, указывающий на этот сервер), впишите его — после перезапуска сервера сертификат включит и его.</p>
+   ${can('set:server')?`<div class="grid"><label class="f">Домен сервера<input value="${esc(own)}" placeholder="uchet.example.uz" onchange="S.settings.pubHost=this.value.trim().toLowerCase();save()"></label></div>`:''}
+   <p class="hint">Адреса сервера: ${(s.names||[]).map(n=>esc(n)).join(', ')} · ${(s.ips||[]).join(', ')}. Защищённый порт ${s.https}.</p></div>`; }
+
 /* ============================================================
    СТАРТ
    ============================================================ */

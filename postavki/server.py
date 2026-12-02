@@ -26,8 +26,33 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import netsec  # noqa: E402  (HTTPS, имя uchet.local, вход по Face ID)
+
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
+CHAT_DIR = HERE / "chat_files"          # файлы из внутреннего чата
+CHAT_MAX = 50_000_000
+CERT_DIR = HERE / "certs"                # сертификаты HTTPS (создаются сами)
+HTTP_PORT, HTTPS_PORT = 8090, 0
+STATIC = {"/manifest.webmanifest": "application/manifest+json", "/sw.js": "application/javascript; charset=utf-8",
+          "/icon-180.png": "image/png", "/icon-192.png": "image/png", "/icon-512.png": "image/png"}
+CHAL = {}                                 # вызовы WebAuthn: challenge -> (user_id | None, срок)
+CHAL_LOCK = threading.Lock()
+
+
+def chal_put(ch, uid):
+    with CHAL_LOCK:
+        now = time.time()
+        for k in [k for k, v in CHAL.items() if v[1] < now]:
+            CHAL.pop(k, None)
+        CHAL[ch] = (uid, now + 180)
+
+
+def chal_take(ch, uid):
+    with CHAL_LOCK:
+        v = CHAL.pop(str(ch or ""), None)
+    return bool(v) and v[1] > time.time() and v[0] == uid
 COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes", "contracts"}
 # ---------- Права (те же названия, что в программе: Сервис → Пользователи и права) ----------
 DOC_TYPES = ["receipt", "return", "payment", "refund", "opening", "service", "sale", "creturn", "cpay", "copening",
@@ -55,7 +80,7 @@ SET_FIELDS = {
     "set:company": {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
-    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken"},
+    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
     "set:prices": {"catRate", "catMarkup", "kpPrices", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
@@ -77,11 +102,17 @@ class Store:
             CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, login TEXT UNIQUE COLLATE NOCASE, name TEXT, role TEXT,
                 emp_id TEXT, salt TEXT, hash TEXT, active INTEGER DEFAULT 1, created REAL);
             CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT, expires REAL);
+            CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, user_id TEXT, text TEXT,
+                file TEXT, fname TEXT, fsize INTEGER, ftype TEXT, ts REAL, deleted INTEGER DEFAULT 0);
+            CREATE INDEX IF NOT EXISTS chat_room ON chat(room, id);
+            CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user_id TEXT, data TEXT, name TEXT, created REAL, used REAL);
         """)
         self.db.commit()
         self.cur_rev = self.rev()
         r = self.db.execute("SELECT v FROM meta WHERE k='catalog'").fetchone()
         self.kat_ver = (json.loads(r[0]) or {}).get("ver", 0) if r else 0
+        self.chat_ver = 1                  # растёт при каждом событии чата (новое сообщение или удаление)
+        self.chat_dels = []                # [(версия, id удалённого сообщения)] — последние удаления
 
     def rev(self):
         row = self.db.execute("SELECT MAX(rev) FROM obj").fetchone()
@@ -101,9 +132,10 @@ class Store:
     def changes(self, since, wait=0):
         """Изменения после ревизии since. wait>0 — «долгий опрос»: ждём до wait секунд, пока что-то не изменится."""
         if wait > 0 and self.cur_rev <= since:
-            kat, uv = self.kat_ver, getattr(self, "users_ver", 0)
+            kat, uv, cv = self.kat_ver, getattr(self, "users_ver", 0), self.chat_ver
             with self.changed:
-                self.changed.wait_for(lambda: self.cur_rev > since or self.kat_ver != kat or getattr(self, "users_ver", 0) != uv, timeout=wait)
+                self.changed.wait_for(lambda: self.cur_rev > since or self.kat_ver != kat or getattr(self, "users_ver", 0) != uv
+                                      or self.chat_ver != cv, timeout=wait)
         with self.lock:
             puts, dels = [], []
             for coll, oid, js, deleted in self.db.execute("SELECT coll, id, json, deleted FROM obj WHERE rev > ? ORDER BY rev", (since,)):
@@ -222,6 +254,72 @@ class Store:
         self.notify()
         return {"rev": rev, "fixes": fixes, "rejected": rejected}
 
+    # ---------- внутренний чат ----------
+    @staticmethod
+    def chat_room_ok(room, uid):
+        if room == "all":
+            return True
+        m = re.fullmatch(r"dm:([\w]+):([\w]+)", room or "")
+        return bool(m) and uid in (m.group(1), m.group(2))
+
+    def chat_rooms_sql(self, uid):
+        return "(room='all' OR room LIKE ? OR room LIKE ?)", (f"dm:{uid}:%", f"dm:%:{uid}")
+
+    def chat_add(self, room, uid, text="", file=None):
+        f = file or {}
+        with self.lock:
+            cur = self.db.execute("INSERT INTO chat (room, user_id, text, file, fname, fsize, ftype, ts) VALUES (?,?,?,?,?,?,?,?)",
+                                  (room, uid, text, f.get("id"), f.get("name"), f.get("size"), f.get("type"), time.time()))
+            self.db.commit()
+            self.chat_ver += 1
+        self.notify()
+        return cur.lastrowid
+
+    def chat_list(self, uid, after=0, room=None, before=None, limit=200):
+        cond, args = self.chat_rooms_sql(uid)
+        sql = f"SELECT id, room, user_id, text, file, fname, fsize, ftype, ts, deleted FROM chat WHERE {cond}"
+        args = list(args)
+        if room:
+            sql += " AND room=?"; args.append(room)
+        if after:
+            sql += " AND id>?"; args.append(after)
+        if before:
+            sql += " AND id<?"; args.append(before)
+        sql += " ORDER BY id DESC LIMIT ?"; args.append(limit)
+        with self.lock:
+            rows = self.db.execute(sql, args).fetchall()
+        out = []
+        for i, room_, u, t, fid, fn, fs, ft, ts, dl in reversed(rows):
+            m = {"id": i, "room": room_, "user": u, "ts": ts}
+            if dl:
+                m["deleted"] = True
+            else:
+                m["text"] = t or ""
+                if fid: m["file"] = {"id": fid, "name": fn, "size": fs, "type": ft}
+            out.append(m)
+        return out
+
+    def chat_file(self, fid):
+        with self.lock:
+            return self.db.execute("SELECT room, fname, ftype FROM chat WHERE file=? AND deleted=0", (fid,)).fetchone()
+
+    def chat_delete(self, mid, me):
+        with self.lock:
+            r = self.db.execute("SELECT user_id, file FROM chat WHERE id=?", (mid,)).fetchone()
+            if not r:
+                return "Сообщение не найдено"
+            if r[0] != me["id"] and me["role"] != "admin":
+                return "Удалить можно только своё сообщение"
+            self.db.execute("UPDATE chat SET deleted=1, text='', file=NULL WHERE id=?", (mid,))
+            self.db.commit()
+        if r[1]:
+            try: (CHAT_DIR / r[1]).unlink()
+            except OSError: pass
+        self.chat_ver += 1
+        self.chat_dels = (self.chat_dels + [(self.chat_ver, mid)])[-500:]
+        self.notify()
+        return None
+
     # ---------- служебные значения (не синхронизируются с программами) ----------
     def meta(self, k, default=None):
         with self.lock:
@@ -334,6 +432,7 @@ class Store:
                 return "Нельзя удалить последнего администратора"
             self.db.execute("DELETE FROM users WHERE id=?", (uid,))
             self.db.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
+            self.db.execute("DELETE FROM passkeys WHERE user_id=?", (uid,))
             self.db.commit()
         return None
 
@@ -360,6 +459,35 @@ class Store:
             r = self.db.execute("""SELECT u.id, u.login, u.name, u.role, u.emp_id, u.active FROM sessions s JOIN users u ON u.id=s.user_id
                                    WHERE s.token=? AND s.expires>? AND u.active=1""", (tok, time.time())).fetchone()
         return self._user_row(r) if r else None
+
+    # ---------- ключи входа по Face ID / Windows Hello ----------
+    def pk_add(self, uid, key, name):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO passkeys (id, user_id, data, name, created, used) VALUES (?,?,?,?,?,NULL)",
+                            (key["id"], uid, json.dumps(key), name[:80], time.time()))
+            self.db.commit()
+
+    def pk_list(self, uid=None):
+        with self.lock:
+            q = "SELECT p.id, p.user_id, p.data, p.name, p.created, p.used, u.login, u.active FROM passkeys p JOIN users u ON u.id=p.user_id"
+            rows = self.db.execute(q + (" WHERE p.user_id=?" if uid else ""), (uid,) if uid else ()).fetchall()
+        return [{"id": r[0], "user": r[1], "key": json.loads(r[2]), "name": r[3], "created": r[4], "used": r[5], "login": r[6], "active": r[7]} for r in rows]
+
+    def pk_get(self, cid):
+        return next((k for k in self.pk_list() if k["id"] == cid), None)
+
+    def pk_used(self, cid, count):
+        with self.lock:
+            r = self.db.execute("SELECT data FROM passkeys WHERE id=?", (cid,)).fetchone()
+            if r:
+                d = json.loads(r[0]); d["count"] = count
+                self.db.execute("UPDATE passkeys SET data=?, used=? WHERE id=?", (json.dumps(d), time.time(), cid)); self.db.commit()
+
+    def pk_delete(self, cid, uid, admin=False):
+        with self.lock:
+            n = self.db.execute("DELETE FROM passkeys WHERE id=?" + ("" if admin else " AND user_id=?"), (cid,) if admin else (cid, uid)).rowcount
+            self.db.commit()
+        return n
 
     def end_session(self, tok):
         with self.lock:
@@ -633,6 +761,11 @@ def make_handler(store):
         def user(self):
             return store.session_user(self.token())
 
+        def origin_ok(self, origin):
+            """Подпись Face ID принимаем только для того адреса, по которому пришёл запрос (https://имя:порт)."""
+            host = (self.headers.get("Host") or "").lower()
+            return bool(host) and origin.lower() == "https://" + host
+
         def me_payload(self, me):
             return {"user": me, "roles": store.roles()}
 
@@ -643,6 +776,27 @@ def make_handler(store):
                 return json.loads(self.rfile.read(length) or b"{}")
             except json.JSONDecodeError:
                 return None
+
+        def chat_upload(self):
+            me = self.user()
+            if not me:
+                return self.send(401, {"error": "auth"})
+            from urllib.parse import unquote
+            room = unquote(self.headers.get("X-Room") or "")
+            name = os.path.basename(unquote(self.headers.get("X-File-Name") or "file")).strip()[:200] or "file"
+            ftype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip()[:100]
+            length = int(self.headers.get("Content-Length") or 0)
+            if not store.chat_room_ok(room, me["id"]):
+                return self.send(403, {"error": "Нет доступа"})
+            if not 0 < length <= CHAT_MAX:
+                return self.send(400, {"error": f"Файл пустой или больше {CHAT_MAX // 1_000_000} МБ"})
+            data = self.rfile.read(length)
+            fid = secrets.token_hex(16)
+            CHAT_DIR.mkdir(parents=True, exist_ok=True)
+            (CHAT_DIR / fid).write_bytes(data)
+            text = unquote(self.headers.get("X-Text") or "")[:2000]
+            mid = store.chat_add(room, me["id"], text, {"id": fid, "name": name, "size": length, "type": ftype})
+            return self.send(200, {"ok": True, "id": mid})
 
         def upload_price(self):
             me = self.user()
@@ -688,7 +842,25 @@ def make_handler(store):
                 return self.send(404, b"", "application/javascript")
             if u.path == "/api/ping":
                 return self.send(200, {"ok": True, "auth": True})
+            if u.path in STATIC:
+                f = HTML.parent / u.path.lstrip("/")
+                return self.send(200, f.read_bytes(), STATIC[u.path]) if f.exists() else self.send(404, b"", "text/plain")
+            if u.path == "/ca.crt":
+                der = netsec.ca_der(CERT_DIR)
+                if not der:
+                    return self.send(404, {"error": "HTTPS не настроен"})
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-x509-ca-cert")
+                self.send_header("Content-Disposition", 'attachment; filename="uchet-mobiline-ca.crt"')
+                self.send_header("Content-Length", str(len(der)))
+                self.end_headers(); self.wfile.write(der)
+                return
+            if u.path == "/api/secure":
+                return self.send(200, {"crypto": netsec.HAVE_CRYPTO, "https": HTTPS_PORT, "http": HTTP_PORT, "name": netsec.MDNS_NAME,
+                                       "names": netsec.host_names([store.settings().get("pubHost") or ""]), "ips": netsec.local_ips()})
             me = self.user()
+            if u.path == "/api/passkey/list" and me:
+                return self.send(200, [{"id": k["id"], "name": k["name"], "created": k["created"], "used": k["used"], "rp": k["key"].get("rp")} for k in store.pk_list(me["id"])])
             if u.path == "/api/me":
                 return self.send(200, self.me_payload(me)) if me else self.send(401, {"setup": not store.has_users()})
             if u.path == "/api/roles":
@@ -708,7 +880,35 @@ def make_handler(store):
                     return self.send(401, {"error": "auth"})
                 res["kat"] = store.kat_ver
                 res["uv"] = getattr(store, "users_ver", 0)
+                res["chat"] = store.chat_ver
                 return self.send(200, res)
+            if u.path == "/api/chat/users":
+                return self.send(200, [{"id": x["id"], "name": x["name"], "role": x["role"]} for x in store.users() if x.get("active", True)])
+            if u.path == "/api/chat/list":
+                q = parse_qs(u.query); g = lambda k: (q.get(k) or [""])[0]  # noqa: E731
+                room = g("room") or None
+                if room and not store.chat_room_ok(room, me["id"]):
+                    return self.send(403, {"error": "Нет доступа"})
+                ev = int(g("ev") or 0)
+                return self.send(200, {"ev": store.chat_ver, "msgs": store.chat_list(me["id"], int(g("after") or 0), room, int(g("before") or 0) or None, min(500, int(g("limit") or 200))),
+                                       "dels": [i for v, i in store.chat_dels if v > ev] if ev else []})
+            if u.path.startswith("/api/chat/file/"):
+                fid = u.path.rsplit("/", 1)[1]
+                r = store.chat_file(fid) if re.fullmatch(r"[0-9a-f]{32}", fid) else None
+                if not r or not store.chat_room_ok(r[0], me["id"]) or not (CHAT_DIR / fid).exists():
+                    return self.send(404, {"error": "Файл не найден"})
+                from urllib.parse import quote
+                data = (CHAT_DIR / fid).read_bytes()
+                inline = (r[2] or "").startswith("image/") and "dl" not in parse_qs(u.query)
+                self.send_response(200)
+                self.send_header("Content-Type", (r[2] if inline else "application/octet-stream") or "application/octet-stream")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Content-Disposition", f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(r[1] or 'file')}")
+                self.send_header("Cache-Control", "private, max-age=86400")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if u.path == "/api/ai/status":
                 return self.send(200, ai_status(store))
             if u.path == "/api/status":
@@ -722,6 +922,8 @@ def make_handler(store):
             path = urlparse(self.path).path
             if path == "/api/prices/upload":                 # файл Excel без JSON-обёртки
                 return self.upload_price()
+            if path == "/api/chat/file":
+                return self.chat_upload()
             body = self.body()
             if body is None:
                 return self.send(400, {"error": "bad json"})
@@ -751,6 +953,33 @@ def make_handler(store):
             if path == "/api/logout":
                 store.end_session(self.token())
                 return self.send(200, {"ok": True}, cookie="")
+            if path == "/api/passkey/login/begin":
+                login = str(body.get("login") or "").strip().lower()
+                keys = [k for k in store.pk_list() if k["active"] and (not login or k["login"].lower() == login)]
+                ch = netsec.new_challenge(); chal_put(ch, None)
+                return self.send(200, {"challenge": ch, "allow": [k["id"] for k in keys] if login else [], "any": bool(keys)})
+            if path == "/api/passkey/login/finish":
+                f = FAILS.get(ip, [0, 0])
+                if f[1] > time.time():
+                    return self.send(429, {"error": "Слишком много попыток. Подождите несколько минут."})
+                k = store.pk_get(str(body.get("id") or ""))
+                try:
+                    if not k or not k["active"]:
+                        raise netsec.WebAuthnError("Это устройство не подключено к входу по Face ID. Войдите паролем и добавьте его в профиле.")
+                    ch = netsec.json.loads(netsec.unb64u(body.get("clientDataJSON"))).get("challenge")
+                    if not chal_take(ch, None):
+                        raise netsec.WebAuthnError("Запрос устарел — попробуйте ещё раз")
+                    cnt = netsec.login_finish(body, k["key"], ch, self.origin_ok)
+                except (netsec.WebAuthnError, ValueError, KeyError, TypeError) as e:
+                    f[0] += 1
+                    if f[0] >= 8: f[:] = [0, time.time() + 300]
+                    FAILS[ip] = f
+                    return self.send(401, {"error": str(e) or "Вход не выполнен"})
+                FAILS.pop(ip, None)
+                store.pk_used(k["id"], cnt)
+                tok = store.new_session(k["user"])
+                log("Вход по Face ID / Windows Hello:", k["login"], "с", ip)
+                return self.send(200, self.me_payload(store.session_user(tok)), cookie=tok)
             me = self.user()
             if not me:
                 return self.send(401, {"error": "auth"})
@@ -789,6 +1018,32 @@ def make_handler(store):
                     if "enabled" in body: cfg["enabled"] = bool(body["enabled"])
                     if body.get("model"): cfg["model"] = str(body["model"]).strip()
                     store.set_meta("ai", cfg); err = None
+                return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
+            if path == "/api/passkey/reg/begin":
+                ch = netsec.new_challenge(); chal_put(ch, me["id"])
+                return self.send(200, {"challenge": ch, "user": {"id": netsec.b64u(me["id"].encode()), "name": me["login"], "displayName": me["name"]},
+                                       "exclude": [k["id"] for k in store.pk_list(me["id"])], "crypto": netsec.HAVE_CRYPTO})
+            if path == "/api/passkey/reg/finish":
+                try:
+                    ch = netsec.json.loads(netsec.unb64u(body.get("clientDataJSON"))).get("challenge")
+                    if not chal_take(ch, me["id"]):
+                        raise netsec.WebAuthnError("Запрос устарел — попробуйте ещё раз")
+                    key = netsec.register_finish(body, ch, self.origin_ok)
+                except (netsec.WebAuthnError, ValueError, KeyError, TypeError, IndexError) as e:
+                    return self.send(400, {"error": str(e) or "Не удалось добавить устройство"})
+                store.pk_add(me["id"], key, str(body.get("name") or "Устройство"))
+                log("Добавлен вход по Face ID / Windows Hello:", me["login"], key["rp"])
+                return self.send(200, {"ok": True})
+            if path == "/api/passkey/delete":
+                n = store.pk_delete(str(body.get("id") or ""), me["id"], me["role"] == "admin")
+                return self.send(200 if n else 404, {"ok": bool(n)})
+            if path == "/api/chat/send":
+                room, text = str(body.get("room") or ""), str(body.get("text") or "").strip()[:8000]
+                if not store.chat_room_ok(room, me["id"]) or not text:
+                    return self.send(400, {"error": "Пустое сообщение или нет доступа"})
+                return self.send(200, {"ok": True, "id": store.chat_add(room, me["id"], text)})
+            if path == "/api/chat/delete":
+                err = store.chat_delete(int(body.get("id") or 0), me)
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
             if path in ("/api/kassa/send", "/api/kassa/check", "/api/kassa/config"):
                 code, res = kassa_call(store, me, path, body)
@@ -898,15 +1153,36 @@ def main():
     ap = argparse.ArgumentParser(description="Сервер общей базы для Vzaimoraschety.html")
     ap.add_argument("--port", type=int, default=8090)
     ap.add_argument("--db", default=str(HERE / "baza.sqlite"))
+    ap.add_argument("--https-port", type=int, default=8443, help="порт HTTPS для телефонов и Face ID (0 — выключить)")
     ap.add_argument("--log", default="", help="файл журнала (при запуске без окна — server.log)")
     a = ap.parse_args()
     if a.log or sys.stdout is None:                  # pythonw / служба: окна нет — пишем в файл
         f = open(a.log or HERE / "server.log", "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stderr = f
+    global CHAT_DIR
+    CHAT_DIR = Path(a.db).resolve().parent / "chat_files"   # файлы чата — рядом с базой
     store = Store(a.db)
     for fn in (backup_loop, rates_loop, prices_loop):
         threading.Thread(target=fn, args=(store,), daemon=True).start()
     threading.Thread(target=discovery_loop, args=(a.port,), daemon=True).start()
+    global CERT_DIR, HTTP_PORT, HTTPS_PORT
+    CERT_DIR = Path(a.db).resolve().parent / "certs"
+    HTTP_PORT = a.port
+    if a.https_port and netsec.HAVE_CRYPTO:
+        try:
+            import ssl  # noqa: PLC0415
+            crt, key = netsec.ensure_certs(CERT_DIR, [store.settings().get("pubHost") or ""])
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(crt, key)
+            hs = ThreadingHTTPServer(("0.0.0.0", a.https_port), make_handler(store))
+            hs.socket = ctx.wrap_socket(hs.socket, server_side=True, do_handshake_on_connect=False)
+            threading.Thread(target=hs.serve_forever, daemon=True).start()
+            HTTPS_PORT = a.https_port
+            netsec.start_mdns(log)
+            print(f"  Защищённый адрес (телефоны, Face ID): https://{netsec.MDNS_NAME}:{a.https_port}")
+        except Exception as e:  # noqa: BLE001
+            log("HTTPS не запущен:", e)
+    elif a.https_port:
+        log("HTTPS и вход по Face ID недоступны: не установлена библиотека cryptography (pip install cryptography)")
     srv = ThreadingHTTPServer(("0.0.0.0", a.port), make_handler(store))
     print(f"[{datetime.now():%H:%M}] Сервер учёта запущен.")
     print(f"  На этом компьютере:  http://127.0.0.1:{a.port}")
