@@ -60,7 +60,7 @@ th{background:#f8f9fb;font-weight:600;font-size:12px;color:#4b5563;position:stic
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--soft)}
 tfoot td{font-weight:700;background:#f8f9fb}
-.neg{color:#b91c1c}.pos{color:var(--ok)}.mut{color:var(--muted)}
+.warn{color:#b45309}.neg{color:#b91c1c}.pos{color:var(--ok)}.mut{color:var(--muted)}
 .tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;border:1px solid currentColor;white-space:nowrap}
 .c-sup{color:#1d4ed8}.c-cus{color:#be185d}.c-money{color:#15803d}.c-stock{color:#b45309}.c-open{color:#111}
 .st-accepted{color:#6b7280}.st-work{color:#1d4ed8}.st-done{color:#15803d}.st-issued{color:#065f46;background:#ecfdf5}.st-cancel{color:#9ca3af;text-decoration:line-through}
@@ -438,14 +438,14 @@ function words(n){
 /* ============================================================
    UI ОБЩЕЕ
    ============================================================ */
-function toast(m,err){ const t=$('#toast'); t.textContent=m; t.className='toast on'+(err?' err':''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast',3000); }
+function toast(m,err){ const t=$('#toast'); const top=[...document.querySelectorAll('dialog[open]')].pop(); (top||document.body).appendChild(t); t.textContent=m; t.className='toast on'+(err?' err':''); clearTimeout(t._h); t._h=setTimeout(()=>t.className='toast',3000); }
 function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').innerHTML=body; $('#dlgF').innerHTML=foot||''; if(!$('#dlg').open) $('#dlg').showModal(); }
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
   ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['chat','Чат сотрудников']]],
   ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
-  ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:move','Ведомость по товарам']]],
+  ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:batches','Товары на складе подробно'],['rep:move','Ведомость по товарам']]],
   ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
   ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
@@ -467,7 +467,7 @@ function render(){
   if(!canView(view)) view = firstView();
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
-    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
+    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
     import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -606,6 +606,7 @@ function renderDoc(){
   if(T.goods||D.type==='service') f.push(sel(D.type==='transfer'?'Со склада':'Склад',whOpts(D.whId),"D.whId=this.value;renderDoc()"));
   if(D.type==='transfer') f.push(sel('На склад *',`<option value="">— выберите —</option>`+whOpts(D.toWhId),"D.toWhId=this.value"));
   if(['receipt','return','payment','refund','sale','cpay','service','creturn'].includes(D.type)) f.push(sel('Форма оплаты',Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${D.pay===k?'selected':''}>${v}</option>`).join(''),"D.pay=this.value;fillPrices();renderDoc()"));
+  if(D.type==='receipt') f.push(`<label class="f">Срок оплаты / рассрочка до<input type="date" value="${D.dueDate||''}" onchange="D.dueDate=this.value;renderDoc()"></label>`+(D.dueDate?`<div class="hint" style="margin-top:-6px">${(()=>{const n=Math.round((new Date(D.dueDate)-new Date(D.date))/864e5);return n>0?'Рассрочка '+n+' дн.':''})()}</div>`:''));
   if(D.pay==='cash'&&['receipt','return','payment','refund','sale','cpay','service','creturn'].includes(D.type)) f.push('<div style="grid-column:1/-1">'+cashBox(D,'dc_','D')+'</div>');
   if(T.priced&&D.type!=='stockopen'||D.type==='service'){ f.push(sel('НДС',Object.entries(VATM).map(([k,v])=>`<option value="${k}" ${D.vatMode===k?'selected':''}>${v}</option>`).join(''),"D.vatMode=this.value;renderDoc()"));
     f.push(`<label class="f">Ставка НДС, %<input class="num" value="${D.vatRate}" onchange="D.vatRate=num(this.value);renderDoc()"></label>`); }
@@ -768,7 +769,7 @@ function printDoc(id, form){
   } else {
     const priced = T.priced || d.type==='service';
     b=`<h2>${T.name} № ${esc(d.number)} от ${fd(d.date)}</h2><table class="req">${reqBlock(me,'Организация')}${p?reqBlock(p,T.side==='sup'?'Поставщик':'Покупатель'):''}</table>
-     ${d.pay?`<div>Форма оплаты: ${PAY[d.pay]}${d.pay==='cash'&&num(d.cashSum)?`, наличными ${fmt(d.cashSum)}${num(d.usdRate)?` (курс $ ${fmt(d.usdRate,2)} ≈ ${fmt(num(d.cashSum)/num(d.usdRate),2)} $)`:''}`:''}</div>`:''}${T.goods||d.type==='service'?`<div>Склад: ${esc(wh(d.whId)?.name||'')}${d.type==='transfer'?' → '+esc(wh(d.toWhId)?.name||''):''}</div>`:''}${d.type==='return'?`<div>Причина возврата: ${esc(d.reason)}</div>`:''}`;
+     ${d.dueDate?`<div>Срок оплаты: ${fd(d.dueDate)}</div>`:''}${d.pay?`<div>Форма оплаты: ${PAY[d.pay]}${d.pay==='cash'&&num(d.cashSum)?`, наличными ${fmt(d.cashSum)}${num(d.usdRate)?` (курс $ ${fmt(d.usdRate,2)} ≈ ${fmt(num(d.cashSum)/num(d.usdRate),2)} $)`:''}`:''}</div>`:''}${T.goods||d.type==='service'?`<div>Склад: ${esc(wh(d.whId)?.name||'')}${d.type==='transfer'?' → '+esc(wh(d.toWhId)?.name||''):''}</div>`:''}${d.type==='return'?`<div>Причина возврата: ${esc(d.reason)}</div>`:''}`;
     if(T.goods||d.type==='service') b+=tbl(rowsFor(d),priced)+(priced?total:'');
     else b+=`<p style="font-size:16px">Сумма: <b>${fmt(t.tot)} ${cur}</b> (${words(t.tot)})</p>`;
     if(d.comment) b+=`<p>Комментарий: ${esc(d.comment)}</p>`;
@@ -1945,6 +1946,7 @@ const can = p => !!ME && (ME.role==='admin' || !!ME.perms?.has(p));
 function canView(v){ if(!ME) return false; if(isAdmin()||v==='account') return true;
   if(v==='users') return false;
   if(v==='chat') return true;
+  if(v==='rep:batches') return can('view:rep:stock');
   if(v==='cus:new') return canRef('customers');
   if(v==='sup:new') return canRef('suppliers');
   if(v==='contracts') return can('view:ref:contracts');
@@ -2187,9 +2189,9 @@ function autoSettingsBody(){
    <div class="bar"><button onclick="save().then(()=>srvPost('api/catalog/rebuild',{},'Каталог пересобран'))">Пересобрать сейчас</button></div>
    <p class="mut">${c.at?(c.ok?`Обновлён ${fdt(c.at)} из ${(c.files||[]).length} файлов: ${esc((c.files||[]).join(', '))}`:`<span class="neg">${fdt(c.at)}: ${esc(c.error)}</span>`):'Ещё не пересобирался.'}</p>
    <p class="hint">Положите новые прайсы поставщиков в эту папку (старые можно заменить) — сервер раз в 5 минут проверяет её и сам пересобирает каталог, у всех он обновится без перезагрузки.</p>
-   <div class="sec">Курсы валют ЦБ</div>
-   <label class="chk"><input type="checkbox" ${st.rateAuto!==false?'checked':''} onchange="S.settings.rateAuto=this.checked;save()"> Обновлять курс USD для каталога и справочник «Валюты» по курсу ЦБ Узбекистана (каждые 6 часов)</label>
-   <p class="mut">${r.at?(r.ok?`Курсы на ${esc(r.date)}: USD ${fmt(r.USD,2)}, EUR ${fmt(r.EUR,2)}, RUB ${fmt(r.RUB,2)} (получены ${fdt(r.at)})`:`<span class="neg">Не получены ${fdt(r.at)}: ${esc(r.error)}</span>`):'Ещё не запрашивались.'} <button class="sm" onclick="srvPost('api/rates/update',{},'Курсы обновлены').then(()=>render())">Обновить сейчас</button></p>
+   <div class="sec">Курсы валют</div>${rateSrcBox()}
+   <label class="chk"><input type="checkbox" ${st.rateAuto!==false?'checked':''} onchange="S.settings.rateAuto=this.checked;save()"> Обновлять курс USD для каталога и справочник «Валюты» автоматически (каждые 6 часов)</label>
+   <p class="mut">${r.at?(r.ok?`Курсы на ${esc(r.date)}: USD ${fmt(r.USD,2)}, EUR ${fmt(r.EUR,2)}, RUB ${fmt(r.RUB,2)} (получены ${fdt(r.at)}${r.src?', источник: '+esc(r.src):''})`:`<span class="neg">Не получены ${fdt(r.at)}: ${esc(r.error)}</span>`):'Ещё не запрашивались.'} <button class="sm" onclick="srvPost('api/rates/update',{},'Курсы обновлены').then(()=>render())">Обновить сейчас</button></p>
    <div class="sec">Чат-помощник (Claude)</div>
    <p>${!ai.sdk?'<span class="neg">На сервере не установлена библиотека anthropic — запустите MobilineUchet-Server-Setup.exe ещё раз или выполните <b>pip install anthropic</b>.</span>':ai.hasKey?'<span class="pos">Ключ задан.</span>':'<span class="neg">Ключ не задан.</span>'} Модель: <b>${esc(ai.model||'claude-opus-5-5')}</b>.</p>
    <div class="grid"><label class="f">Ключ Claude API<input type="password" id="aiKey" placeholder="${ai.hasKey?'•••••• (задан — введите новый, чтобы заменить)':'sk-ant-…'}" autocomplete="off"></label>
@@ -2641,7 +2643,7 @@ function contractEdit(id,supId){
    <label class="f">Валюта<select id="ct_curId">${curOpts(k.curId)}</select></label>${f('validTo','Действует до','date')}
    <label class="f">Статус<select id="ct_status">${Object.entries(CSTAT).map(([s,n])=>`<option value="${s}" ${k.status===s?'selected':''}>${n}</option>`).join('')}</select></label>
    ${f('payTerms','Условия оплаты','text','placeholder="100% предоплата / отсрочка 30 дней"')}${f('delivery','Условия поставки','text','placeholder="самовывоз / доставка поставщика"')}${f('note','Примечание')}</div>
-   <div class="sec">Скан договора</div><div class="bar">${k.file?`<a href="${k.file}" download="dogovor_${esc(k.number)}${k.fileExt||''}" class="tag">📎 ${esc(k.fileName||'файл')}</a> <button class="sm del" onclick="CT_FILE=null;this.parentNode.innerHTML='Файл будет удалён при сохранении'">Убрать</button>`:'<span class="mut">не прикреплён</span>'} <button class="sm" onclick="contractFile()">Прикрепить PDF или фото…</button></div>
+   <div class="sec">Скан договора</div><div class="bar" id="ctFileBar">${k.file?`<a href="${k.file}" download="dogovor_${esc(k.number)}${k.fileExt||''}" class="tag">📎 ${esc(k.fileName||'файл')}</a> <button class="sm del" onclick="CT_FILE=null;this.parentNode.innerHTML='Файл будет удалён при сохранении'">Убрать</button>`:'<span class="mut">не прикреплён</span>'} <button class="sm" onclick="contractFile()">Прикрепить PDF или фото…</button></div>
    ${t?`<div class="sec">Обороты по договору</div><table class="calc"><tr><td>Поставлено товаров</td><td class="n">${fmt(t.rec,0)}</td></tr><tr><td>Возвращено поставщику</td><td class="n">${fmt(t.ret,0)}</td></tr><tr><td>Оплачено</td><td class="n">${fmt(t.paid-t.refund,0)}</td></tr><tr><td><b>Долг по договору</b></td><td class="n">${bal('sup',t.debt)}</td></tr></table>
      <div class="bar" style="margin-top:8px"><button class="sm" onclick="closeK();closeDlg();actG={sup:'${k.supplierId}',contract:'${k.id}'};nav('act:goods')">Акт сверки по товарообороту →</button></div>`:''}`,
    `${id&&can('delref')?`<button class="del" onclick="refDel('contracts','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeK()">Отмена</button><button class="pri" onclick="contractSave('${id||''}')">Сохранить</button>`);
@@ -2649,10 +2651,10 @@ function contractEdit(id,supId){
 }
 let CT_FILE=null;
 function contractFile(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='application/pdf,image/*';
-  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; if(f.size>3*1024*1024) return toast('Файл больше 3 МБ — сожмите скан',1); const r=new FileReader(); r.onload=()=>{ CT_FILE={file:r.result,fileName:f.name,fileExt:f.name.match(/\.\w+$/)?.[0]||''}; toast('Файл прикреплён — нажмите «Сохранить»'); }; r.readAsDataURL(f); }; inp.click(); }
+  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; if(f.size>3*1024*1024) return toast('Файл больше 3 МБ — сожмите скан',1); const r=new FileReader(); r.onload=()=>{ CT_FILE={file:r.result,fileName:f.name,fileExt:f.name.match(/\.\w+$/)?.[0]||''}; const el=$('#ctFileBar'); if(el) el.innerHTML=`<span class="tag" style="background:#dcfce7">📎 ${esc(f.name)} (${Math.ceil(f.size/1024)} КБ)</span> <span class="hint">прикреплён — нажмите «Сохранить»</span> <button class="sm" onclick="contractFile()">Заменить…</button>`; toast('Файл прикреплён — нажмите «Сохранить»'); }; r.readAsDataURL(f); }; inp.click(); }
 function contractSave(id){
   const v=n=>($('#ct_'+n)?.value||'').trim(), number=v('number'), supplierId=v('supplierId');
-  if(!number) return toast('Укажите номер договора',1); if(!supplierId) return toast('Выберите поставщика',1);
+  if(!number){ $('#ct_number')?.focus(); $('#ct_number')?.classList.add('zero'); return toast('Укажите номер договора — без него договор не сохранится',1); } if(!supplierId) return toast('Выберите поставщика',1);
   S.contracts=S.contracts||[]; if(S.contracts.some(k=>k.id!==id&&k.supplierId===supplierId&&k.number===number)) return toast('У этого поставщика уже есть договор с таким номером',1);
   const k=id?S.contracts.find(x=>x.id===id):{id:uid(),created:Date.now(),authorId:curUser()};
   Object.assign(k,{number,supplierId,date:v('date'),subject:v('subject'),sum:num(v('sum'))||'',curId:v('curId'),validTo:v('validTo'),status:v('status'),payTerms:v('payTerms'),delivery:v('delivery'),note:v('note')});
@@ -3267,6 +3269,49 @@ function cashBox(o,pre,onch){ // o: объект (документ или SA.cas
    <span class="hint" id="${pre}cu" style="padding-bottom:9px">${usd?'≈ '+fmt(usd,2)+' $':'Курс вводится вручную; пусто — не указан'}</span></div>`; }
 function cashUpd(pre,o){ const e=$('#'+pre+'cu'); const usd=num(o.cashSum)&&num(o.usdRate)?num(o.cashSum)/num(o.usdRate):0; if(e) e.textContent=usd?'≈ '+fmt(usd,2)+' $':'Курс вводится вручную; пусто — не указан'; }
 function supPayCh(v){ SA.cash=SA.cash||{}; const el=$('#saCash'); if(el) el.innerHTML=v==='cash'?cashBox(SA.cash,'sa_','SA.cash'):''; }
+
+/* ============================================================
+   ТОВАРЫ НА СКЛАДЕ ПОДРОБНО: партии прихода, поставщик, дата, нал/безнал, оплата и срок рассрочки
+   ============================================================ */
+/* оплачен ли приход: оплаты и возвраты поставщику гасят приходы по порядку дат (сначала старые) */
+function supPayStatus(){
+  const res={}, bySup={};
+  for(const d of sortDocs(S.docs)){ if(TYPES[d.type]?.side!=='sup'||!d.supplierId) continue; const e=effect(d); const b=bySup[d.supplierId]||(bySup[d.supplierId]={debts:[],credit:0});
+    if(e>0) b.debts.push({d,tot:e}); else b.credit+=-e; }
+  for(const b of Object.values(bySup)){ let c=b.credit; for(const x of b.debts){ const paid=Math.min(x.tot,c); c-=paid; if(x.d.type!=='receipt') continue;
+      const left=r2(x.tot-paid), over=left>0.009&&x.d.dueDate&&x.d.dueDate<today();
+      res[x.d.id]={tot:x.tot,paid:r2(paid),left,st:left<=0.009?'paid':over?'over':paid>0.009?'part':'unpaid'}; } }
+  return res; }
+const PSTAT={paid:['Оплачено','pos'],part:['Частично','warn'],unpaid:['Не оплачено','neg'],over:['Просрочено','neg']};
+let bF={q:'',sup:'',st:'',pay:'',wh:''};
+function vBatches(){
+  const st=stock(), ps=supPayStatus(), rows=[], q=bF.q.toLowerCase();
+  const docs=sortDocs(S.docs).filter(d=>d.type==='receipt'||d.type==='stockopen').reverse();
+  for(const it of S.items){ const s=st[it.id]; if(!s) continue;
+    for(const [w,x] of Object.entries(s.wh)){ let left=num(x.good)+num(x.bad); if(left<=0) continue; if(bF.wh&&w!==bF.wh) continue;
+      for(const d of docs){ if(left<=0) break; if((d.whId||'wh_main')!==w) continue;
+        for(const l of d.lines||[]){ if(l.itemId!==it.id||left<=0) continue; const q2=Math.min(num(l.qty),left); if(q2<=0) continue; left-=q2;
+          const price=r2(num(l.price)*(num(d.rate)||1)); rows.push({it,w,d,qty:q2,price,sum:r2(q2*price),p:ps[d.id]}); } }
+      if(left>0.0001) rows.push({it,w,d:null,qty:left,price:0,sum:0,p:null}); } }
+  const F=rows.filter(r=>{ if(bF.sup&&r.d?.supplierId!==bF.sup) return false; if(bF.pay&&r.d?.pay!==bF.pay) return false; if(bF.st&&(r.p?.st||'')!==bF.st) return false;
+    if(q&&!(r.it.name+' '+(r.it.sku||'')+' '+(sup(r.d?.supplierId)?.name||'')+' '+(r.d?.number||'')).toLowerCase().includes(q)) return false; return true; })
+   .sort((a,b)=>a.it.name.localeCompare(b.it.name,'ru')||((b.d?.date||'')>(a.d?.date||'')?1:-1));
+  const T=F.reduce((a,r)=>(a.q+=r.qty,a.s+=r.sum,a),{q:0,s:0}), debt=F.reduce((a,r)=>a+(r.p&&r.p.left>0?r.p.left*(r.sum/(docTotals(r.d).tot||1)):0),0);
+  const sel=(k,o,all)=>`<select onchange="bF.${k}=this.value;render()"><option value="">${all}</option>${o.map(([v,n])=>`<option value="${v}" ${bF[k]===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
+  return `<h1>Товары на складе подробно</h1>
+   <div class="bar"><input type="search" placeholder="Товар, артикул, поставщик, № прихода…" value="${esc(bF.q)}" onchange="bF.q=this.value;render()">
+    ${sel('sup',sortBy(S.suppliers).map(s=>[s.id,s.name]),'Все поставщики')}${sel('wh',S.warehouses.map(w=>[w.id,w.name]),'Все склады')}${sel('pay',Object.entries(PAY),'Нал и безнал')}${sel('st',Object.entries(PSTAT).map(([k,v])=>[k,v[0]]),'Любая оплата')}
+    <span class="sp"></span><button onclick="csvTable('rep','tovary_na_sklade')">Excel</button><button onclick="window.print()">Печать</button></div>
+   <p class="hint">Остаток каждого товара разложен по приходам, из которых он остался (сначала уходят старые партии). Оплата прихода считается по всем оплатам и возвратам этому поставщику — по порядку дат.</p>
+   <div class="tw"><table id="rep"><thead><tr><th>Товар</th><th>Склад</th><th class="n">Кол-во</th><th>Ед.</th><th class="n">Цена</th><th class="n">Сумма</th><th>От кого (поставщик)</th><th>Дата прихода</th><th>Документ</th><th>Оплата</th><th>Статус оплаты</th><th>Срок рассрочки</th></tr></thead><tbody>
+   ${F.map(r=>{ const d=r.d, p=r.p, S1=p?PSTAT[p.st]:null; return `<tr${d?` class="click" onclick="editDoc('${d.id}')"`:''}><td>${esc(r.it.name)}${r.it.sku?`<div class="mut">${esc(r.it.sku)}</div>`:''}</td><td class="mut">${esc(wh(r.w)?.name||'')}</td><td class="n">${fq(r.qty)}</td><td>${esc(r.it.unit||'')}</td>
+     <td class="n">${d?fmt(r.price):''}</td><td class="n"><b>${d?fmt(r.sum):''}</b></td><td>${d?esc(sup(d.supplierId)?.name||(d.type==='stockopen'?'Ввод остатков':'')):'<span class="mut">без документа прихода</span>'}</td><td>${d?fd(d.date):''}</td><td class="mut">${d?esc(TYPES[d.type].short+' '+d.number):''}</td>
+     <td>${d?.pay?PAY[d.pay]:''}</td><td>${S1?`<span class="${S1[1]}">${S1[0]}</span>${p.st!=='paid'?`<div class="mut">долг ${fmt(p.left)} из ${fmt(p.tot)}</div>`:''}`:''}</td>
+     <td>${d?.dueDate?`<span class="${p&&p.st!=='paid'&&d.dueDate<today()?'neg':''}">${fd(d.dueDate)}</span>`:''}</td></tr>`; }).join('')||'<tr><td colspan="12" class="mut">Товаров на складе нет.</td></tr>'}</tbody>
+   <tfoot><tr><td colspan="2"><b>Итого</b></td><td class="n"><b>${fq(T.q)}</b></td><td></td><td></td><td class="n"><b>${fmt(T.s)}</b></td><td colspan="6" class="mut">Неоплачено по этим партиям ≈ ${fmt(debt)}</td></tr></tfoot></table></div>`; }
+/* выбор источника курса (сервер) */
+function rateSrcBox(){ const st=S.settings; return `<label class="f" style="max-width:460px">Источник курса<select onchange="S.settings.rateSrc=this.value;save().then(()=>srvPost('api/rates/update',{},'Курсы обновлены')).then(()=>render())">
+  <option value="cbu" ${st.rateSrc!=='vk'?'selected':''}>ЦБ Узбекистана (cbu.uz)</option><option value="vk" ${st.rateSrc==='vk'?'selected':''}>valyutalarkursi.uz</option></select></label>`; }
 
 /* ============================================================
    СТАРТ

@@ -80,7 +80,7 @@ SET_FIELDS = {
     "set:company": {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
-    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
+    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
     "set:prices": {"catRate", "catMarkup", "kpPrices", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
@@ -571,14 +571,67 @@ def backup_loop(store):
 CBU_URL = "https://cbu.uz/ru/arkhiv-kursov-valyut/json/"
 
 
-def update_rates(store):
-    """Курсы ЦБ Узбекистана: обновляет справочник «Валюты» и курс USD для каталога."""
-    try:
-        req = urllib.request.Request(CBU_URL, headers={"User-Agent": "uchet-server"})
+VK_URL = "https://valyutalarkursi.uz/ru/"
+RATE_RANGE = {"USD": (5000, 40000), "EUR": (5000, 45000), "RUB": (50, 500)}
+RATE_NAMES = {"USD": ("USD", "Доллар США", "доллар"), "EUR": ("EUR", "Евро"), "RUB": ("RUB", "Российский рубль", "рубль")}
+
+
+def parse_rates_html(html):
+    """Курсы со страницы сайта: текст без тегов, первое правдоподобное число после «USD» / «Доллар США»."""
+    import html as H
+    import re
+    t = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", html)
+    t = H.unescape(re.sub(r"<[^>]+>", " ", t))
+    t = re.sub(r"[\s\u00a0\u202f]+", " ", t)
+    out, found = {}, {}
+    for code, names in RATE_NAMES.items():
+        lo, hi = RATE_RANGE[code]
+        for name in names:
+            for m in re.finditer(re.escape(name), t, re.I):
+                seg = t[m.end():m.end() + 300]
+                nums = []
+                for x in re.findall(r"\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?", seg):
+                    v = x.replace(" ", "")
+                    v = v.replace(",", "") if re.search(r",\d{3}(\D|$)", v) else v.replace(",", ".")
+                    v = num(v)
+                    if lo <= v <= hi:
+                        nums.append(v)
+                if nums:
+                    out[code], found[code] = nums[0], nums[:4]
+                    break
+            if code in out:
+                break
+    return out, found
+
+
+def fetch_rates(src):
+    if src == "vk":
+        req = urllib.request.Request(VK_URL, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Accept-Language": "ru"})
         with urllib.request.urlopen(req, timeout=20) as r:
-            data = json.loads(r.read().decode("utf-8"))
-        rates = {str(x.get("Ccy", "")).upper(): num(x.get("Rate")) / (num(x.get("Nominal"), 1) or 1) for x in data if x.get("Ccy")}
-        date = next((x.get("Date") for x in data if x.get("Date")), "")
+            html = r.read().decode("utf-8", "replace")
+        rates, found = parse_rates_html(html)
+        if not rates.get("USD"):
+            raise ValueError("на странице valyutalarkursi.uz не найден курс USD")
+        return rates, datetime.now().strftime("%d.%m.%Y"), "valyutalarkursi.uz (найдено USD: " + ", ".join(f"{x:g}" for x in found.get("USD", [])) + ")"
+    req = urllib.request.Request(CBU_URL, headers={"User-Agent": "uchet-server"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.loads(r.read().decode("utf-8"))
+    rates = {str(x.get("Ccy", "")).upper(): num(x.get("Rate")) / (num(x.get("Nominal"), 1) or 1) for x in data if x.get("Ccy")}
+    return rates, next((x.get("Date") for x in data if x.get("Date")), ""), "ЦБ Узбекистана (cbu.uz)"
+
+
+def update_rates(store):
+    """Курсы (ЦБ или valyutalarkursi.uz): обновляет справочник «Валюты» и курс USD для каталога."""
+    try:
+        src = str((store.settings() or {}).get("rateSrc") or "cbu")
+        try:
+            rates, date, srcname = fetch_rates(src)
+        except Exception as e:  # noqa: BLE001
+            if src == "cbu":
+                raise
+            log("Курс с valyutalarkursi.uz не получен:", e)
+            rates, date, srcname = fetch_rates("cbu")
+            srcname += f" — сайт valyutalarkursi.uz не ответил ({e})"
         if not rates:
             raise ValueError("пустой ответ")
         puts = []
@@ -595,7 +648,7 @@ def update_rates(store):
         if puts:
             store.sync(puts, [], "admin")
         store.set_meta("rates", {"ok": True, "at": datetime.now().isoformat(timespec="seconds"), "date": date,
-                                 "USD": rates.get("USD"), "EUR": rates.get("EUR"), "RUB": rates.get("RUB")})
+                                 "USD": rates.get("USD"), "EUR": rates.get("EUR"), "RUB": rates.get("RUB"), "src": srcname})
         log(f"Курсы ЦБ на {date}: USD {rates.get('USD')}")
     except Exception as e:  # noqa: BLE001
         store.set_meta("rates", {"ok": False, "at": datetime.now().isoformat(timespec="seconds"), "error": str(e)})
