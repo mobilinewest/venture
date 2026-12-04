@@ -2,14 +2,14 @@
 # Сборка установщиков (Linux или Windows с NSIS 3): ./build.sh
 #   dist/MobilineUchet-Server-Setup.exe — сервер; dist/MobilineUchet-Client-Setup.exe — рабочее место.
 # Нужны: NSIS 3, Python 3 (pip), Node.js (npm).
-# Библиотеки Python для Windows (3.10–3.13) скачиваются один раз в build/wheels.
+# Библиотеки Python для Windows (3.10–3.14) скачиваются один раз в build/wheels.
 set -e
 export LC_ALL=C.UTF-8   # без UTF-8-локали makensis падает на русских именах файлов
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(date +%Y.%-m.%-d)}"
 mkdir -p build/wheels dist
-if ! ls build/wheels/cryptography-*.whl >/dev/null 2>&1; then
-  for v in 3.10 3.11 3.12 3.13; do
+if ! ls build/wheels/cffi-*cp314*.whl >/dev/null 2>&1; then
+  for v in 3.10 3.11 3.12 3.13 3.14; do
     python3 -m pip download -q anthropic openpyxl pillow cryptography --platform win_amd64 --python-version "$v" --only-binary=:all: -d build/wheels
   done
 fi
@@ -23,7 +23,9 @@ python3 - <<'PY'
 import zipfile, os
 files = {f"build/app/{n}": n for n in os.listdir("build/app")}
 files.update({"../start_server.bat": "start_server.bat", "../УСТАНОВИТЬ_СЕРВЕР.bat": "УСТАНОВИТЬ_СЕРВЕР.bat",
-              "../УДАЛИТЬ_СЕРВЕР.bat": "УДАЛИТЬ_СЕРВЕР.bat", "configure_server.ps1": "tools/configure_server.ps1"})
+              "../УДАЛИТЬ_СЕРВЕР.bat": "УДАЛИТЬ_СЕРВЕР.bat", "configure_server.ps1": "tools/configure_server.ps1",
+              "client/launch.ps1": "tools/launch.ps1", "client/launch.vbs": "tools/launch.vbs", "uchet.ico": "uchet.ico"})
+files.update({f"build/wheels/{n}": "wheels/" + n for n in os.listdir("build/wheels")})
 with zipfile.ZipFile("dist/Uchet_programma.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for src, name in files.items():
         z.write(src, "Uchet_programma/" + name)

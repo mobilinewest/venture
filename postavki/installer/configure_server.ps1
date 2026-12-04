@@ -13,13 +13,46 @@ $Dir = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd("\")   # «C:\папка\.�
 Get-ChildItem -LiteralPath $Dir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue   # снять отметку «скачано из интернета»
 $Task = "MobilineUchet"
 function Say($t) { Write-Output $t }
+$LinkName = "Учёт Mobiline West"
+function Get-LinkPaths {
+    $sm = Join-Path ([Environment]::GetFolderPath("CommonPrograms")) $LinkName
+    @{ Desk = Join-Path ([Environment]::GetFolderPath("CommonDesktopDirectory")) "$LinkName.lnk"; Menu = $sm
+       Start = Join-Path ([Environment]::GetFolderPath("CommonStartup")) "$LinkName.lnk" }
+}
+function Remove-Shortcuts {
+    $p = Get-LinkPaths
+    Remove-Item -LiteralPath $p.Desk, $p.Start, (Join-Path ([Environment]::GetFolderPath("CommonDesktopDirectory")) "$LinkName.url") -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $p.Menu "$LinkName.lnk"), (Join-Path $p.Menu "$LinkName.url") -Force -ErrorAction SilentlyContinue
+}
+# Ярлыки «Учёт Mobiline West»: программа открывается отдельным окном (не вкладкой браузера) и сворачивается в трей
+function New-AppShortcuts {
+    $vbs = Join-Path $PSScriptRoot "launch.vbs"
+    if (-not (Test-Path (Join-Path $PSScriptRoot "launch.ps1")) -or -not (Test-Path $vbs)) { Say "ВНИМАНИЕ: нет файлов tools\launch.ps1 / launch.vbs — ярлык окна-приложения не создан."; return }
+    @("[server]", "url=http://127.0.0.1:$Port/") | Set-Content -Encoding UTF8 (Join-Path $PSScriptRoot "client.ini")
+    Remove-Shortcuts
+    $p = Get-LinkPaths
+    New-Item -ItemType Directory -Force -Path $p.Menu | Out-Null
+    $sh = New-Object -ComObject WScript.Shell
+    $ico = Join-Path $Dir "uchet.ico"
+    foreach ($x in @(@($p.Desk, ""), @((Join-Path $p.Menu "$LinkName.lnk"), ""), @($p.Start, " /tray"))) {
+        $l = $sh.CreateShortcut($x[0])
+        $l.TargetPath = Join-Path $env:WINDIR "System32\wscript.exe"
+        $l.Arguments = "`"$vbs`"" + $x[1]
+        $l.WorkingDirectory = $PSScriptRoot
+        if (Test-Path $ico) { $l.IconLocation = "$ico,0" }
+        $l.Description = "Программа учёта Mobiline West"
+        $l.Save()
+    }
+    Say "Ярлык «$LinkName» на рабочем столе: программа открывается отдельным окном, при простое уходит в трей (значок у часов)."
+}
 
 if ($Remove) {
     Stop-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
     Get-NetFirewallRule -DisplayName "Mobiline Uchet*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     Get-Process pythonw, python -ErrorAction SilentlyContinue | Where-Object { $_.Path -and (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -like "*$Dir*server.py*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Say "Автозапуск и правила брандмауэра удалены."
+    Remove-Shortcuts
+    Say "Автозапуск, ярлыки и правила брандмауэра удалены."
     exit 0
 }
 
@@ -75,10 +108,11 @@ try {
     Say "== Библиотеки (помощник Claude, сборка каталога из прайсов)"
     $ErrorActionPreference = "Continue"
     $wh = Join-Path $Dir "wheels"
-    & $py -m pip install --disable-pip-version-check --no-index --find-links "$wh" anthropic openpyxl pillow cryptography 2>&1 | Out-String | Write-Output
+    # вывод pip — обычным текстом (иначе PowerShell показывает его предупреждения красным как «NativeCommandError»)
+    & $py -m pip install --disable-pip-version-check --no-warn-script-location --no-index --find-links "$wh" anthropic openpyxl pillow cryptography 2>&1 | ForEach-Object { "$_" } | Out-String | Write-Output
     if ($LASTEXITCODE -ne 0) {
-        Say "Из комплекта не подошло — пробую загрузить из интернета..."
-        & $py -m pip install --disable-pip-version-check anthropic openpyxl pillow cryptography 2>&1 | Out-String | Write-Output
+        Say "Из комплекта не подошло (другая версия Python) — загружаю из интернета, это нормально..."
+        & $py -m pip install --disable-pip-version-check --no-warn-script-location anthropic openpyxl pillow cryptography 2>&1 | ForEach-Object { "$_" } | Out-String | Write-Output
         if ($LASTEXITCODE -ne 0) { Say "ВНИМАНИЕ: библиотеки не установлены. Сервер будет работать, но без помощника и автосборки каталога." }
     }
     $ErrorActionPreference = "Stop"
@@ -113,7 +147,11 @@ try {
     }
     if (-not $ok) { throw "Сервер не ответил. Журнал: $Dir\server.log (порт $Port может быть занят другой программой)." }
 
-    # --- 5. Адрес для сотрудников ---
+    # --- 5. Ярлык окна-приложения ---
+    Say "== Ярлык программы"
+    try { New-AppShortcuts } catch { Say "ВНИМАНИЕ: ярлык не создан: $($_.Exception.Message)" }
+
+    # --- 6. Адрес для сотрудников ---
     $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.PrefixOrigin -ne "WellKnown" } | Select-Object -ExpandProperty IPAddress
     $lines = @("Программа учёта Mobiline West — сервер на компьютере $env:COMPUTERNAME", "",
         "Рабочие места: запустите MobilineUchet-Client-Setup.exe — он найдёт сервер сам.",

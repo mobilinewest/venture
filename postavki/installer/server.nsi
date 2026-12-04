@@ -89,6 +89,8 @@ Section "Сервер" SecMain
   File "build/wheels/*.whl"
   SetOutPath "$INSTDIR\tools"
   File "configure_server.ps1"
+  File "client/launch.ps1"
+  File "client/launch.vbs"
   SetOutPath "$INSTDIR"
   CreateDirectory "$INSTDIR\Прайсы"
   CreateDirectory "$INSTDIR\Копии"
@@ -110,11 +112,8 @@ Section "Сервер" SecMain
     MessageBox MB_ICONEXCLAMATION "Настройка сервера завершилась с ошибкой. Причина указана в списке действий (кнопка «Детали»).$\r$\nИсправьте её и запустите установщик ещё раз — база при этом не пострадает."
   ${EndIf}
 
-  WriteINIStr "$DESKTOP\Учёт Mobiline West.url" "InternetShortcut" "URL" "http://localhost:8090/"
-  WriteINIStr "$DESKTOP\Учёт Mobiline West.url" "InternetShortcut" "IconFile" "$INSTDIR\uchet.ico"
-  WriteINIStr "$DESKTOP\Учёт Mobiline West.url" "InternetShortcut" "IconIndex" "0"
+  ; ярлыки «Учёт Mobiline West» (отдельное окно + трей) создаёт configure_server.ps1
   CreateDirectory "$SMPROGRAMS\Учёт Mobiline West"
-  CopyFiles /SILENT "$DESKTOP\Учёт Mobiline West.url" "$SMPROGRAMS\Учёт Mobiline West\Учёт Mobiline West.url"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Папка сервера (база, копии, прайсы).lnk" "$INSTDIR"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Журнал сервера.lnk" "$INSTDIR\server.log"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Адрес для сотрудников.lnk" "$INSTDIR\Адрес для сотрудников.txt"
@@ -132,7 +131,7 @@ Section "Сервер" SecMain
 SectionEnd
 
 Function OpenApp
-  ExecShell "open" "http://localhost:8090/"
+  Exec '"$WINDIR\explorer.exe" "$INSTDIR\tools\launch.vbs"'  ; через проводник — окно откроется от имени пользователя, а не администратора
 FunctionEnd
 
 Function un.onInit
@@ -159,6 +158,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\tools"
   RMDir /r "$INSTDIR\__pycache__"
   Delete "$DESKTOP\Учёт Mobiline West.url"
+  Delete "$DESKTOP\Учёт Mobiline West.lnk"
+  Delete "$SMSTARTUP\Учёт Mobiline West.lnk"
   Delete "$DESKTOP\Адрес программы учёта.txt"
   RMDir /r "$SMPROGRAMS\Учёт Mobiline West"
   MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "Удалить также БАЗУ ДАННЫХ (baza.sqlite), копии и папку прайсов?$\r$\n$\r$\nРекомендуем «Нет»: база останется в $INSTDIR, и при повторной установке всё продолжит работать." IDNO keepdata

@@ -78,6 +78,10 @@ dialog::backdrop{background:rgba(15,18,25,.45)}
 .sec{font-weight:600;margin:14px 0 6px;font-size:14px}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;z-index:99;max-width:90vw}
 .toast.on{opacity:1}.toast.err{background:#b91c1c}
+#srvbar{position:fixed;top:0;left:0;right:0;z-index:10000;background:#fff7ed;border-bottom:2px solid #fb923c;color:#7c2d12;padding:8px 44px 8px 14px;font-size:14px;box-shadow:0 2px 8px #0002}
+#srvbar a{display:inline-block;margin-left:8px;background:#ea580c;color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:600}
+#srvbar button{position:absolute;right:8px;top:6px;border:0;background:none;font-size:20px;cursor:pointer;color:#7c2d12}
+#srvbar .sub{font-size:12px;opacity:.8;margin-top:3px}
 .warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:8px 12px;border-radius:8px;margin-bottom:12px}
 .infobox{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;padding:10px 14px;border-radius:8px;margin-bottom:12px}
 
@@ -3039,7 +3043,7 @@ const Chat = {
 };
 function beepChat(){ try{ const a=new AudioContext(), o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; g.gain.value=.08; o.connect(g); g.connect(a.destination); o.start(); o.frequency.setValueAtTime(660,a.currentTime+.09); setTimeout(()=>{o.stop();a.close();},180); }catch(e){} }
 function vChat(){
-  if(Store.mode!=='server') return `<h1>Чат сотрудников</h1><div class="card"><p>Чат работает в сетевом режиме: все сотрудники подключены к одному серверу учёта. Сейчас программа открыта в офлайн-режиме (база только на этом компьютере).</p></div>`;
+  if(Store.mode!=='server') return `<h1>Чат сотрудников</h1><div class="card"><p>Чат работает в сетевом режиме: все сотрудники подключены к одному серверу учёта. Сейчас программа открыта в офлайн-режиме (база только на этом компьютере).</p>${LOCAL_SRV?`<p><button class="pri" onclick="location.href=LOCAL_SRV">Открыть сетевую версию с чатом</button></p>`:''}<p class="hint">Откройте программу ярлыком «Учёт Mobiline West» на рабочем столе (на сервере он создаётся установкой сервера, на рабочих местах — установщиком MobilineUchet-Client-Setup.exe) или в браузере по адресу сервера, например http://192.168.1.10:8090. Файл Vzaimoraschety.html, открытый двойным щелчком, всегда работает офлайн.</p></div>`;
   if(!Chat.on){ Chat.init().then(()=>view==='chat'&&render()); return '<h1>Чат сотрудников</h1><p class="mut">Загрузка…</p>'; }
   if(Date.now()-(Chat.uAt||0)>30000) Chat.loadUsers().then(()=>view==='chat'&&Chat.draw());
   setTimeout(()=>{ Chat._drawn=false; Chat.draw(); const t=$('#chatIn'); if(t){ t.value=Chat.drafts[Chat.room]||''; if(!('ontouchstart' in window)) t.focus(); } },0);
@@ -3115,6 +3119,22 @@ function phoneBlock(){
    <p class="hint">Адреса сервера: ${(s.names||[]).map(n=>esc(n)).join(', ')} · ${(s.ips||[]).join(', ')}. Защищённый порт ${s.https}.</p></div>`; }
 
 /* ============================================================
+   ОТКРЫТО КАК ФАЙЛ, А НА КОМПЬЮТЕРЕ РАБОТАЕТ СЕРВЕР — предложить сетевую версию (чат, общая база)
+   ============================================================ */
+let LOCAL_SRV=null;
+async function fileProbe(){
+  if(location.protocol!=='file:') return;
+  for(const u of ['http://127.0.0.1:8090/','http://localhost:8090/']){
+    try{ const c=new AbortController(); const t=setTimeout(()=>c.abort(),1500); await fetch(u+'api/ping',{mode:'no-cors',cache:'no-store',signal:c.signal}); clearTimeout(t); LOCAL_SRV=u; break; }catch(e){}
+  }
+  if(!LOCAL_SRV||$('#srvbar')) return;
+  const d=document.createElement('div'); d.id='srvbar';
+  d.innerHTML=`<span>⚠ Программа открыта как файл — это <b>офлайн-режим</b>: своя база на этом компьютере, без чата и общей базы. На этом компьютере работает сервер учёта.</span> <a href="${LOCAL_SRV}">Открыть сетевую версию</a> <button onclick="this.parentNode.remove()" title="Скрыть">×</button><div class="sub">Дальше открывайте программу ярлыком «Учёт Mobiline West» на рабочем столе — отдельным окном, со сворачиванием в трей.</div>`;
+  document.body.appendChild(d);
+  if(typeof view!=='undefined'&&view==='chat') render();
+}
+
+/* ============================================================
    СТАРТ
    ============================================================ */
 (async()=>{
@@ -3123,6 +3143,7 @@ function phoneBlock(){
   S = st && (Store.mode==='local' || st.settings || st.docs.length) ? migrate(st) : migrate(blank());
   if(Store.mode==='server'){ Store.shadow=Store.snap(raw); await save(); } else if(!st) await save();
   if(Store.mode==='local' && st && st.ver!==2) await save();
+  if(Store.mode==='local') fileProbe();
   if(Store.mode==='local') await authLocal();
   await AutoSave.init(); aiMount();
   render();

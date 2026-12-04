@@ -31,12 +31,15 @@ function Test-Server($url) {
     try { return ((Invoke-WebRequest ($url.TrimEnd("/") + "/api/ping") -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200) } catch { return $false }
 }
 function Normalize($s) { $s = "$s".Trim(); if (-not $s) { return "" }; if ($s -notmatch "^https?://") { $s = "http://$s" }; if ($s -notmatch ":\d+(/|$)") { $s = $s.TrimEnd("/") + ":8090" }; return $s.TrimEnd("/") + "/" }
-function Get-Url { if (Test-Path $ini) { $l = Get-Content $ini -Encoding UTF8 | Where-Object { $_ -like "url=*" } | Select-Object -First 1; if ($l) { return (Normalize $l.Substring(4)) } }; return "" }
-function Get-Ini($k, $def) { if (Test-Path $ini) { $l = Get-Content $ini -Encoding UTF8 | Where-Object { $_ -like "$k=*" } | Select-Object -First 1; if ($l) { return $l.Substring($k.Length + 1) } }; return $def }
+$uIni = Join-Path $env:LOCALAPPDATA "MobilineUchet\client.ini"   # личные настройки (папка программы может быть только для чтения)
+function Read-Ini($f, $k) { if (Test-Path $f) { $l = Get-Content $f -Encoding UTF8 | Where-Object { $_ -like "$k=*" } | Select-Object -First 1; if ($l) { return $l.Substring($k.Length + 1) } }; return $null }
+function Get-Ini($k, $def) { foreach ($f in @($uIni, $ini)) { $v = Read-Ini $f $k; if ($v) { return $v } }; return $def }
+function Get-Url { $v = Get-Ini "url" ""; if ($v) { return (Normalize $v) }; return "" }
 function Set-Ini($k, $v) {
-    $lines = @(); if (Test-Path $ini) { $lines = @(Get-Content $ini -Encoding UTF8 | Where-Object { $_ -notlike "$k=*" }) }
+    New-Item -ItemType Directory -Force -Path (Split-Path $uIni) | Out-Null
+    $lines = @(); if (Test-Path $uIni) { $lines = @(Get-Content $uIni -Encoding UTF8 | Where-Object { $_ -notlike "$k=*" }) }
     if (-not ($lines -contains "[server]")) { $lines = @("[server]") + $lines }
-    ($lines + "$k=$v") | Set-Content $ini -Encoding UTF8
+    ($lines + "$k=$v") | Set-Content $uIni -Encoding UTF8
 }
 function Set-Url($u) { Set-Ini "url" $u }
 
