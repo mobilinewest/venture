@@ -2925,7 +2925,7 @@ function supExtraDraw(){
    ${SA.goods.map((g,i)=>`<tr><td><select style="min-width:96px" onchange="SA.goods[${i}].kind=this.value;supExtraDraw()">${Object.entries(GKIND).map(([k,n])=>`<option value="${k}" ${g.kind===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'name','Коммутатор TP-Link…')}</td>
      <td><select onchange="SA.goods[${i}].dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${g.dept===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'unit','шт')}</td><td>${gi(i,'price','0','num')}</td><td>${gi(i,'note','')}</td>
      <td><button class="sm del" onclick="SA.goods.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Список пуст</td></tr>'}</tbody></table></div>
-   <div class="bar" style="margin-top:6px"><button onclick="SA.goods.push({kind:'item',name:'',unit:'шт',price:'',dept:'',note:''});supExtraDraw()">+ Товар</button><button onclick="SA.goods.push({kind:'work',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Работа</button><button onclick="SA.goods.push({kind:'service',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Услуга</button>
+   <div class="bar" style="margin-top:6px"><button onclick="SA.goods.push({kind:'item',name:'',unit:'шт',price:'',dept:'',note:''});supExtraDraw()">+ Товар</button><button onclick="SA.goods.push({kind:'work',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Работа</button><button onclick="SA.goods.push({kind:'service',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Услуга</button><button onclick="sgFile()" title="Загрузить список из Excel (.xlsx) или CSV: прайс, счёт, спецификация">📄 Из файла (Excel/CSV)…</button>
    <span class="hint">Новые позиции при сохранении заносятся в номенклатуру (товары) или в справочник услуг (работы, услуги).</span></div>`; }
 function supDept(i,k,on){ const a=SA.contacts[i].dept||(SA.contacts[i].dept=[]); if(on&&!a.includes(k)) a.push(k); if(!on) a.splice(a.indexOf(k),1);
   const s=document.querySelectorAll('#saCont details summary')[i]; if(s) s.innerHTML=a.length?esc(deptText(a)):'<span class="mut">выбрать…</span>'; }
@@ -2941,6 +2941,60 @@ function supExtraSave(o){
       if(sv) x.serviceId=sv.id; }
     return x; });
   if(!o.goods.length) delete o.goods; }
+/* --- «Что поставляет»: загрузка списка из файла Excel / CSV --- */
+let SGF=null;   // {rows, hdr, col:{name,price,unit,note,code}, kind, dept, pick:Set, q}
+const SGF_KEYS={name:['наименование','название','наим','товар','номенклатура','описание','модель','продукция','работа','услуга','name','product','description','item'],
+  price:['цена','стоимость','цена с ндс','цена, сум','цена (сум)','сумма','price','cost'],unit:['ед','ед.','ед. изм','ед.изм','единица','unit'],
+  code:['артикул','код','sku','part','p/n','модель','арт'],note:['примечание','комментарий','бренд','производитель','гарантия','note','brand']};
+const sgGuessKind = n => /монтаж|установк|настройк|прокладк|пусконалад|ремонт|демонтаж|обжим|подключени|работ/i.test(n)?'work':/услуг|обслуживан|доставк|аренд|подписк|лицензи|консультац|сопровожд/i.test(n)?'service':'item';
+function sgFile(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.csv,.txt'; inp.onchange=()=>sgRead(inp.files[0]); inp.click(); }
+async function sgRead(f){
+  if(!f) return; if(/\.xls$/i.test(f.name)) return toast('Старый формат .xls: откройте файл в Excel и сохраните как .xlsx',1);
+  let rows; try{ rows=/\.xlsx$/i.test(f.name)?await readXlsx(await f.arrayBuffer()):parseCSV(await readText(f)); }catch(e){ return toast('Не удалось прочитать файл: '+e.message,1); }
+  rows=rows.map(r=>Array.from(r||[],c=>String(c??'').trim())); const W=Math.max(0,...rows.map(r=>r.length)); rows=rows.map(r=>Array.from({length:W},(_,i)=>r[i]||''));
+  if(!rows.some(r=>r.some(Boolean))) return toast('Файл пустой',1);
+  const norm=c=>c.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
+  const find=(hdr,k)=>{ for(const a of SGF_KEYS[k]){ const i=hdr.findIndex(c=>c===a); if(i>=0) return i; } for(const a of SGF_KEYS[k]){ const i=hdr.findIndex(c=>c.startsWith(a)); if(i>=0) return i; } return -1; };
+  let hi=-1; for(let i=0;i<Math.min(40,rows.length);i++){ const h=rows[i].map(norm); if(find(h,'name')>=0&&rows[i].filter(Boolean).length>=2){ hi=i; break; } }
+  const hdr=hi>=0?rows[hi].map(norm):[], data=rows.slice(hi+1);
+  const col={}; for(const k of Object.keys(SGF_KEYS)) col[k]=hi>=0?find(hdr,k):-1;
+  if(col.code===col.name) col.code=-1;
+  const isNum=v=>/^\s*[\d\s]+([.,]\d+)?\s*$/.test(v)&&num(v)>0;
+  if(col.name<0){ let best=-1,bl=0; for(let c=0;c<W;c++){ const l=data.reduce((a,r)=>a+(isNum(r[c])?0:r[c].length),0); if(l>bl){bl=l;best=c;} } col.name=best; }
+  if(col.price<0){ for(let c=W-1;c>=0;c--){ if(c!==col.name&&data.filter(r=>isNum(r[c])).length>data.filter(r=>r[col.name]).length*.4){ col.price=c; break; } } }
+  SGF={rows:data,hdr:hi>=0?rows[hi]:Array.from({length:W},(_,i)=>'Столбец '+String.fromCharCode(65+i%26)),col,kind:'auto',dept:'',q:'',pick:new Set(),file:f.name};
+  sgRows().forEach(x=>SGF.pick.add(x.i)); sgDlg(); }
+function sgRows(){ const c=SGF.col, have=new Set(SA.goods.map(g=>(g.name||'').trim().toLowerCase())), out=[];
+  SGF.rows.forEach((r,i)=>{ const name=c.name>=0?r[c.name]:''; if(!name||name.length<2) return; const price=c.price>=0?num(String(r[c.price]).replace(/\s/g,'').replace(',','.')):0;
+    // строки-заголовки разделов прайса (без цены и с ценой в соседних строках) пропускаем
+    if(c.price>=0&&!price&&!/[a-zа-я]\d|\d[a-zа-я]/i.test(name)&&name.split(' ').length<6&&SGF.rows.some(x=>x[c.price])) return;
+    out.push({i,name:(c.code>=0&&r[c.code]&&!name.includes(r[c.code])?r[c.code]+' ':'')+name,price,unit:c.unit>=0?r[c.unit]:'',note:c.note>=0?r[c.note]:'',dup:have.has(name.toLowerCase())}); });
+  return out; }
+function sgDlg(){
+  let d=$('#dlgSG'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgSG"><div class="dh"><h3 id="dlgSGT"></h3><button onclick="$(\'#dlgSG\').close()">✕</button></div><div class="db" id="dlgSGB"></div><div class="df" id="dlgSGF"></div></dialog>'); d=$('#dlgSG'); }
+  const L=sgRows(), q=SGF.q.toLowerCase(), V=L.filter(x=>!q||x.name.toLowerCase().includes(q)), n=L.filter(x=>SGF.pick.has(x.i)).length;
+  const cs=k=>`<select onchange="SGF.col.${k}=+this.value;SGF.pick=new Set(sgRows().map(x=>x.i));sgDlg()"><option value="-1">— нет —</option>${SGF.hdr.map((h,i)=>`<option value="${i}" ${SGF.col[k]===i?'selected':''}>${esc(h||'Столбец '+(i+1))}</option>`).join('')}</select>`;
+  $('#dlgSGT').textContent='Загрузка из файла: '+SGF.file;
+  $('#dlgSGB').innerHTML=`<div class="grid">
+    <label class="f">Наименование${cs('name')}</label><label class="f">Артикул / код${cs('code')}</label><label class="f">Цена${cs('price')}</label><label class="f">Ед. изм.${cs('unit')}</label><label class="f">Примечание${cs('note')}</label>
+    <label class="f">Вид позиций<select onchange="SGF.kind=this.value;sgDlg()"><option value="auto">определить по названию</option>${Object.entries(GKIND).map(([k,v])=>`<option value="${k}" ${SGF.kind===k?'selected':''}>все — ${v.toLowerCase()}</option>`).join('')}</select></label>
+    <label class="f">Направление<select onchange="SGF.dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,v])=>`<option value="${k}" ${SGF.dept===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
+   <div class="bar" style="margin:8px 0"><input type="search" placeholder="Поиск в файле…" value="${esc(SGF.q)}" onchange="SGF.q=this.value;sgDlg()">
+    <button class="sm" onclick="sgRows().filter(x=>!SGF.q||x.name.toLowerCase().includes(SGF.q.toLowerCase())).forEach(x=>SGF.pick.add(x.i));sgDlg()">Отметить ${q?'найденные':'все'}</button><button class="sm" onclick="SGF.pick.clear();sgDlg()">Снять все</button>
+    <span class="hint">Строк с наименованием: ${L.length}. Уже есть в списке поставщика: ${L.filter(x=>x.dup).length} (их не добавим).</span></div>
+   <div class="tw" style="max-height:48vh"><table><thead><tr><th></th><th>Вид</th><th>Наименование</th><th>Ед.</th><th class="n">Цена</th><th>Примечание</th></tr></thead><tbody>
+   ${V.slice(0,600).map(x=>`<tr${x.dup?' class="mut"':''}><td><input type="checkbox" ${x.dup?'disabled':SGF.pick.has(x.i)?'checked':''} onchange="this.checked?SGF.pick.add(${x.i}):SGF.pick.delete(${x.i});sgCount()"></td><td><span class="tag">${GKIND[SGF.kind==='auto'?sgGuessKind(x.name):SGF.kind]}</span></td><td>${esc(x.name)}${x.dup?' <i>(уже есть)</i>':''}</td><td>${esc(x.unit)}</td><td class="n">${x.price?fmt(x.price):''}</td><td class="mut">${esc(x.note)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Ничего не найдено. Проверьте, какой столбец выбран как «Наименование».</td></tr>'}
+   ${V.length>600?`<tr><td colspan="6" class="mut">Показаны первые 600 из ${V.length} — сузьте поиском. Отмеченные, но не показанные строки тоже будут добавлены.</td></tr>`:''}</tbody></table></div>`;
+  $('#dlgSGF').innerHTML=`<button onclick="$('#dlgSG').close()">Отмена</button><span class="sp"></span><button class="pri" id="sgGo" onclick="sgApply()">Добавить ${n}</button>`;
+  if(!d.open) d.showModal(); }
+function sgCount(){ const b=$('#sgGo'); if(b) b.textContent='Добавить '+sgRows().filter(x=>SGF.pick.has(x.i)&&!x.dup).length; }
+function sgApply(){
+  const L=sgRows().filter(x=>SGF.pick.has(x.i)&&!x.dup); if(!L.length) return toast('Ничего не отмечено',1);
+  SA.goods=SA.goods.filter(g=>(g.name||'').trim());
+  for(const x of L){ const kind=SGF.kind==='auto'?sgGuessKind(x.name):SGF.kind;
+    SA.goods.push({kind,name:x.name,unit:x.unit||(kind==='item'?'шт':'усл'),price:x.price||'',dept:SGF.dept||(kind==='item'?'':'serv'),note:x.note}); }
+  $('#dlgSG').close(); supExtraDraw(); $('#saGoods')?.scrollIntoView({block:'center'});
+  toast(`Добавлено позиций: ${L.length}. Нажмите «Сохранить» в карточке поставщика.`); }
 /* список поступающих товаров, работ и услуг по всем поставщикам */
 let sgF={q:'',sup:'',kind:'',dept:''};
 function vSupGoods(){
