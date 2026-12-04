@@ -82,6 +82,7 @@ dialog::backdrop{background:rgba(15,18,25,.45)}
 #srvbar a{display:inline-block;margin-left:8px;background:#ea580c;color:#fff;padding:4px 12px;border-radius:6px;text-decoration:none;font-weight:600}
 #srvbar button{position:absolute;right:8px;top:6px;border:0;background:none;font-size:20px;cursor:pointer;color:#7c2d12}
 #srvbar .sub{font-size:12px;opacity:.8;margin-top:3px}
+.ctacts{display:flex;gap:4px;align-items:center;margin-top:4px;flex-wrap:wrap}.ctacts .tag{text-decoration:none}
 .warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:8px 12px;border-radius:8px;margin-bottom:12px}
 .infobox{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;padding:10px 14px;border-radius:8px;margin-bottom:12px}
 
@@ -115,7 +116,7 @@ table.calc{background:none}table.calc td{padding:3px 2px;border:none;font-size:1
 #auth{position:fixed;inset:0;z-index:200;background:linear-gradient(135deg,#2b2d33,#3b1d22);display:none;align-items:center;justify-content:center;padding:16px}
 .authbox{background:#fff;border-radius:14px;padding:26px 28px;width:min(400px,100%);display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 .authbox img{height:56px;align-self:flex-start}.authbox h2{margin:4px 0 0;font-size:19px}.authbox button{padding:9px}.autherr{color:#b91c1c;font-size:13px;min-height:18px}
-aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{display:flex;gap:6px;margin-top:5px}aside .user .acts button{background:#3a3d45;color:#e5e7eb;border-color:#4a4d55;padding:2px 8px;font-size:12px}
+aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}aside .user .acts button{background:#3a3d45;color:#e5e7eb;border-color:#4a4d55;padding:2px 8px;font-size:12px}
 #aiBtn{display:none!important;position:fixed;right:18px;bottom:18px;z-index:90;background:var(--acc);color:#fff;border:0;border-radius:24px;padding:10px 16px;font-weight:600;box-shadow:0 6px 20px rgba(227,6,19,.35)}
 #aiPanel{position:fixed;right:24px;top:64px;z-index:95;width:min(440px,calc(100vw - 24px));height:min(640px,calc(100vh - 36px));background:#fff;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.3);display:none;flex-direction:column;overflow:hidden}
 #aiPanel.on{display:flex}.aih{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line);background:#fafbfc;cursor:move;user-select:none}
@@ -1870,7 +1871,7 @@ function catResults(){
      <td style="white-space:nowrap">${rc?`<span class="mut">закупка ${fmt(supCost(r,rs),0)}</span> <input class="num" id="cq_${i}" value="1" style="width:56px;padding:3px 5px"> <button class="sm pri" onclick="catToDoc(${i},num($('#cq_${i}').value)||1)">В приход</button>`:pick?`<input class="num" id="cq_${i}" value="1" style="width:56px;padding:3px 5px"> <button class="sm pri" onclick="catToKp(${i},num($('#cq_${i}').value)||1)">Добавить</button>`
        :`${canRef('items')?`<button class="sm" onclick="catToItems(${i})" title="Добавить в справочник товаров (для прихода, продаж, КП)">В номенклатуру</button>`:''}${Q?` <button class="sm pri" onclick="catToKp(${i},1)" title="Добавить в КП № ${esc(Q.number)}">+ В КП</button>`:''}`}</td></tr>`; }).join('');
   const pg=pages>1?`<div class="bar" style="margin-top:8px"><button class="sm" ${catF.page?'':'disabled'} onclick="catF.page--;catRefresh();(${pick}?$('#dlgB'):${rc}?$('#dlgPB'):$('#main')).scrollTop=0">← Назад</button><span class="mut">страница ${catF.page+1} из ${pages}</span><button class="sm" ${catF.page<pages-1?'':'disabled'} onclick="catF.page++;catRefresh();(${pick}?$('#dlgB'):${rc}?$('#dlgPB'):$('#main')).scrollTop=0">Дальше →</button></div>`:'';
-  return `<div class="hint" style="margin:-4px 0 6px">Найдено: <b>${list.length}</b></div><div class="tw"><table><thead><tr><th></th><th>Наименование</th><th class="n">Цена USD</th><th class="n">Цена с НДС, ${cur}</th><th class="n">Наша цена, ${cur}</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="6" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>${pg}`;
+  return `<div class="hint" style="margin:-4px 0 6px">Найдено: <b>${list.length}</b></div><div class="tw"><table><thead><tr><th></th><th>Наименование</th><th class="n">Цена USD</th><th class="n">Цена с НДС, ${cur}</th><th class="n">Наша цена, ${cur}</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>${pg}`;
 }
 const catTabs = () => `<div class="kpsteps" style="margin-bottom:12px"><a class="${catTab==='goods'?'on':''}" onclick="catTab='goods';render()">📦 Товары${KAT()?' ('+KAT().items.length+')':''}</a><a class="${catTab==='svc'?'on':''}" onclick="catTab='svc';render()">🛠 Услуги (${S.services.length})</a></div>`;
 function vCatalog(){
@@ -2528,7 +2529,7 @@ function refUses(c,id){ const docs=S.docs.filter(d=>[d.supplierId,d.customerId,d
 function refDel(c,id){
   if(!can('delref')) return noRight(); const o=byId(c,id); if(!o) return; const u=refUses(c,id), name=o.name||o.number;
   if(c==='contracts'){ const n=S.docs.filter(d=>d.contractId===id).length; if(!confirm(`Удалить договор № ${o.number}?${n?`\n${n} документ(ов) останутся, но будут отвязаны от договора.`:''}`)) return;
-    S.docs.forEach(d=>{ if(d.contractId===id) delete d.contractId; }); S.contracts=S.contracts.filter(x=>x.id!==id); save(); closeDlg(); toast('Договор удалён'); return render(); }
+    S.docs.forEach(d=>{ if(d.contractId===id) delete d.contractId; }); S.contracts=S.contracts.filter(x=>x.id!==id); save(); if($('#dlgK')?.open) closeK(); else closeDlg(); toast('Договор удалён'); if($('#dlg').open&&typeof D!=='undefined'&&D) renderDoc(); if($('#dlgS')?.open) supContractsDraw(); return render(); }
   if(c==='warehouses'&&S.warehouses.length<2) return toast('Должен остаться хотя бы один склад',1);
   if(!u.docs.length&&!u.k.length){ if(!confirm(`Удалить ${REF_ONE[c]||'запись'} «${name}»?`)) return; S[c]=S[c].filter(x=>x.id!==id); save(); toast('Удалено'); return render(); }
   if(['items','services','warehouses','employees','currencies'].includes(c)) return toast(`«${name}» есть в ${u.docs.length} документах — удалить нельзя. Можно переименовать.`,1);
@@ -2620,12 +2621,12 @@ function vContracts(){
     <td class="${exp?'neg':''}">${k.validTo?'до '+fd(k.validTo):''}${exp?' (истёк)':''}</td><td>${CSTAT[k.status]||''}</td>
     ${money?`<td class="n">${num(k.sum)?fmt(k.sum,0):''}</td><td class="n">${fmt(t.net,0)}</td><td class="n">${fmt(t.paid-t.refund,0)}</td><td class="n">${bal('sup',t.debt)}</td><td class="n">${pct===null?'':pct+'%'}</td>`:''}</tr>`; }).join('')||`<tr><td colspan="${money?10:5}" class="mut">Договоров нет</td></tr>`}</tbody></table></div>
   <p class="hint">Чтобы обороты считались по договору, выберите его в приходе, возврате или оплате поставщику (поле «Договор»). Акт сверки по товарообороту можно сделать и по одному договору.</p>`; }
-function contractEdit(id){
+function contractEdit(id,supId){
   if(id&&!canRef('contracts')){ return nav('act:goods'); }
   if(!canRef('contracts')) return noRight();
-  const k=id?(S.contracts||[]).find(x=>x.id===id):{date:today(),status:'active',supplierId:ctF.sup||''}, f=(n,l,t='text',x='')=>`<label class="f">${l}<input id="ct_${n}" type="${t}" value="${esc(k[n]??'')}" ${x}></label>`;
+  const k=id?(S.contracts||[]).find(x=>x.id===id):{date:today(),status:'active',supplierId:supId||ctF.sup||''}, f=(n,l,t='text',x='')=>`<label class="f">${l}<input id="ct_${n}" type="${t}" value="${esc(k[n]??'')}" ${x}></label>`;
   const t=id?contractTurn(k):null;
-  openDlg(id?'Договор № '+k.number:'Новый договор с поставщиком', `<div class="grid">${f('number','Номер договора *')}${f('date','Дата','date')}
+  openK(id?'Договор № '+k.number:'Новый договор с поставщиком', `<div class="grid">${f('number','Номер договора *')}${f('date','Дата','date')}
    <label class="f">Поставщик *<span class="selplus"><select id="ct_supplierId">${opts(S.suppliers,k.supplierId)}</select>${canRef('suppliers')?`<button type="button" class="sm" onclick="supAdd(s=>{const e=$('#ct_supplierId');e.innerHTML=opts(S.suppliers,s.id)})">+ Новый</button>`:''}</span></label>
    ${f('subject','Предмет договора','text','placeholder="Поставка оборудования видеонаблюдения"')}${f('sum','Сумма договора','text','class="num"')}
    <label class="f">Валюта<select id="ct_curId">${curOpts(k.curId)}</select></label>${f('validTo','Действует до','date')}
@@ -2633,8 +2634,8 @@ function contractEdit(id){
    ${f('payTerms','Условия оплаты','text','placeholder="100% предоплата / отсрочка 30 дней"')}${f('delivery','Условия поставки','text','placeholder="самовывоз / доставка поставщика"')}${f('note','Примечание')}</div>
    <div class="sec">Скан договора</div><div class="bar">${k.file?`<a href="${k.file}" download="dogovor_${esc(k.number)}${k.fileExt||''}" class="tag">📎 ${esc(k.fileName||'файл')}</a> <button class="sm del" onclick="CT_FILE=null;this.parentNode.innerHTML='Файл будет удалён при сохранении'">Убрать</button>`:'<span class="mut">не прикреплён</span>'} <button class="sm" onclick="contractFile()">Прикрепить PDF или фото…</button></div>
    ${t?`<div class="sec">Обороты по договору</div><table class="calc"><tr><td>Поставлено товаров</td><td class="n">${fmt(t.rec,0)}</td></tr><tr><td>Возвращено поставщику</td><td class="n">${fmt(t.ret,0)}</td></tr><tr><td>Оплачено</td><td class="n">${fmt(t.paid-t.refund,0)}</td></tr><tr><td><b>Долг по договору</b></td><td class="n">${bal('sup',t.debt)}</td></tr></table>
-     <div class="bar" style="margin-top:8px"><button class="sm" onclick="closeDlg();actG={sup:'${k.supplierId}',contract:'${k.id}'};nav('act:goods')">Акт сверки по товарообороту →</button></div>`:''}`,
-   `${id&&can('delref')?`<button class="del" onclick="refDel('contracts','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="contractSave('${id||''}')">Сохранить</button>`);
+     <div class="bar" style="margin-top:8px"><button class="sm" onclick="closeK();closeDlg();actG={sup:'${k.supplierId}',contract:'${k.id}'};nav('act:goods')">Акт сверки по товарообороту →</button></div>`:''}`,
+   `${id&&can('delref')?`<button class="del" onclick="refDel('contracts','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="closeK()">Отмена</button><button class="pri" onclick="contractSave('${id||''}')">Сохранить</button>`);
   CT_FILE = k.file ? {file:k.file,fileName:k.fileName,fileExt:k.fileExt} : null;
 }
 let CT_FILE=null;
@@ -2647,9 +2648,16 @@ function contractSave(id){
   const k=id?S.contracts.find(x=>x.id===id):{id:uid(),created:Date.now(),authorId:curUser()};
   Object.assign(k,{number,supplierId,date:v('date'),subject:v('subject'),sum:num(v('sum'))||'',curId:v('curId'),validTo:v('validTo'),status:v('status'),payTerms:v('payTerms'),delivery:v('delivery'),note:v('note')});
   delete k.file; delete k.fileName; delete k.fileExt; if(CT_FILE) Object.assign(k,CT_FILE);
-  if(!id) S.contracts.push(k); save(); closeDlg(); toast('Договор сохранён'); render(); }
+  if(!id) S.contracts.push(k); save(); closeK(); toast('Договор сохранён');
+  if($('#dlg').open&&typeof D!=='undefined'&&D&&D.supplierId===k.supplierId&&!id){ D.contractId=k.id; }
+  if($('#dlg').open&&typeof D!=='undefined'&&D) renderDoc(); if($('#dlgS')?.open) supContractsDraw(); render(); }
+function openK(t,b,f){ let d=$('#dlgK'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgK"><div class="dh"><h3 id="dlgKT"></h3><button onclick="closeK()">✕</button></div><div class="db" id="dlgKB"></div><div class="df" id="dlgKF"></div></dialog>'); d=$('#dlgK'); }
+  $('#dlgKT').textContent=t; $('#dlgKB').innerHTML=b; $('#dlgKF').innerHTML=f||''; if(!d.open) d.showModal(); }
+function closeK(){ $('#dlgK')?.close(); }
+const ctFileLink = k => k?.file?`<a href="${k.file}" download="dogovor_${esc(k.number)}${k.fileExt||''}" class="tag" title="Скачать / открыть скан договора">📎 ${esc(k.fileName||'скан договора')}</a>`:'';
 function contractField(){ const L=(S.contracts||[]).filter(k=>k.supplierId===D.supplierId&&(k.status!=='closed'||k.id===D.contractId));
-  return `<label class="f">Договор<select onchange="D.contractId=this.value"><option value="">— без договора —</option>${L.map(k=>`<option value="${k.id}" ${D.contractId===k.id?'selected':''}>№ ${esc(k.number)} от ${fd(k.date)}${k.subject?' — '+esc(k.subject.slice(0,30)):''}</option>`).join('')}</select></label>`; }
+  return `<label class="f">Договор<select onchange="D.contractId=this.value"><option value="">— без договора —</option>${L.map(k=>`<option value="${k.id}" ${D.contractId===k.id?'selected':''}>№ ${esc(k.number)} от ${fd(k.date)}${k.subject?' — '+esc(k.subject.slice(0,30)):''}${k.file?' 📎':''}</option>`).join('')}</select>
+   <span class="ctacts">${canRef('contracts')?`<button type="button" class="sm" onclick="contractEdit(null,D.supplierId)" title="Новый договор с этим поставщиком, можно сразу прикрепить скан">+ Договор</button>`:''}${D.contractId&&canRef('contracts')?`<button type="button" class="sm" onclick="contractEdit(D.contractId)" title="Открыть договор, прикрепить или заменить скан">✏️</button>`:''}${ctFileLink((S.contracts||[]).find(k=>k.id===D.contractId))}</span></label>`; }
 
 /* --- акт сверки по обороту товаров с поставщиком --- */
 let actG={sup:'',contract:''};
@@ -2910,29 +2918,38 @@ const SDEPT = {net:'Сетевое оборудование', cctv:'Систем
   print:'Оргтехника и картриджи', soft:'Программное обеспечение', tel:'Телефония и АТС', power:'Электропитание (ИБП)', serv:'Работы и услуги',
   acc:'Бухгалтерия и оплата', log:'Доставка и склад', boss:'Руководство', other:'Прочее'};
 const GKIND = {item:'Товар', work:'Работа', service:'Услуга'};
+const UNITS_G=['шт','метр','комплект','пачка','бухта'], UNITS_S=['усл','час','мес','шт','метр','комплект'];
 const deptText = a => (a||[]).map(k=>SDEPT[k]||k).join(', ');
 function supExtraBox(){
-  return `<div class="sec">Ответственные лица поставщика по направлениям</div><div id="saCont"></div>
+  return `<div class="sec">Договоры с поставщиком</div><div id="saCtr"></div>
+   <div class="sec">Ответственные лица поставщика по направлениям</div><div id="saCont"></div>
    <div class="sec">Что поставляет: товары, работы, услуги</div><div id="saGoods"></div>`; }
 function supExtraDraw(){
+  supContractsDraw();
   const dsel=(c,i)=>`<details class="dpick"><summary>${c.dept?.length?esc(deptText(c.dept)):'<span class="mut">выбрать…</span>'}</summary><div>${Object.entries(SDEPT).map(([k,n])=>`<label class="chk"><input type="checkbox" ${c.dept?.includes(k)?'checked':''} onchange="supDept(${i},'${k}',this.checked)"> ${n}</label>`).join('')}</div></details>`;
   const ci=(i,k,ph='',w='')=>`<input value="${esc(SA.contacts[i][k]||'')}" placeholder="${ph}" style="${w}" oninput="SA.contacts[${i}]['${k}']=this.value">`;
   $('#saCont').innerHTML=`<div class="tw"><table class="lines"><thead><tr><th>ФИО</th><th>Должность</th><th style="width:26%">Направления</th><th>Телефон</th><th>E-mail / Telegram</th><th></th></tr></thead><tbody>
    ${SA.contacts.map((c,i)=>`<tr><td>${ci(i,'name','Иванов Алишер')}</td><td>${ci(i,'pos','менеджер')}</td><td>${dsel(c,i)}</td><td>${ci(i,'phone','+998 ')}</td><td>${ci(i,'email','@telegram / почта')}</td><td><button class="sm del" onclick="SA.contacts.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Никого не добавлено</td></tr>'}</tbody></table></div>
    <div class="bar" style="margin-top:6px"><button onclick="SA.contacts.push({name:'',pos:'',dept:[],phone:'',email:''});supExtraDraw()">+ Ответственное лицо</button></div>`;
+  const us=(g,i)=>{ const L=g.kind==='item'?UNITS_G:UNITS_S, all=g.unit&&!L.includes(g.unit)?[g.unit,...L]:L; return `<select style="min-width:96px" onchange="SA.goods[${i}].unit=this.value">${all.map(u=>`<option ${g.unit===u?'selected':''}>${esc(u)}</option>`).join('')}</select>`; };
   const gi=(i,k,ph='',cls='')=>`<input class="${cls}" value="${esc(SA.goods[i][k]??'')}" placeholder="${ph}" ${k==='name'?`list="${SA.goods[i].kind==='item'?'dlItems':'dlServices'}"`:''} oninput="SA.goods[${i}]['${k}']=this.value">`;
-  $('#saGoods').innerHTML=`<div class="tw"><table class="lines"><thead><tr><th>Вид</th><th style="width:34%">Наименование</th><th>Направление</th><th>Ед.</th><th class="n">Цена</th><th>Примечание</th><th></th></tr></thead><tbody>
+  $('#saGoods').innerHTML=`<div class="tw"><table class="lines"><thead><tr><th>Вид</th><th style="width:34%">Наименование</th><th>Направление</th><th>Ед.</th><th class="n">Кол-во</th><th class="n">Цена</th><th>Примечание</th><th></th></tr></thead><tbody>
    ${SA.goods.map((g,i)=>`<tr><td><select style="min-width:96px" onchange="SA.goods[${i}].kind=this.value;supExtraDraw()">${Object.entries(GKIND).map(([k,n])=>`<option value="${k}" ${g.kind===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'name','Коммутатор TP-Link…')}</td>
-     <td><select onchange="SA.goods[${i}].dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${g.dept===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'unit','шт')}</td><td>${gi(i,'price','0','num')}</td><td>${gi(i,'note','')}</td>
-     <td><button class="sm del" onclick="SA.goods.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Список пуст</td></tr>'}</tbody></table></div>
+     <td><select onchange="SA.goods[${i}].dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${g.dept===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${us(g,i)}</td><td style="width:80px">${gi(i,'qty','1','num')}</td><td>${gi(i,'price','0','num')}</td><td>${gi(i,'note','')}</td>
+     <td><button class="sm del" onclick="SA.goods.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Список пуст</td></tr>'}</tbody></table></div>
    <div class="bar" style="margin-top:6px"><button onclick="SA.goods.push({kind:'item',name:'',unit:'шт',price:'',dept:'',note:''});supExtraDraw()">+ Товар</button><button onclick="SA.goods.push({kind:'work',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Работа</button><button onclick="SA.goods.push({kind:'service',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Услуга</button><button onclick="sgFile()" title="Загрузить список из Excel (.xlsx) или CSV: прайс, счёт, спецификация">📄 Из файла (Excel/CSV)…</button>
    <span class="hint">Новые позиции при сохранении заносятся в номенклатуру (товары) или в справочник услуг (работы, услуги).</span></div>`; }
+function supContractsDraw(){ const el=$('#saCtr'); if(!el) return;
+  if(!SA.id){ el.innerHTML='<p class="hint">Договоры и их сканы можно прикрепить после сохранения поставщика.</p>'; return; }
+  const L=(S.contracts||[]).filter(k=>k.supplierId===SA.id).sort((a,b)=>a.date<b.date?1:-1);
+  el.innerHTML=`${L.length?`<div class="tw"><table><thead><tr><th>№</th><th>Дата</th><th>Предмет</th><th>Статус</th><th>Скан</th><th></th></tr></thead><tbody>${L.map(k=>`<tr><td><b>${esc(k.number)}</b></td><td>${fd(k.date)}</td><td>${esc(k.subject||'')}</td><td class="mut">${esc(CSTAT[k.status]||'')}</td><td>${ctFileLink(k)||'<span class="mut">нет</span>'}</td><td class="ra">${canRef('contracts')?`<button class="sm" onclick="contractEdit('${k.id}')">${k.file?'✏️':'📎 Прикрепить'}</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">Договоров нет.</p>'}
+   ${canRef('contracts')?`<div class="bar" style="margin-top:6px"><button onclick="contractEdit(null,SA.id)">+ Договор (со сканом PDF / фото)</button></div>`:''}`; }
 function supDept(i,k,on){ const a=SA.contacts[i].dept||(SA.contacts[i].dept=[]); if(on&&!a.includes(k)) a.push(k); if(!on) a.splice(a.indexOf(k),1);
   const s=document.querySelectorAll('#saCont details summary')[i]; if(s) s.innerHTML=a.length?esc(deptText(a)):'<span class="mut">выбрать…</span>'; }
 function supExtraSave(o){
   o.contacts=SA.contacts.filter(c=>(c.name||'').trim()||(c.phone||'').trim()).map(c=>({name:(c.name||'').trim(),pos:(c.pos||'').trim(),dept:c.dept||[],phone:(c.phone||'').trim(),email:(c.email||'').trim()}));
   if(!o.contacts.length) delete o.contacts;
-  o.goods=SA.goods.filter(g=>(g.name||'').trim()).map(g=>{ const name=g.name.trim(), x={kind:g.kind||'item',name,unit:(g.unit||'').trim(),price:num(g.price),dept:g.dept||'',note:(g.note||'').trim()};
+  o.goods=SA.goods.filter(g=>(g.name||'').trim()).map(g=>{ const name=g.name.trim(), x={kind:g.kind||'item',name,unit:(g.unit||'').trim(),qty:num(g.qty)||'',price:num(g.price),dept:g.dept||'',note:(g.note||'').trim()};
     if(x.kind==='item'){ let it=S.items.find(i=>i.name.toLowerCase()===name.toLowerCase());
       if(!it&&canRef('items')){ it={id:uid(),name,unit:x.unit||'шт',sku:'',priceCash:0,priceBank:x.price,salePrice:0}; S.items.push(it); }
       if(it){ x.itemId=it.id; if(!it.priceBank&&x.price) it.priceBank=x.price; } }
@@ -2944,7 +2961,7 @@ function supExtraSave(o){
 /* --- «Что поставляет»: загрузка списка из файла Excel / CSV --- */
 let SGF=null;   // {rows, hdr, col:{name,price,unit,note,code}, kind, dept, pick:Set, q}
 const SGF_KEYS={name:['наименование','название','наим','товар','номенклатура','описание','модель','продукция','работа','услуга','name','product','description','item'],
-  price:['цена','стоимость','цена с ндс','цена, сум','цена (сум)','сумма','price','cost'],unit:['ед','ед.','ед. изм','ед.изм','единица','unit'],
+  price:['цена','стоимость','цена с ндс','цена, сум','цена (сум)','сумма','price','cost'],unit:['ед','ед.','ед. изм','ед.изм','единица','unit'],qty:['кол-во','количество','кол.','кол','qty','quantity'],
   code:['артикул','код','sku','part','p/n','модель','арт'],note:['примечание','комментарий','бренд','производитель','гарантия','note','brand']};
 const sgGuessKind = n => /монтаж|установк|настройк|прокладк|пусконалад|ремонт|демонтаж|обжим|подключени|работ/i.test(n)?'work':/услуг|обслуживан|доставк|аренд|подписк|лицензи|консультац|сопровожд/i.test(n)?'service':'item';
 function sgFile(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.csv,.txt'; inp.onchange=()=>sgRead(inp.files[0]); inp.click(); }
@@ -2968,7 +2985,7 @@ function sgRows(){ const c=SGF.col, have=new Set(SA.goods.map(g=>(g.name||'').tr
   SGF.rows.forEach((r,i)=>{ const name=c.name>=0?r[c.name]:''; if(!name||name.length<2) return; const price=c.price>=0?num(String(r[c.price]).replace(/\s/g,'').replace(',','.')):0;
     // строки-заголовки разделов прайса (без цены и с ценой в соседних строках) пропускаем
     if(c.price>=0&&!price&&!/[a-zа-я]\d|\d[a-zа-я]/i.test(name)&&name.split(' ').length<6&&SGF.rows.some(x=>x[c.price])) return;
-    out.push({i,name:(c.code>=0&&r[c.code]&&!name.includes(r[c.code])?r[c.code]+' ':'')+name,price,unit:c.unit>=0?r[c.unit]:'',note:c.note>=0?r[c.note]:'',dup:have.has(name.toLowerCase())}); });
+    out.push({i,name:(c.code>=0&&r[c.code]&&!name.includes(r[c.code])?r[c.code]+' ':'')+name,price,unit:c.unit>=0?r[c.unit]:'',qty:c.qty>=0?num(String(r[c.qty]).replace(/\s/g,'').replace(',','.')):0,note:c.note>=0?r[c.note]:'',dup:have.has(name.toLowerCase())}); });
   return out; }
 function sgDlg(){
   let d=$('#dlgSG'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgSG"><div class="dh"><h3 id="dlgSGT"></h3><button onclick="$(\'#dlgSG\').close()">✕</button></div><div class="db" id="dlgSGB"></div><div class="df" id="dlgSGF"></div></dialog>'); d=$('#dlgSG'); }
@@ -2976,15 +2993,15 @@ function sgDlg(){
   const cs=k=>`<select onchange="SGF.col.${k}=+this.value;SGF.pick=new Set(sgRows().map(x=>x.i));sgDlg()"><option value="-1">— нет —</option>${SGF.hdr.map((h,i)=>`<option value="${i}" ${SGF.col[k]===i?'selected':''}>${esc(h||'Столбец '+(i+1))}</option>`).join('')}</select>`;
   $('#dlgSGT').textContent='Загрузка из файла: '+SGF.file;
   $('#dlgSGB').innerHTML=`<div class="grid">
-    <label class="f">Наименование${cs('name')}</label><label class="f">Артикул / код${cs('code')}</label><label class="f">Цена${cs('price')}</label><label class="f">Ед. изм.${cs('unit')}</label><label class="f">Примечание${cs('note')}</label>
+    <label class="f">Наименование${cs('name')}</label><label class="f">Артикул / код${cs('code')}</label><label class="f">Цена${cs('price')}</label><label class="f">Ед. изм.${cs('unit')}</label><label class="f">Кол-во${cs('qty')}</label><label class="f">Примечание${cs('note')}</label>
     <label class="f">Вид позиций<select onchange="SGF.kind=this.value;sgDlg()"><option value="auto">определить по названию</option>${Object.entries(GKIND).map(([k,v])=>`<option value="${k}" ${SGF.kind===k?'selected':''}>все — ${v.toLowerCase()}</option>`).join('')}</select></label>
     <label class="f">Направление<select onchange="SGF.dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,v])=>`<option value="${k}" ${SGF.dept===k?'selected':''}>${v}</option>`).join('')}</select></label></div>
    <div class="bar" style="margin:8px 0"><input type="search" placeholder="Поиск в файле…" value="${esc(SGF.q)}" onchange="SGF.q=this.value;sgDlg()">
     <button class="sm" onclick="sgRows().filter(x=>!SGF.q||x.name.toLowerCase().includes(SGF.q.toLowerCase())).forEach(x=>SGF.pick.add(x.i));sgDlg()">Отметить ${q?'найденные':'все'}</button><button class="sm" onclick="SGF.pick.clear();sgDlg()">Снять все</button>
     <span class="hint">Строк с наименованием: ${L.length}. Уже есть в списке поставщика: ${L.filter(x=>x.dup).length} (их не добавим).</span></div>
-   <div class="tw" style="max-height:48vh"><table><thead><tr><th></th><th>Вид</th><th>Наименование</th><th>Ед.</th><th class="n">Цена</th><th>Примечание</th></tr></thead><tbody>
-   ${V.slice(0,600).map(x=>`<tr${x.dup?' class="mut"':''}><td><input type="checkbox" ${x.dup?'disabled':SGF.pick.has(x.i)?'checked':''} onchange="this.checked?SGF.pick.add(${x.i}):SGF.pick.delete(${x.i});sgCount()"></td><td><span class="tag">${GKIND[SGF.kind==='auto'?sgGuessKind(x.name):SGF.kind]}</span></td><td>${esc(x.name)}${x.dup?' <i>(уже есть)</i>':''}</td><td>${esc(x.unit)}</td><td class="n">${x.price?fmt(x.price):''}</td><td class="mut">${esc(x.note)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Ничего не найдено. Проверьте, какой столбец выбран как «Наименование».</td></tr>'}
-   ${V.length>600?`<tr><td colspan="6" class="mut">Показаны первые 600 из ${V.length} — сузьте поиском. Отмеченные, но не показанные строки тоже будут добавлены.</td></tr>`:''}</tbody></table></div>`;
+   <div class="tw" style="max-height:48vh"><table><thead><tr><th></th><th>Вид</th><th>Наименование</th><th>Ед.</th><th class="n">Кол-во</th><th class="n">Цена</th><th>Примечание</th></tr></thead><tbody>
+   ${V.slice(0,600).map(x=>`<tr${x.dup?' class="mut"':''}><td><input type="checkbox" ${x.dup?'disabled':SGF.pick.has(x.i)?'checked':''} onchange="this.checked?SGF.pick.add(${x.i}):SGF.pick.delete(${x.i});sgCount()"></td><td><span class="tag">${GKIND[SGF.kind==='auto'?sgGuessKind(x.name):SGF.kind]}</span></td><td>${esc(x.name)}${x.dup?' <i>(уже есть)</i>':''}</td><td>${esc(x.unit)}</td><td class="n">${x.qty||''}</td><td class="n">${x.price?fmt(x.price):''}</td><td class="mut">${esc(x.note)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Ничего не найдено. Проверьте, какой столбец выбран как «Наименование».</td></tr>'}
+   ${V.length>600?`<tr><td colspan="7" class="mut">Показаны первые 600 из ${V.length} — сузьте поиском. Отмеченные, но не показанные строки тоже будут добавлены.</td></tr>`:''}</tbody></table></div>`;
   $('#dlgSGF').innerHTML=`<button onclick="$('#dlgSG').close()">Отмена</button><span class="sp"></span><button class="pri" id="sgGo" onclick="sgApply()">Добавить ${n}</button>`;
   if(!d.open) d.showModal(); }
 function sgCount(){ const b=$('#sgGo'); if(b) b.textContent='Добавить '+sgRows().filter(x=>SGF.pick.has(x.i)&&!x.dup).length; }
@@ -2992,7 +3009,7 @@ function sgApply(){
   const L=sgRows().filter(x=>SGF.pick.has(x.i)&&!x.dup); if(!L.length) return toast('Ничего не отмечено',1);
   SA.goods=SA.goods.filter(g=>(g.name||'').trim());
   for(const x of L){ const kind=SGF.kind==='auto'?sgGuessKind(x.name):SGF.kind;
-    SA.goods.push({kind,name:x.name,unit:x.unit||(kind==='item'?'шт':'усл'),price:x.price||'',dept:SGF.dept||(kind==='item'?'':'serv'),note:x.note}); }
+    SA.goods.push({kind,name:x.name,unit:x.unit||(kind==='item'?'шт':'усл'),qty:x.qty||'',price:x.price||'',dept:SGF.dept||(kind==='item'?'':'serv'),note:x.note}); }
   $('#dlgSG').close(); supExtraDraw(); $('#saGoods')?.scrollIntoView({block:'center'});
   toast(`Добавлено позиций: ${L.length}. Нажмите «Сохранить» в карточке поставщика.`); }
 /* список поступающих товаров, работ и услуг по всем поставщикам */
@@ -3022,10 +3039,18 @@ function vSupContacts(){
 function supListPick(){
   const s=sup(D.supplierId); if(!s) return toast('Сначала выберите поставщика',1); const L=(s.goods||[]).filter(g=>g.kind==='item'&&g.itemId&&itm(g.itemId));
   if(!L.length) return toast('У поставщика нет товаров в списке — добавьте их в карточке поставщика',1);
-  let d=$('#dlgP2'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgP2"><div class="dh"><h3 id="dlgP2T"></h3><button onclick="$(\'#dlgP2\').close()">✕</button></div><div class="db" id="dlgP2B"></div><div class="df"><button onclick="$(\'#dlgP2\').close()">Готово</button></div></dialog>'); d=$('#dlgP2'); }
+  let d=$('#dlgP2'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgP2"><div class="dh"><h3 id="dlgP2T"></h3><button onclick="$(\'#dlgP2\').close()">✕</button></div><div class="db" id="dlgP2B"></div><div class="df" id="dlgP2F"></div></dialog>'); d=$('#dlgP2'); }
+  SLP=L;
   $('#dlgP2T').textContent='Что поставляет: '+s.name;
-  $('#dlgP2B').innerHTML=`<div class="tw"><table><thead><tr><th>Товар</th><th>Направление</th><th class="n">Цена</th><th class="n">Кол-во</th><th></th></tr></thead><tbody>${L.map((g,i)=>`<tr><td>${esc(g.name)}</td><td class="mut">${esc(SDEPT[g.dept]||'')}</td><td class="n">${fmt(g.price||autoPrice(g.itemId))}</td><td class="n"><input class="num" id="slq${i}" value="1" style="width:70px"></td><td><button class="sm pri" onclick="supListAdd('${g.itemId}',${num(g.price)},num($('#slq${i}').value))">В приход</button></td></tr>`).join('')}</tbody></table></div>`;
+  $('#dlgP2B').innerHTML=`<div class="bar" style="margin-bottom:6px"><input type="search" placeholder="Поиск…" oninput="const q=this.value.toLowerCase();document.querySelectorAll('#slpT tbody tr').forEach(r=>r.style.display=r.dataset.n.includes(q)?'':'none')"><span class="hint">Отметьте позиции галочками и нажмите «Добавить отмеченные», или добавляйте по одной кнопкой «В приход».</span></div>
+   <div class="tw"><table id="slpT"><thead><tr><th style="width:30px"><input type="checkbox" title="Отметить все" onchange="document.querySelectorAll('#slpT tbody tr').forEach(r=>{if(r.style.display!=='none') r.querySelector('input[type=checkbox]').checked=this.checked});slpCount()"></th><th>Товар</th><th>Направление</th><th>Ед.</th><th class="n">Кол-во</th><th class="n">Цена</th><th></th></tr></thead><tbody>${L.map((g,i)=>`<tr data-n="${esc(g.name.toLowerCase())}"><td><input type="checkbox" id="slc${i}" onchange="slpCount()"></td><td>${esc(g.name)}</td><td class="mut">${esc(SDEPT[g.dept]||'')}</td><td>${esc(g.unit||itm(g.itemId)?.unit||'')}</td><td class="n"><input class="num" id="slq${i}" value="${num(g.qty)||1}" style="width:70px" oninput="$('#slc${i}').checked=true;slpCount()"></td><td class="n">${fmt(g.price||autoPrice(g.itemId))}</td><td><button class="sm pri" onclick="supListAdd('${g.itemId}',${num(g.price)},num($('#slq${i}').value))">В приход</button></td></tr>`).join('')}</tbody></table></div>`;
+  $('#dlgP2F').innerHTML=`<button onclick="$('#dlgP2').close()">Готово</button><span class="sp"></span><button class="pri" id="slpGo" onclick="slpAddChecked()">Добавить отмеченные (0)</button>`;
   if(!d.open) d.showModal(); }
+let SLP=[];
+function slpCount(){ const n=SLP.filter((g,i)=>$('#slc'+i)?.checked).length; const b=$('#slpGo'); if(b) b.textContent=`Добавить отмеченные (${n})`; }
+function slpAddChecked(){ let n=0; SLP.forEach((g,i)=>{ if(!$('#slc'+i)?.checked) return; const q=num($('#slq'+i).value); if(!q) return; const ex=D.lines.find(l=>l.itemId===g.itemId);
+    if(ex) ex.qty=num(ex.qty)+q; else { const e=D.lines.findIndex(l=>!l.itemId), row={itemId:g.itemId,qty:q,price:num(g.price)||autoPrice(g.itemId)}; if(e>=0) D.lines[e]=row; else D.lines.push(row); } n++; $('#slc'+i).checked=false; });
+  if(!n) return toast('Ничего не отмечено',1); renderDoc(); slpCount(); $('#dlgP2').close(); toast('Добавлено позиций: '+n); }
 function supListAdd(itemId,price,qty){ if(!qty) return; const ex=D.lines.find(l=>l.itemId===itemId);
   if(ex) ex.qty=num(ex.qty)+qty; else { const e=D.lines.findIndex(l=>!l.itemId), row={itemId,qty,price:price||autoPrice(itemId)}; if(e>=0) D.lines[e]=row; else D.lines.push(row); }
   renderDoc(); toast(itm(itemId).name+' × '+qty); }
