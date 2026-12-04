@@ -83,6 +83,13 @@ dialog::backdrop{background:rgba(15,18,25,.45)}
 #srvbar button{position:absolute;right:8px;top:6px;border:0;background:none;font-size:20px;cursor:pointer;color:#7c2d12}
 #srvbar .sub{font-size:12px;opacity:.8;margin-top:3px}
 .ctacts{display:flex;gap:4px;align-items:center;margin-top:4px;flex-wrap:wrap}.ctacts .tag{text-decoration:none}
+dialog.full{width:100vw!important;max-width:100vw!important;height:100vh;max-height:100vh!important;margin:0;border-radius:0}dialog.full[open]{display:flex;flex-direction:column}dialog.full .db{flex:1;max-height:none}
+.dh .dfull{margin-left:auto;margin-right:6px}
+table.lines th{position:relative}.cgrip{position:absolute;right:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:3}.cgrip:hover,.cgrip.on{background:linear-gradient(90deg,transparent 3px,#3b82f6 3px,#3b82f6 5px,transparent 5px)}
+table.lines.fixed{table-layout:fixed}table.lines.fixed td,table.lines.fixed th{overflow:hidden}table.lines.fixed td:nth-child(2){min-width:0}
+#ftip{position:fixed;z-index:100000;max-width:min(640px,90vw);background:#111827;color:#fff;padding:6px 10px;border-radius:6px;font-size:13px;line-height:1.35;pointer-events:none;box-shadow:0 4px 14px #0004;white-space:pre-wrap;display:none}
+#saCash:empty{display:none}
+.cashpay{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 10px;margin:4px 0 8px}.cashpay .f{min-width:170px}
 .warnbox{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;padding:8px 12px;border-radius:8px;margin-bottom:12px}
 .infobox{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;padding:10px 14px;border-radius:8px;margin-bottom:12px}
 
@@ -599,6 +606,7 @@ function renderDoc(){
   if(T.goods||D.type==='service') f.push(sel(D.type==='transfer'?'Со склада':'Склад',whOpts(D.whId),"D.whId=this.value;renderDoc()"));
   if(D.type==='transfer') f.push(sel('На склад *',`<option value="">— выберите —</option>`+whOpts(D.toWhId),"D.toWhId=this.value"));
   if(['receipt','return','payment','refund','sale','cpay','service','creturn'].includes(D.type)) f.push(sel('Форма оплаты',Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${D.pay===k?'selected':''}>${v}</option>`).join(''),"D.pay=this.value;fillPrices();renderDoc()"));
+  if(D.pay==='cash'&&['receipt','return','payment','refund','sale','cpay','service','creturn'].includes(D.type)) f.push('<div style="grid-column:1/-1">'+cashBox(D,'dc_','D')+'</div>');
   if(T.priced&&D.type!=='stockopen'||D.type==='service'){ f.push(sel('НДС',Object.entries(VATM).map(([k,v])=>`<option value="${k}" ${D.vatMode===k?'selected':''}>${v}</option>`).join(''),"D.vatMode=this.value;renderDoc()"));
     f.push(`<label class="f">Ставка НДС, %<input class="num" value="${D.vatRate}" onchange="D.vatRate=num(this.value);renderDoc()"></label>`); }
   if(T.cur && S.currencies.length){ f.push(sel('Валюта',curOpts(D.curId),"D.curId=this.value;D.rate=this.value?num(byId('currencies',this.value).rate):1;renderDoc()"));
@@ -760,7 +768,7 @@ function printDoc(id, form){
   } else {
     const priced = T.priced || d.type==='service';
     b=`<h2>${T.name} № ${esc(d.number)} от ${fd(d.date)}</h2><table class="req">${reqBlock(me,'Организация')}${p?reqBlock(p,T.side==='sup'?'Поставщик':'Покупатель'):''}</table>
-     ${d.pay?`<div>Форма оплаты: ${PAY[d.pay]}</div>`:''}${T.goods||d.type==='service'?`<div>Склад: ${esc(wh(d.whId)?.name||'')}${d.type==='transfer'?' → '+esc(wh(d.toWhId)?.name||''):''}</div>`:''}${d.type==='return'?`<div>Причина возврата: ${esc(d.reason)}</div>`:''}`;
+     ${d.pay?`<div>Форма оплаты: ${PAY[d.pay]}${d.pay==='cash'&&num(d.cashSum)?`, наличными ${fmt(d.cashSum)}${num(d.usdRate)?` (курс $ ${fmt(d.usdRate,2)} ≈ ${fmt(num(d.cashSum)/num(d.usdRate),2)} $)`:''}`:''}</div>`:''}${T.goods||d.type==='service'?`<div>Склад: ${esc(wh(d.whId)?.name||'')}${d.type==='transfer'?' → '+esc(wh(d.toWhId)?.name||''):''}</div>`:''}${d.type==='return'?`<div>Причина возврата: ${esc(d.reason)}</div>`:''}`;
     if(T.goods||d.type==='service') b+=tbl(rowsFor(d),priced)+(priced?total:'');
     else b+=`<p style="font-size:16px">Сумма: <b>${fmt(t.tot)} ${cur}</b> (${words(t.tot)})</p>`;
     if(d.comment) b+=`<p>Комментарий: ${esc(d.comment)}</p>`;
@@ -2577,14 +2585,14 @@ function lotField(){ const c=cus(D.customerId), ls=(c?.lots||[]).filter(l=>l.lot
 let SA={cb:null,id:null};
 function supAdd(cb,id){
   if(!canRef('suppliers')) return noRight();
-  const o=id?sup(id):{}; SA={cb:cb||null,id:id||null,contacts:JSON.parse(JSON.stringify(o.contacts||[])),goods:JSON.parse(JSON.stringify(o.goods||[]))};
+  const o=id?sup(id):{}; SA={cb:cb||null,id:id||null,contacts:JSON.parse(JSON.stringify(o.contacts||[])),goods:JSON.parse(JSON.stringify(o.goods||[])),cash:{cashSum:o.cashSum??'',usdRate:o.usdRate??''}};
   let d=$('#dlgS'); if(!d){ document.body.insertAdjacentHTML('beforeend','<dialog id="dlgS" class="dlgC"><div class="dh"><h3 id="dlgST"></h3><button onclick="$(\'#dlgS\').close()">✕</button></div><div class="db" id="dlgSB"></div><div class="df" id="dlgSF"></div></dialog>'); d=$('#dlgS'); }
   const f=(k,l,ph='')=>`<label class="f">${l}<input id="sa_${k}" value="${esc(o[k]||'')}" placeholder="${esc(ph)}"></label>`, K=KAT();
   $('#dlgST').textContent=id?'Поставщик: '+o.name:'Новый поставщик';
   $('#dlgSB').innerHTML=`<div class="grid">${f('name','Наименование *','ООО «…»')}${f('inn','ИНН')}${f('phone','Телефон','+998 ')}${f('contact','Контактное лицо')}${f('address','Адрес')}${f('bank','Банк')}${f('account','Расчётный счёт')}${f('mfo','МФО')}${f('contract','Договор №, дата (кратко)')}
     <label class="f">Прайс-лист в каталоге<select id="sa_priceSrc"><option value="">— нет —</option>${K?Object.values(K.src).map(s=>`<option ${o.priceSrc===s.n?'selected':''}>${esc(s.n)}</option>`).join(''):''}</select></label>
     <label class="f">Цены прайса<select id="sa_priceCur"><option value="auto" ${o.priceCur!=='usd'?'selected':''}>как в прайсе (сумы с НДС, иначе USD × курс)</option><option value="usd" ${o.priceCur==='usd'?'selected':''}>всегда USD × курс</option></select></label>
-    <label class="f">Форма оплаты поставщику<select id="sa_pay"><option value="">— не указана —</option>${Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${o.pay===k?'selected':''}>${v}</option>`).join('')}</select></label>
+    <label class="f">Форма оплаты поставщику<select id="sa_pay" onchange="supPayCh(this.value)"><option value="">— не указана —</option>${Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${o.pay===k?'selected':''}>${v}</option>`).join('')}</select></label><div id="saCash" style="grid-column:1/-1">${o.pay==='cash'?cashBox(SA.cash,'sa_','SA.cash'):''}</div>
     ${f('note','Примечание')}</div>
    <p class="hint">Прайс-лист связывает поставщика с его позициями в каталоге: в приходе можно выбирать товары прямо из его прайса, а при обновлении прайса — обновить цены в номенклатуре.</p>${supExtraBox()}`; supExtraDraw();
   $('#dlgSF').innerHTML=`${id&&can('delref')?`<button class="del" onclick="$('#dlgS').close();refDel('suppliers','${id}')">Удалить</button><span style="flex:1"></span>`:''}<button onclick="$('#dlgS').close()">Отмена</button><button class="pri" onclick="supSave()">${id?'Сохранить':'Добавить поставщика'}</button>`;
@@ -2595,7 +2603,7 @@ function supSave(){
   const dup=S.suppliers.find(s=>s.id!==SA.id&&(s.name.toLowerCase()===name.toLowerCase()||(v('inn')&&s.inn===v('inn'))));
   if(dup){ if(SA.id) return toast('Такой поставщик уже есть: '+dup.name,1); if(!confirm(`Такой поставщик уже есть: «${dup.name}». Выбрать его?`)) return; $('#dlgS').close(); if(SA.cb) SA.cb(dup); return; }
   const o=SA.id?sup(SA.id):{id:uid()}; o.name=name; ['inn','phone','contact','address','bank','account','mfo','contract','priceSrc','priceCur','pay','note'].forEach(k=>{ const x=v(k); if(x) o[k]=x; else delete o[k]; });
-  supExtraSave(o);
+  supExtraSave(o); if(o.pay==='cash'&&(num(SA.cash.cashSum)||num(SA.cash.usdRate))){ o.cashSum=num(SA.cash.cashSum)||''; o.usdRate=num(SA.cash.usdRate)||''; } else { delete o.cashSum; delete o.usdRate; }
   if(!SA.id) S.suppliers.push(o); save(); $('#dlgS').close(); toast(SA.id?'Поставщик сохранён':`Поставщик «${o.name}» добавлен`);
   if(SA.cb) SA.cb(o); else if(!$('#dlg').open) render(); }
 function homeSuppliers(){
@@ -2934,9 +2942,9 @@ function supExtraDraw(){
    <div class="bar" style="margin-top:6px"><button onclick="SA.contacts.push({name:'',pos:'',dept:[],phone:'',email:''});supExtraDraw()">+ Ответственное лицо</button></div>`;
   const us=(g,i)=>{ const L=g.kind==='item'?UNITS_G:UNITS_S, all=g.unit&&!L.includes(g.unit)?[g.unit,...L]:L; return `<select style="min-width:96px" onchange="SA.goods[${i}].unit=this.value">${all.map(u=>`<option ${g.unit===u?'selected':''}>${esc(u)}</option>`).join('')}</select>`; };
   const gi=(i,k,ph='',cls='')=>`<input class="${cls}" value="${esc(SA.goods[i][k]??'')}" placeholder="${ph}" ${k==='name'?`list="${SA.goods[i].kind==='item'?'dlItems':'dlServices'}"`:''} oninput="SA.goods[${i}]['${k}']=this.value${k==='qty'||k==='price'?';supSum()':''}">`;
-  $('#saGoods').innerHTML=`<div class="tw"><table class="lines"><thead><tr><th>Вид</th><th style="width:34%">Наименование</th><th>Направление</th><th>Ед.</th><th class="n">Кол-во</th><th class="n">Цена</th><th class="n">Сумма</th><th>Примечание</th><th></th></tr></thead><tbody>
+  $('#saGoods').innerHTML=`<div class="tw"><table class="lines fixed"><thead><tr><th style="width:96px">Вид</th><th>Наименование</th><th style="width:130px">Направление</th><th style="width:82px">Ед.</th><th class="n" style="width:64px">Кол-во</th><th class="n" style="width:100px">Цена</th><th class="n" style="width:108px">Сумма</th><th style="width:110px">Примечание</th><th style="width:40px"></th></tr></thead><tbody>
    ${SA.goods.map((g,i)=>`<tr><td><select style="min-width:96px" onchange="SA.goods[${i}].kind=this.value;supExtraDraw()">${Object.entries(GKIND).map(([k,n])=>`<option value="${k}" ${g.kind===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${gi(i,'name','Коммутатор TP-Link…')}</td>
-     <td><select onchange="SA.goods[${i}].dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${g.dept===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${us(g,i)}</td><td style="width:70px">${gi(i,'qty','1','num')}</td><td style="width:120px">${gi(i,'price','0','num')}</td><td class="n" id="sgs${i}" style="white-space:nowrap;font-weight:600"></td><td>${gi(i,'note','')}</td>
+     <td><select onchange="SA.goods[${i}].dept=this.value"><option value="">—</option>${Object.entries(SDEPT).map(([k,n])=>`<option value="${k}" ${g.dept===k?'selected':''}>${n}</option>`).join('')}</select></td><td>${us(g,i)}</td><td>${gi(i,'qty','1','num')}</td><td>${gi(i,'price','0','num')}</td><td class="n" id="sgs${i}" style="white-space:nowrap;font-weight:600"></td><td>${gi(i,'note','')}</td>
      <td><button class="sm del" onclick="SA.goods.splice(${i},1);supExtraDraw()">✕</button></td></tr>`).join('')||'<tr><td colspan="9" class="mut">Список пуст</td></tr>'}</tbody>${SA.goods.length?'<tfoot><tr><td colspan="6" class="ra"><b>Итого:</b></td><td class="n" id="sgsT" style="white-space:nowrap;font-weight:700"></td><td colspan="2"></td></tr></tfoot>':''}</table></div>
    <div class="bar" style="margin-top:6px"><button onclick="SA.goods.push({kind:'item',name:'',unit:'шт',price:'',dept:'',note:''});supExtraDraw()">+ Товар</button><button onclick="SA.goods.push({kind:'work',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Работа</button><button onclick="SA.goods.push({kind:'service',name:'',unit:'усл',price:'',dept:'serv',note:''});supExtraDraw()">+ Услуга</button><button onclick="sgFile()" title="Загрузить список из Excel (.xlsx) или CSV: прайс, счёт, спецификация">📄 Из файла (Excel/CSV)…</button>
    <span class="hint">Новые позиции при сохранении заносятся в номенклатуру (товары) или в справочник услуг (работы, услуги).</span></div>`;  supSum(); }
@@ -3214,6 +3222,51 @@ async function fileProbe(){
   document.body.appendChild(d);
   if(typeof view!=='undefined'&&view==='chat') render();
 }
+
+/* ============================================================
+   ОКНА НА ВЕСЬ ЭКРАН, ШИРИНА СТОЛБЦОВ МЫШЬЮ, ПОЛНЫЙ ТЕКСТ ПРИ НАВЕДЕНИИ
+   ============================================================ */
+(function(){
+  const sm=HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal=function(){ const h=this.querySelector('.dh');
+    if(h&&!h.querySelector('.dfull')){ const b=document.createElement('button'); b.className='dfull'; b.type='button';
+      const upd=()=>{ const f=this.classList.contains('full'); b.textContent=f?'🗗':'⛶'; b.title=f?'Обычный размер':'Развернуть на весь экран'; };
+      b.onclick=()=>{ this.classList.toggle('full'); lsSet('full:'+(this.id||''),this.classList.contains('full')?'1':''); upd(); };
+      const x=h.querySelector('button:last-child'); h.insertBefore(b,x); if(lsGet('full:'+(this.id||''),'')==='1') this.classList.add('full'); upd(); }
+    return sm.apply(this,arguments); };
+})();
+function colKey(t){ const r=t.tHead?.rows[0]||t.rows[0]; return r?'cw:'+[...r.cells].map(c=>c.textContent.trim()).join('|'):''; }
+function colApply(t,w){ const r=t.tHead?.rows[0]||t.rows[0]; if(!r||w.length!==r.cells.length) return; [...r.cells].forEach((c,i)=>c.style.width=w[i]+'px'); t.classList.add('fixed'); t.style.width=w.reduce((a,b)=>a+b,0)+'px'; t.style.minWidth='100%'; }
+function enhTable(t){
+  if(t.dataset.rsz) return; const r=t.tHead?.rows[0]||t.rows[0]; if(!r||[...r.cells].some(c=>c.tagName!=='TH')) return; t.dataset.rsz='1';
+  const key=colKey(t); try{ const w=JSON.parse(lsGet(key,'null')); if(w) colApply(t,w); }catch(e){}
+  [...r.cells].forEach((th,i)=>{ if(i===r.cells.length-1) return; const g=document.createElement('span'); g.className='cgrip'; g.title='Потяните, чтобы изменить ширину столбца. Двойной щелчок — ширина по умолчанию'; th.appendChild(g);
+    g.ondblclick=e=>{ e.stopPropagation(); lsSet(key,''); [...r.cells].forEach(c=>c.style.width=''); t.classList.remove('fixed'); t.style.width=''; t.style.minWidth=''; };
+    g.onpointerdown=e=>{ e.preventDefault(); e.stopPropagation(); const W=[...r.cells].map(c=>c.getBoundingClientRect().width); colApply(t,W); const x0=e.clientX, w0=W[i]; g.classList.add('on'); g.setPointerCapture(e.pointerId);
+      g.onpointermove=ev=>{ W[i]=Math.max(36,w0+ev.clientX-x0); colApply(t,W); };
+      g.onpointerup=()=>{ g.onpointermove=null; g.classList.remove('on'); lsSet(key,JSON.stringify(W.map(Math.round))); }; }; }); }
+new MutationObserver(()=>document.querySelectorAll('table.lines:not([data-rsz])').forEach(enhTable)).observe(document.documentElement,{childList:true,subtree:true});
+/* подсказка с полным текстом для обрезанных полей и ячеек */
+document.addEventListener('mouseover',e=>{ const el=e.target.closest?.('input,select,td,.dpick summary'); let tip=$('#ftip');
+  if(!tip){ tip=document.createElement('div'); tip.id='ftip'; document.body.appendChild(tip); }
+  if(!el||!el.closest('table')){ tip.style.display='none'; return; }
+  const txt=el.tagName==='SELECT'?el.selectedOptions[0]?.text:el.tagName==='INPUT'?el.value:el.innerText;
+  const cut=el.tagName==='SELECT'?el.scrollWidth>el.clientWidth||(txt||'').length>14:el.scrollWidth>el.clientWidth+1;
+  if(!txt||!cut||el.type==='checkbox'){ tip.style.display='none'; return; }
+  (el.closest('dialog[open]')||document.body).appendChild(tip);
+  tip.textContent=txt; tip.style.display='block'; const b=el.getBoundingClientRect(), tw=tip.offsetWidth;
+  tip.style.left=Math.max(6,Math.min(innerWidth-tw-6,b.left))+'px'; tip.style.top=(b.bottom+6+tip.offsetHeight>innerHeight?b.top-tip.offsetHeight-6:b.bottom+6)+'px'; });
+document.addEventListener('input',()=>{ const t=$('#ftip'); if(t) t.style.display='none'; });
+
+/* курс доллара по умолчанию (валюта USD из справочника, иначе курс каталога) */
+const usdNow = () => num((S.currencies||[]).find(c=>/^usd$/i.test((c.name||'').trim()))?.rate) || catRate();
+function cashBox(o,pre,onch){ // o: объект (документ или SA.cash), поля cashSum, usdRate
+  const usd=num(o.cashSum)&&num(o.usdRate)?num(o.cashSum)/num(o.usdRate):0;
+  return `<div class="cashpay"><label class="f">Сумма наличными, ${esc(S.settings.currency||'сум')}<input class="num" id="${pre}cs" value="${o.cashSum??''}" placeholder="0" onchange="${onch}.cashSum=num(this.value)||'';cashUpd('${pre}',${onch})"></label>
+   <label class="f">Курс $ на момент оплаты<input class="num" id="${pre}ur" value="${o.usdRate??''}" placeholder="${fmt(usdNow(),2)}" onchange="${onch}.usdRate=num(this.value)||'';cashUpd('${pre}',${onch})"></label>
+   <span class="hint" id="${pre}cu" style="padding-bottom:9px">${usd?'≈ '+fmt(usd,2)+' $':'Курс вводится вручную; пусто — не указан'}</span></div>`; }
+function cashUpd(pre,o){ const e=$('#'+pre+'cu'); const usd=num(o.cashSum)&&num(o.usdRate)?num(o.cashSum)/num(o.usdRate):0; if(e) e.textContent=usd?'≈ '+fmt(usd,2)+' $':'Курс вводится вручную; пусто — не указан'; }
+function supPayCh(v){ SA.cash=SA.cash||{}; const el=$('#saCash'); if(el) el.innerHTML=v==='cash'?cashBox(SA.cash,'sa_','SA.cash'):''; }
 
 /* ============================================================
    СТАРТ
