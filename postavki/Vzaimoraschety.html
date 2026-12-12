@@ -442,7 +442,7 @@ function toast(m,err){ const t=$('#toast'); const top=[...document.querySelector
 function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').innerHTML=body; $('#dlgF').innerHTML=foot||''; if(!$('#dlg').open) $('#dlg').showModal(); }
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
-  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['chat','Чат сотрудников']]],
+  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['exch','Биржевые площадки'],['chat','Чат сотрудников']]],
   ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:batches','Товары на складе подробно'],['rep:move','Ведомость по товарам']]],
@@ -467,7 +467,7 @@ function render(){
   if(!canView(view)) view = firstView();
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
-    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
+    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, exch:vExch, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
     import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -1947,6 +1947,7 @@ function canView(v){ if(!ME) return false; if(isAdmin()||v==='account') return t
   if(v==='users') return false;
   if(v==='chat') return true;
   if(v==='rep:batches') return can('view:rep:stock');
+  if(v==='exch') return can('view:ref:customers')||canRef('customers')||can('view:debtors')||can('view:jobs');
   if(v==='cus:new') return canRef('customers');
   if(v==='sup:new') return canRef('suppliers');
   if(v==='contracts') return can('view:ref:contracts');
@@ -3312,6 +3313,85 @@ function vBatches(){
 /* выбор источника курса (сервер) */
 function rateSrcBox(){ const st=S.settings; return `<label class="f" style="max-width:460px">Источник курса<select onchange="S.settings.rateSrc=this.value;save().then(()=>srvPost('api/rates/update',{},'Курсы обновлены')).then(()=>render())">
   <option value="cbu" ${st.rateSrc!=='vk'?'selected':''}>ЦБ Узбекистана (cbu.uz)</option><option value="vk" ${st.rateSrc==='vk'?'selected':''}>valyutalarkursi.uz</option></select></label>`; }
+
+/* ============================================================
+   БИРЖЕВЫЕ ПЛОЩАДКИ: открываются отдельным окном программы (без адресной строки и вкладок),
+   в том же профиле, что и программа — вход и ЭЦП (E-IMZO) запоминаются. Рядом — наши лоты по площадке.
+   ============================================================ */
+const EXCH_DEF = [
+  {id:'xarid', name:'Госзакупки (xarid.uzex.uz)', url:'https://xarid.uzex.uz', note:'Электронный магазин, аукционы, отбор предложений'},
+  {id:'etender', name:'Электронные тендеры (etender.uzex.uz)', url:'https://etender.uzex.uz', note:'Тендеры и конкурсы'},
+  {id:'uzex', name:'УзРТСБ — биржевые торги (uzex.uz)', url:'https://uzex.uz', note:'Биржевые торги'},
+  {id:'coop', name:'Кооперационный портал (cooperation.uz)', url:'https://cooperation.uz', note:'Кооперация с промышленными предприятиями'},
+  {id:'xt', name:'XT-Xarid (xt-xarid.uz)', url:'https://xt-xarid.uz', note:'Закупки ХТ'}];
+const exchSites = () => (S.settings.exchSites&&S.settings.exchSites.length ? S.settings.exchSites : EXCH_DEF).filter(s=>!s.hide);
+const exchAll = () => S.settings.exchSites&&S.settings.exchSites.length ? S.settings.exchSites : EXCH_DEF.map(s=>({...s}));
+const canExchEdit = () => isAdmin()||can('edit:customers');
+const EXW = {};
+function exchLots(site){ const out=[]; const nm=String(site.name||'').toLowerCase();
+  S.customers.forEach(c=>(c.lots||[]).forEach(l=>{ if(l.exch===site.id||(l.exch==='other'&&l.exchName&&nm.includes(String(l.exchName).toLowerCase()))) out.push({c,l}); }));
+  return out.sort((a,b)=>String(b.l.date||'').localeCompare(String(a.l.date||''))); }
+function exchOpen(id, lot){
+  const s=exchAll().find(x=>x.id===id); if(!s) return;
+  let url=String(s.url||'').trim(); if(!/^https?:\/\//i.test(url)) url='https://'+url;
+  if(lot){ const ok=()=>toast('№ лота '+lot+' скопирован — вставьте его в поиск на площадке (Ctrl+V)'), no=()=>toast('№ лота для поиска на площадке: '+lot);
+    try{ navigator.clipboard.writeText(String(lot)).then(ok,no); }catch(e){ no(); } }
+  const w=EXW[id]; if(w&&!w.closed){ try{ w.focus(); return; }catch(e){} }
+  const side=lsGet('exch:pos','side')==='side', sw=screen.availWidth||1400, sh=screen.availHeight||900;
+  const W=side?Math.max(800,Math.round(sw*0.6)):sw, L=side?sw-W:0;
+  const nw=window.open(url,'mw_exch_'+id,`popup=yes,width=${W},height=${sh},left=${L},top=0`);
+  if(!nw){ toast('Окно площадки заблокировано. Разрешите всплывающие окна для программы и нажмите ещё раз',true); return; }
+  EXW[id]=nw; setTimeout(()=>render(),50); }
+function exchCloseAll(){ Object.values(EXW).forEach(w=>{ try{ w.close(); }catch(e){} }); render(); }
+let exchF={site:'', q:''};
+function vExch(){
+  const sites=exchSites(), seeLots=can('view:ref:customers')||canRef('customers'), pos=lsGet('exch:pos','side');
+  const open=id=>EXW[id]&&!EXW[id].closed;
+  const cards=sites.map(s=>{ const L=seeLots?exchLots(s):[]; const fresh=L.filter(x=>x.l.date&&x.l.date>=addDays(today(),-30)).length;
+    return `<div class="card exs">
+      <div class="exh"><b>${esc(s.name)}</b>${open(s.id)?'<span class="exon">● открыта</span>':''}</div>
+      <div class="hint">${esc(s.note||'')}</div>
+      ${seeLots?`<div class="hint" style="margin-top:4px">Наших лотов: <b>${L.length}</b>${fresh?` · за 30 дней: <b>${fresh}</b>`:''}</div>`:''}
+      <div class="bar" style="margin:8px 0 0"><button class="pri" onclick="exchOpen('${s.id}')">${open(s.id)?'Показать окно':'Открыть'}</button>${seeLots&&L.length?`<button onclick="exchF.site='${s.id}';render()">Лоты</button>`:''}</div></div>`; }).join('');
+  let rows=[];
+  if(seeLots){ const q=exchF.q.toLowerCase(); sites.filter(s=>!exchF.site||s.id===exchF.site).forEach(s=>exchLots(s).forEach(x=>rows.push({s,...x})));
+    if(q) rows=rows.filter(r=>[r.c.name,r.c.inn,r.l.lot,r.l.contract].join(' ').toLowerCase().includes(q));
+    rows.sort((a,b)=>String(b.l.date||'').localeCompare(String(a.l.date||''))); }
+  const sum=rows.reduce((t,r)=>t+num(r.l.sum),0);
+  return `<h1>Биржевые площадки</h1>
+  <p class="hint" style="max-width:820px">Площадка открывается отдельным окном программы — без адресной строки и вкладок. Вход и ЭЦП запоминаются, как в обычном браузере.
+  Если на компьютере стоит E-IMZO, подпись ключом работает и в этом окне. Чтобы найти лот, нажмите «Открыть» в таблице: № лота скопируется, его остаётся вставить в поиск площадки.</p>
+  <div class="bar"><label class="chk" style="display:inline-flex;gap:6px;align-items:center">Окно площадки:
+    <select onchange="lsSet('exch:pos',this.value)"><option value="side" ${pos==='side'?'selected':''}>справа от программы</option><option value="full" ${pos==='full'?'selected':''}>на весь экран</option></select></label>
+    ${Object.values(EXW).some(w=>w&&!w.closed)?'<button onclick="exchCloseAll()">Закрыть окна площадок</button>':''}
+    ${canExchEdit()?'<button onclick="exchEdit()">Настроить список площадок</button>':''}</div>
+  <div class="grid exgrid">${cards||'<p class="mut">Площадок нет — добавьте их кнопкой «Настроить список площадок».</p>'}</div>
+  ${seeLots?`<h2>Наши лоты по площадкам</h2>
+  <div class="bar"><select onchange="exchF.site=this.value;render()"><option value="">Все площадки</option>${sites.map(s=>`<option value="${s.id}" ${exchF.site===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+    <input placeholder="Клиент, ИНН, № лота или договора" value="${esc(exchF.q)}" oninput="exchF.q=this.value;clearTimeout(window._exq);window._exq=setTimeout(()=>{render();const i=document.querySelector('#exq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)" id="exq" style="min-width:260px">
+    ${canRef('customers')?'<button onclick="cusAdd()">+ Новый клиент с лотом</button>':''}</div>
+  <div class="tw"><table class="lines"><thead><tr><th>Дата</th><th>Площадка</th><th>№ лота</th><th>Процедура</th><th>Клиент</th><th>Договор</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td>${r.l.date?fd(r.l.date):''}</td><td>${esc(r.s.name.split(' (')[0])}</td><td><b>${esc(r.l.lot||'')}</b></td><td>${esc(PROC[r.l.proc]||'')}</td>
+    <td class="click" onclick="refEdit('customers','${r.c.id}')">${esc(r.c.name)}</td><td>${esc(r.l.contract||'')}</td><td class="n">${r.l.sum?fmt(r.l.sum):''}</td>
+    <td><button class="sm" onclick="exchOpen('${r.s.id}','${esc(String(r.l.lot||'').replace(/'/g,''))}')">Открыть</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Лотов нет. Лоты указываются в карточке клиента, в разделе «Торги и лоты».</td></tr>'}
+  </tbody>${rows.length?`<tfoot><tr><td colspan="6"><b>Итого: ${rows.length}</b></td><td class="n"><b>${fmt(sum)}</b></td><td></td></tr></tfoot>`:''}</table></div>`:''}`; }
+let EXE=null;
+function exchEdit(){ EXE=exchAll().map(s=>({...s})); exchEditDraw(); }
+function exchEditDraw(){
+  openDlg('Биржевые площадки', `<p class="hint">Название, адрес сайта и пояснение. Скрытые площадки не показываются в разделе. Пароли здесь не храните: их запоминает окно площадки.</p>
+  <div class="tw"><table class="lines"><thead><tr><th>Название</th><th>Адрес сайта</th><th>Пояснение</th><th>Показ.</th><th></th></tr></thead><tbody>
+  ${EXE.map((s,i)=>`<tr><td><input value="${esc(s.name||'')}" onchange="EXE[${i}].name=this.value"></td><td><input value="${esc(s.url||'')}" placeholder="https://…" onchange="EXE[${i}].url=this.value.trim()"></td>
+    <td><input value="${esc(s.note||'')}" onchange="EXE[${i}].note=this.value"></td><td style="text-align:center"><input type="checkbox" ${s.hide?'':'checked'} onchange="EXE[${i}].hide=!this.checked"></td>
+    <td>${EXCH_DEF.some(d=>d.id===s.id)?'':`<button class="sm del" title="Удалить" onclick="EXE.splice(${i},1);exchEditDraw()">🗑</button>`}</td></tr>`).join('')}</tbody></table></div>
+  <button class="sm" style="margin-top:8px" onclick="EXE.push({id:'x'+uid(),name:'',url:'',note:''});exchEditDraw()">+ Добавить площадку</button>`,
+  `<button onclick="if(confirm('Вернуть стандартный список площадок?')){EXE=EXCH_DEF.map(s=>({...s}));exchEditDraw()}">Как было</button><span style="flex:1"></span><button onclick="closeDlg()">Отмена</button><button class="pri" onclick="exchEditSave()">Сохранить</button>`); }
+function exchEditSave(){
+  const bad=EXE.find(s=>!String(s.name||'').trim()||!String(s.url||'').trim()); if(bad){ toast('У каждой площадки нужны название и адрес',true); return; }
+  if(EXE.some(s=>!/^(https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}([\/?#].*)?$/i.test(String(s.url).trim()))){ toast('Проверьте адрес сайта: например https://xarid.uzex.uz',true); return; }
+  S.settings.exchSites=EXE.map(s=>({id:s.id,name:s.name.trim(),url:s.url.trim(),note:(s.note||'').trim(),hide:s.hide||undefined}));
+  save(); closeDlg(); render(); toast('Список площадок сохранён'); }
+document.head.insertAdjacentHTML('beforeend',`<style>.exgrid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.exs .exh{display:flex;gap:8px;align-items:baseline;justify-content:space-between}.exon{color:#15803d;font-size:12px;white-space:nowrap}</style>`);
+window.addEventListener('focus',()=>{ if(typeof view!=='undefined'&&view==='exch') render(); });
 
 /* ============================================================
    СТАРТ

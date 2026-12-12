@@ -124,15 +124,16 @@ public static class UchetWin {
   public static uint IdleMs() { LII i = new LII(); i.cb = (uint)Marshal.SizeOf(i); GetLastInputInfo(ref i); return (uint)Environment.TickCount - i.t; }
   public static string Title(IntPtr h) { StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256); return t.ToString(); }
   public static IntPtr Find(int[] pids) {
-    IntPtr found = IntPtr.Zero; HashSet<int> set = new HashSet<int>(pids);
+    IntPtr found = IntPtr.Zero, any = IntPtr.Zero; HashSet<int> set = new HashSet<int>(pids);
     EnumWindows(delegate(IntPtr h, IntPtr l) {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (!set.Contains((int)pid) || !IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero) return true;
       StringBuilder c = new StringBuilder(64); GetClassName(h, c, 64);
       if (c.ToString() != "Chrome_WidgetWin_1" || Title(h).Length == 0) return true;
-      found = h; return false;
+      if (Title(h).Contains("\u0423\u0447\u0451\u0442")) { found = h; return false; }   // окно самой программы («Учёт…»), а не окно биржевой площадки
+      if (any == IntPtr.Zero) any = h; return true;
     }, IntPtr.Zero);
-    return found;
+    return found != IntPtr.Zero ? found : any;
   }
 }
 "@
