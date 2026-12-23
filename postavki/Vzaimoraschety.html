@@ -3752,7 +3752,7 @@ const SMK = {
   bracket:{n:'Кронштейн / крепление',sys:''}, consumable:{n:'Расходник',sys:''}, cable:{n:'Кабель (метры)',sys:''}, conduit:{n:'Гофра / кабель-канал (метры)',sys:''}, other:{n:'Другое',sys:''},
 };
 const SMSYS = {cctv:'Видеонаблюдение', scs:'Локальная сеть (СКС) и Wi-Fi', tel:'Телефонная связь', acs:'СКУД и домофония', ops:'Пожарная и охранная сигнализация', soue:'Оповещение о пожаре (СОУЭ)', call:'Вызывная сигнализация', net:'Шкаф, сеть и питание', common:'Общие работы'};
-const smSysDetect = t => { t=String(t||'').toLowerCase(); return /видеонаб|видеокамер|cctv/.test(t)?'cctv':/оповещ|соуэ|громкоговор|звук/.test(t)?'soue':/вызывн/.test(t)?'call':/телефон/.test(t)?'tel':/скуд|доступ|домофон|турникет/.test(t)?'acs':/пожарн|охранн|\bопс\b|\bпс\b|сигнализац/.test(t)?'ops':/лвс|локальн|скс|вычисл|сеть|сет\b|wi-?fi/.test(t)?'scs':''; };
+const smSysDetect = t => { t=String(t||'').toLowerCase().replace(/[_\-.]/g,' '); return /видеонаб|видеокамер|cctv/.test(t)?'cctv':/оповещ|соуэ|громкоговор|звук/.test(t)?'soue':/вызывн/.test(t)?'call':/телефон/.test(t)?'tel':/скуд|доступ|домофон|турникет/.test(t)?'acs':/пожарн|охранн|(^|[^а-я])о?пс([^а-я]|$)|сигнализац/.test(t)?'ops':/лвс|локальн|(^|[^а-я])скс|вычисл|сеть|(^|[^а-я])сет([^а-я]|$)|wi-?fi|(^|[^a-z])lan([^a-z]|$)/.test(t)?'scs':''; };
 const SMCAB = {utp:'m_utp', ftp:'m_ftp', kspv:'m_kspv', shvvp:'m_shvvp', optic:'m_opt', power:'m_pwr'};
 function smKind(n){ const t=String(n||'').toLowerCase().replace(/ё/g,'е');
   if(/патч-?корд|коннектор|клипс|дюбел|хомут|стяжк|изолент|наконечник/.test(t)) return 'consumable';
@@ -3861,16 +3861,20 @@ function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i
   e.rows=[...rows,...keep]; e.calcAt=Date.now(); smSave(); render();
   const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast(`Смета рассчитана по разделам: ${Object.keys(G).map(k=>SMSYS[k]||'Общие').join(', ')||'—'}`+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
 /* --- чтение файлов проекта --- */
-async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$|\.dxf$/i.test(f.name)){ toast(f.name+': чертёж DWG/DXF — сохраните из AutoCAD в PDF и загрузите PDF',1); continue; } SMF.push(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
+async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$/i.test(f.name)){ toast(f.name+': формат DWG закрыт — в AutoCAD: Файл → Сохранить как → DXF (или в PDF) и загрузите его',1); continue; }
+    if(/\.dxf$/i.test(f.name)){ await dxfOpen(f); continue; } SMF.push(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
 async function smRead(){
   if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; render(); const tables=[], blocks=[], errs=[];
   const isVed=rows=>rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2;
+  const pdfs=[];
   for(const f of SMF){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
+      if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(!smAIok()) pdfs.push(pr); } }
       if(smAIok()&&!(t?.rows&&isVed(t.rows))) blocks.push(...await fileBlocks(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
+  if(pdfs.length){ const n=pdfs.reduce((a,r)=>a+pdfSpecItems(r),0); toast(n?`Из текста PDF без ИИ найдено позиций: ${n}. Проверьте спецификацию.`:'В тексте PDF не нашлось строк «наименование — ед. — количество»',!n); if(n) pdfs.done=1; }
   try{
     const ved=tables.filter(t=>isVed(t.rows)); if(ved.length) smFromTables(ved);
     if(smAIok()&&blocks.length){ const r=await smAI(blocks); smApplySpec(r,'ai'); }
-    else if(ved.length){}
+    else if(ved.length||pdfs.done){}
     else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
     else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/Word.',1);
   }catch(er){ errs.push(er.message); }
@@ -3939,11 +3943,11 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
     <label class="f">Наименование работ<input value="${esc(e.title)}" onchange="smSet('title',this.value)"></label>
     <label class="f">Дата<input type="date" value="${e.date}" onchange="smSet('date',this.value)"></label></div></div>
    <h2>1. Файлы проекта</h2><div class="card" id="smDrop" ondragover="event.preventDefault()" ondrop="event.preventDefault();smAddFiles(event.dataTransfer.files)">
-    <p class="hint">PDF проекта, планы этажей (PDF/фото), спецификация Excel или Word, кабельный журнал. Чертежи AutoCAD сохраните в PDF. Можно перетащить файлы сюда.</p>
+    <p class="hint">PDF проекта, планы этажей (PDF/фото), спецификация Excel или Word, ресурсная ведомость, кабельный журнал. <b>Чертёж AutoCAD сохраните как DXF</b> — программа сама посчитает условные знаки и длину трасс по слоям, без ИИ. Можно перетащить файлы сюда.</p>
     <div class="bar"><button onclick="$('#smFile').click()">📎 Добавить файлы</button><input type="file" id="smFile" multiple hidden accept=".pdf,.xlsx,.csv,.docx,.txt,.png,.jpg,.jpeg,.webp,.dwg,.dxf" onchange="smAddFiles(this.files);this.value=''">
      <button class="pri" ${SMBUSY||!SMF.length||ro?'disabled':''} onclick="smRead()">${SMBUSY?'⏳ Читаю проект…':'🤖 Распознать проект'}</button>
      <span class="mut">${SMF.length?SMF.map(f=>esc(f.name)).join(', '):e.files.length?'Ранее: '+e.files.map(esc).join(', ')+' (файлы не хранятся — добавьте снова, чтобы перечитать)':'Файлы не выбраны'}</span></div>
-    ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен — сейчас читаются только таблицы Excel/Word. Ключ ИИ задаётся в Настройках сервера.':'В локальном режиме читаются только таблицы Excel/Word; PDF и планы читает ИИ-агент в сетевом режиме.'}</p>`:''}
+    ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен. Без него читаются: чертежи DXF, таблицы Excel/Word, текст PDF (спецификации и ведомости). Сканы и фото планов читает только ИИ — ключ задаётся в Настройках сервера.':'В локальном режиме читаются чертежи DXF и таблицы Excel/Word. Текст PDF читает сервер, сканы и фото — ИИ-агент в сетевом режиме.'}</p>`:''}
     ${(e.notes||[]).length?`<div class="hint"><b>Заметки по проекту:</b><br>${e.notes.map(esc).join('<br>')}</div>`:''}
     ${(e.questions||[]).length?`<div class="warnbox"><b>Уточнить у заказчика:</b><br>${e.questions.map(q=>'• '+esc(q)).join('<br>')}</div>`:''}</div>
    <h2>2. Спецификация оборудования</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:170px">Раздел</th><th style="width:190px">Вид (для работ)</th><th style="width:90px">Кол-во</th><th style="width:80px">Ед.</th><th style="width:70px">Портов</th><th></th></tr></thead><tbody>
@@ -4122,7 +4126,7 @@ function vNormy(){ const B=NB(), cnt=Object.keys(B.n).length, uc=Object.keys(nor
    <div class="card"><div class="grid"><label class="f">Стоимость 1 чел.-ч рабочих-монтажников, сум<input type="number" value="${esc(S.settings.rateLabor||'')}" ${ed?'':'disabled'} placeholder="укажите" onchange="S.settings.rateLabor=num(this.value);save();render()"></label>
      <div class="hint" style="grid-column:span 2;align-self:end">Ставку берите из действующего каталога цен на строительные ресурсы или договора. Цены маш.-ч и материалов из базы — ориентировочные (источник и месяц указаны у цены); свою цену можно вписать в любой строке ресурса, она важнее.</div></div>
     <div class="bar"><input id="nQ" value="${esc(NQ)}" placeholder="Поиск: шифр или слова (камера, кабель в трубах, извещатель…)" style="flex:1" onkeydown="if(event.key==='Enter'){NQ=this.value;render()}"><button onclick="NQ=$('#nQ').value;render()">Найти</button>
-     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить ресурсную ведомость (.xlsx)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv" onchange="normImport(this.files[0]);this.value=''">`:''}</div></div>`;
+     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить ресурсную ведомость (Excel или PDF)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv,.pdf" onchange="normImport(this.files[0]);this.value=''">`:''}</div></div>`;
   const L=NQ?normSearch(NQ,150):[];
   if(NQ) h+=`<div class="tw"><table><thead><tr><th>Шифр</th><th>Работа</th><th>Ед.</th><th class="n">Чел.-ч</th><th class="n">Маш.-ч</th><th class="n">Стоимость ед.</th></tr></thead><tbody>${L.map(x=>{ const c=normCost(x.c); return `<tr class="clk" onclick="NSEL='${x.c}';render()"${NSEL===x.c?' style="background:#eef4ff"':''}><td><b>${x.c}</b></td><td>${esc(x.nm)}${x.us?' <span class="mut">(ваша)</span>':''}</td><td>${esc(x.u)}</td><td class="n">${fq(c.lab)}</td><td class="n">${fq(r2(c.mach.reduce((a,m)=>a+m.q,0)*1000)/1000)}</td><td class="n">${fmt(c.tot,0)}${c.miss.length?' <span class="mut" title="Ресурсы без цены">⚠'+c.miss.length+'</span>':''}</td></tr>`; }).join('')||'<tr><td colspan="6" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>`;
   const c=NSEL&&normCost(NSEL);
@@ -4137,7 +4141,7 @@ function vNormy(){ const B=NB(), cnt=Object.keys(B.n).length, uc=Object.keys(nor
 function resSet(rc,v){ S.settings.resPrices=S.settings.resPrices||{}; if(String(v).trim()==='') delete S.settings.resPrices[rc]; else S.settings.resPrices[rc]=num(v); save(); render(); }
 /* --- загрузка своей ресурсной ведомости (формат «Форма 5»: шифр, наименование, ед., расход на ед.) --- */
 async function normImport(f){ if(!f) return; if(/\.xls$/i.test(f.name)) return toast('Старый формат .xls: откройте в Excel и сохраните как .xlsx',1);
-  let rows; try{ rows=(await fileTable(f)).rows; }catch(e){ return toast(e.message,1); } if(!rows) return toast('В файле нет таблицы',1);
+  let rows; try{ rows=/\.pdf$/i.test(f.name)?await pdfRows(f):(await fileTable(f)).rows; }catch(e){ return toast(e.message,1); } if(rows===null) return toast('PDF читает сервер — откройте программу в сетевом режиме',1); if(!rows) return toast('В файле нет таблицы',1);
   const U={...normUser()}, R={...(S.settings.resUser||{})}; let cur=null, add=0, skip=0;
   const kind=(rc,u)=>rc==='1'?'L':rc==='3'?'LM':rc==='9'?'E':/маш/i.test(u)?'M':'T';
   for(const r of rows){ const n=String(r[0]??'').trim(), code=String(r[1]??'').trim(), name=String(r[2]??'').trim(), unit=String(r[3]??'').trim(), q=num(String(r[4]??'').replace(',','.'));
@@ -4158,6 +4162,95 @@ function smPrintRes(){ const e=SE, T=smResTotals(e), s=S.settings, rows=(()=>{ c
     ${T.mlab?`<tr><td>3</td><td>Затраты труда машинистов (учтены в цене маш.-ч)</td><td>чел.-ч</td><td class="n">${fq(r2(T.mlab*100)/100)}</td><td></td><td></td></tr>`:''}${sum}
     <tr><td colspan="5"><b>Итого по ресурсам</b></td><td class="n"><b>${fmt(T.labC+Object.values(T.res).reduce((a,t)=>a+t.c,0))}</b></td></tr></table>
    <div class="sig"><div>Составил: ${esc(s.company||'')}<br><br>${esc(ME?.name||'')} ____________</div><div>Проверил: ____________</div></div>`); }
+
+/* ==================== ЧЕРТЕЖИ DXF И PDF БЕЗ ИИ ==================== */
+/* DXF (AutoCAD: Файл → Сохранить как → DXF): считаем условные знаки (блоки) и длину трасс по слоям */
+async function dxfRead(f){ const buf=await f.arrayBuffer(); const head=new TextDecoder('latin1').decode(buf.slice(0,Math.min(buf.byteLength,200000)));
+  if(/^AutoCAD Binary DXF/.test(head)) throw new Error('двоичный DXF — сохраните в текстовом формате (ASCII DXF)');
+  const ver=(head.match(/\$ACADVER\s*\r?\n\s*1\s*\r?\n\s*(AC\d+)/)||[])[1]||'';
+  return dxfParse(new TextDecoder(ver>='AC1021'?'utf-8':'windows-1251').decode(buf)); }
+function dxfParse(txt){ const L=txt.split(/\r?\n/), R=[]; let cur=null;
+  for(let i=0;i+1<L.length;i+=2){ const c=parseInt(L[i],10), v=L[i+1].trim(); if(isNaN(c)) continue;
+    if(c===0){ cur={t:v,c:[]}; R.push(cur); } else if(cur) cur.c.push([c,v]); }
+  const g=(e,code)=>{ const x=e.c.find(p=>p[0]===code); return x?x[1]:''; }, gn=(e,code)=>num(g(e,code));
+  const U=s=>String(s||'').replace(/\\U\+([0-9A-Fa-f]{4})/g,(m,h)=>String.fromCharCode(parseInt(h,16))).replace(/\\[PpNn]/g,' ').replace(/\{\\[^;]*;|[{}]|\\[A-Za-z][^;]*;/g,'').trim();
+  let sec='', blk=null; const blocks={}, top=[], hdl={}, real={};
+  for(const e of R){
+    if(e.t==='SECTION'){ sec=g(e,2); continue; } if(e.t==='ENDSEC'){ sec=''; continue; }
+    if(sec==='TABLES'&&e.t==='BLOCK_RECORD'){ const n=g(e,2); hdl[g(e,5)]=n; const k=e.c.findIndex(p=>p[0]===1001&&/AcDbBlockRepBTag/.test(p[1])); if(k>=0){ const r=e.c.slice(k).find(p=>p[0]===1005); if(r) real[n]=r[1]; } continue; }
+    if(sec==='BLOCKS'){ if(e.t==='BLOCK'){ blk={name:g(e,2),ents:[]}; blocks[blk.name]=blk; continue; } if(e.t==='ENDBLK'){ blk=null; continue; } if(blk) blk.ents.push(e); continue; }
+    if(sec==='ENTITIES') top.push(e); }
+  const hv=txt.match(/\$INSUNITS\s*\r?\n\s*70\s*\r?\n\s*(\d+)/), units=hv?+hv[1]:0;
+  const trueName=n=>n.startsWith('*')&&real[n]&&hdl[real[n]]?hdl[real[n]]:n;
+  const ins={}, lay={}, texts=[];
+  const addLen=(layer,len)=>{ if(!(len>0)) return; (lay[layer]||(lay[layer]={len:0,n:0})).len+=len; lay[layer].n++; };
+  const polyLen=pts=>{ let s=0; for(let k=1;k<pts.length;k++) s+=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]); return s; };
+  const walk=(ents,mult,depth,pl)=>{ for(let i=0;i<ents.length;i++){ const e=ents[i], layer=g(e,8)==='0'&&pl?pl:(g(e,8)||'0');
+    if(e.t==='INSERT'){ const raw=g(e,2), name=trueName(raw), cnt=mult*Math.max(1,(gn(e,70)||1)*(gn(e,71)||1)), at=[];
+      for(let j=i+1;j<ents.length&&(ents[j].t==='ATTRIB'||ents[j].t==='SEQEND');j++){ if(ents[j].t==='ATTRIB'){ const v=U(g(ents[j],1)); if(v) at.push(v); } else break; }
+      if(!name.startsWith('*')||name.startsWith('*U')){ const key=name.startsWith('*U')?'(без имени) '+layer:name; const o=ins[key]||(ins[key]={name:key,count:0,layers:{},attrs:{}}); o.count+=cnt; o.layers[layer]=(o.layers[layer]||0)+cnt; at.slice(0,3).forEach(a=>o.attrs[a]=1); }
+      const b=blocks[raw]; if(b&&depth<4&&b.ents.some(x=>x.t==='INSERT')) walk(b.ents.filter(x=>x.t==='INSERT'||x.t==='ATTRIB'||x.t==='SEQEND'),cnt,depth+1,layer); continue; }
+    if(depth>0) continue;
+    if(e.t==='LINE') addLen(layer,Math.hypot(gn(e,11)-gn(e,10),gn(e,21)-gn(e,20)));
+    else if(e.t==='LWPOLYLINE'||e.t==='SPLINE'){ const xs=e.c.filter(p=>p[0]===10).map(p=>num(p[1])), ys=e.c.filter(p=>p[0]===20).map(p=>num(p[1])), pts=xs.map((x,k)=>[x,ys[k]]); if(e.t==='LWPOLYLINE'&&gn(e,70)&1&&pts.length) pts.push(pts[0]); addLen(layer,polyLen(pts)); }
+    else if(e.t==='POLYLINE'){ const pts=[]; let j=i+1; for(;j<ents.length&&ents[j].t==='VERTEX';j++) pts.push([gn(ents[j],10),gn(ents[j],20)]); if(gn(e,70)&1&&pts.length) pts.push(pts[0]); addLen(layer,polyLen(pts)); i=j; }
+    else if(e.t==='ARC'){ let a=gn(e,51)-gn(e,50); if(a<0) a+=360; addLen(layer,gn(e,40)*a*Math.PI/180); }
+    else if(e.t==='TEXT'||e.t==='MTEXT'){ const t=U(e.c.filter(p=>p[0]===1||p[0]===3).map(p=>p[1]).join('')); if(t) texts.push({t,layer}); } } };
+  walk(top,1,0,'');
+  return {units, unitM:{1:0.0254,2:0.3048,4:0.001,5:0.01,6:1}[units]||0.001, blocks:Object.values(ins).sort((a,b)=>b.count-a.count), layers:Object.entries(lay).map(([name,v])=>({name,len:v.len,n:v.n})).sort((a,b)=>b.len-a.len), texts}; }
+/* сопоставление блоков и слоёв — пользователь подтверждает, выбор запоминается */
+let DXF=null;
+const dxfMap = () => S.settings.dxfMap||(S.settings.dxfMap={b:{},l:{}});
+const DXF_CABLE_RE = /кабел|cable|кабл|utp|ftp|кспв|кпсв|шввп|трасс|провод|wire|line|линии|слаботоч|скс|лвс|cctv|видео|опс|соуэ|сигнал|телефон/i;
+function dxfGuessBlock(b){ const m=dxfMap().b[b.name]; if(m) return {...m};
+  const t=[b.name,...Object.keys(b.attrs),...Object.keys(b.layers)].join(' '); let k=smKind(t);
+  if(k==='other'){ const n=b.name.toLowerCase(); k=/cam|кам|tv|ipc|видеок/.test(n)?'camera':/rj|розет|socket|outlet/.test(n)?'outlet':/wifi|wi-fi|точк/.test(n)?'ap':/ип|дым|det|smoke|тепл/.test(n)?'detector':/спик|speak|громк|колон/.test(n)?'speaker':/тел|phone/.test(n)?'phone':/card|считыв|reader/.test(n)?'reader':'other'; }
+  if(['cable','conduit','consumable'].includes(k)) k='other';
+  return {kind:k, sys:smSysDetect(t)||SMK[k]?.sys||'', on:k!=='other'}; }
+function dxfGuessLayer(l){ const m=dxfMap().l[l.name]; if(m) return {...m};
+  return {cab:smCabType(l.name)||'utp', sys:smSysDetect(l.name), on:DXF_CABLE_RE.test(l.name)&&!/текст|text|размер|dim|ось|axis|стен|wall|мебел|hatch|штрих|рамк|frame/i.test(l.name)}; }
+async function dxfOpen(f){ let d; try{ d=await dxfRead(f); }catch(er){ return toast(f.name+': '+er.message,1); }
+  if(!d.blocks.length&&!d.layers.length) return toast(f.name+': в чертеже нет блоков и линий',1);
+  DXF={file:f.name,d,unitM:d.unitM,drop:3,B:d.blocks.slice(0,80).map(b=>({...b,...dxfGuessBlock(b)})),L:d.layers.slice(0,60).map(l=>({...l,...dxfGuessLayer(l)}))}; dxfDlg(); }
+function dxfDlg(){ const X=DXF, so=v=>`<option value="">—</option>`+Object.entries(SMSYS).map(([k,t])=>`<option value="${k}" ${v===k?'selected':''}>${t}</option>`).join('');
+  const ko=v=>Object.entries(SMK).filter(([k])=>!['cable','conduit','consumable'].includes(k)).map(([k,o])=>`<option value="${k}" ${v===k?'selected':''}>${o.n}</option>`).join('');
+  const co=v=>Object.keys(SMCAB).map(k=>`<option value="${k}" ${v===k?'selected':''}>${SMM[SMCAB[k]].n}</option>`).join('');
+  openDlg('Чертёж DXF: '+esc(X.file), `<p class="hint">Программа посчитала условные знаки (блоки) и длину линий по слоям. Отметьте, что из этого оборудование и трассы кабеля, — выбор запомнится для следующих чертежей.</p>
+   <div class="grid"><label class="f">1 единица чертежа = м<input type="number" step="any" value="${X.unitM}" onchange="DXF.unitM=num(this.value);dxfDlg()"></label><label class="f">Опуск к каждому устройству, м<input type="number" step="0.5" value="${X.drop}" onchange="DXF.drop=num(this.value)"></label></div>
+   <p class="hint">Единицы в файле: ${({0:'не указаны (считаем мм)',1:'дюймы',2:'футы',4:'мм',5:'см',6:'м'})[X.d.units]||X.d.units}. Если план начерчен в масштабе, поправьте коэффициент.</p>
+   <h3>Оборудование (блоки)</h3><div class="tw" style="max-height:38vh;overflow:auto"><table><thead><tr><th></th><th>Блок</th><th>Слой</th><th class="n">Шт</th><th>Вид</th><th>Раздел</th></tr></thead><tbody>
+   ${X.B.map((b,i)=>`<tr><td><input type="checkbox" ${b.on?'checked':''} onchange="DXF.B[${i}].on=this.checked"></td><td>${esc(b.name)}${Object.keys(b.attrs).length?`<div class="mut" style="font-size:11px">${esc(Object.keys(b.attrs).join(', ').slice(0,60))}</div>`:''}</td><td class="mut">${esc(Object.keys(b.layers).join(', ').slice(0,40))}</td><td class="n">${b.count}</td>
+     <td><select onchange="DXF.B[${i}].kind=this.value;DXF.B[${i}].on=this.value!=='other';dxfDlg()">${ko(b.kind)}</select></td><td><select onchange="DXF.B[${i}].sys=this.value">${so(b.sys)}</select></td></tr>`).join('')||'<tr><td colspan="6" class="mut">Блоков нет</td></tr>'}</tbody></table></div>
+   <h3>Трассы кабеля (линии по слоям)</h3><div class="tw" style="max-height:30vh;overflow:auto"><table><thead><tr><th></th><th>Слой</th><th class="n">Длина, м</th><th>Кабель</th><th>Раздел</th></tr></thead><tbody>
+   ${X.L.map((l,i)=>`<tr><td><input type="checkbox" ${l.on?'checked':''} onchange="DXF.L[${i}].on=this.checked"></td><td>${esc(l.name)} <span class="mut">(${l.n} лин.)</span></td><td class="n">${fq(Math.round(l.len*X.unitM))}</td>
+     <td><select onchange="DXF.L[${i}].cab=this.value">${co(l.cab)}</select></td><td><select onchange="DXF.L[${i}].sys=this.value">${so(l.sys)}</select></td></tr>`).join('')||'<tr><td colspan="5" class="mut">Линий нет</td></tr>'}</tbody></table></div>`,
+   `<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="dxfApply()">Добавить в спецификацию</button>`); }
+function dxfApply(){ const X=DXF, M=dxfMap(), e=SE; let n=0, m=0; const dev={};
+  X.B.forEach(b=>{ M.b[b.name]={kind:b.kind,sys:b.sys,on:b.on}; if(!b.on||b.kind==='other') return; const sys=b.sys||SMK[b.kind]?.sys||'';
+    e.spec.items.push({name:(SMK[b.kind]?.n||b.name)+' ('+b.name+')',qty:b.count,unit:'шт',kind:b.kind,sys,ports:smPorts(b.name+' '+Object.keys(b.attrs).join(' '),b.kind),how:'counted'}); n++;
+    const ln=SMK[b.kind]?.line; if(ln){ const k=sys+'|'+ln; dev[k]=(dev[k]||0)+b.count*(b.kind==='outlet'?Math.max(1,smPorts(b.name,b.kind)||1):1); } });
+  X.L.forEach(l=>{ M.l[l.name]={cab:l.cab,sys:l.sys,on:l.on}; if(!l.on) return; const mt=Math.round(l.len*X.unitM); if(!(mt>0)) return;
+    e.spec.cables.push({name:'Трасса по слою «'+l.name+'» (DXF)',kind:l.cab,meters:mt,sys:l.sys}); m+=mt; });
+  if(num(X.drop)>0&&m>0) Object.entries(dev).forEach(([k,c])=>{ const [sys,cab]=k.split('|'); e.spec.cables.push({name:`Опуски к устройствам: ${c} × ${num(X.drop)} м (DXF)`,kind:cab,meters:Math.round(c*num(X.drop)),sys}); });
+  if(!e.files.includes(X.file)) e.files.push(X.file); save(); smSave(); closeDlg(); render();
+  toast(`Из чертежа добавлено: ${n} видов оборудования, трассы ${fq(m)} м`); }
+/* PDF без ИИ: текстовый слой через сервер → строки таблиц (спецификация, ведомость) */
+async function pdfRows(f){ if(Store.mode!=='server') return null; if(f.size>40e6) throw new Error('PDF больше 40 МБ');
+  const r=await fetch('api/pdftext',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:b64of(await f.arrayBuffer())})}); const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||'PDF не прочитан');
+  const rows=[]; (j.pages||[]).forEach(p=>p.split(/\r?\n/).forEach(line=>{ const c=line.trim().split(/\s{2,}/); if(c.length>=2||/[а-яa-z]/i.test(c[0]||'')) rows.push(c); }));
+  if(!rows.some(r=>r.length>=3)) throw new Error('в PDF нет текста (это скан или текст превращён в линии) — нужен ИИ-агент или DXF/Excel');
+  return rows; }
+/* строки спецификации из текста PDF: «… наименование … ед. кол-во» */
+function pdfSpecItems(rows){ let n=0, sys=''; const UN=/^(шт|м|м\.п|п\.?м|пог\.?\s?м|компл|комплект|к-т|упак|уп|кг|пара|точк[аи]?)\.?$/i;
+  rows.forEach(c=>{ const line=c.join('  '), sd=smSysDetect(line); if(c.length<=2&&sd&&!/\d\s*$/.test(line)){ sys=sd; return; }
+    let ui=-1; for(let k=c.length-2;k>=1;k--){ if(UN.test(c[k].trim())&&/^\d+([.,]\d+)?$/.test(c[k+1].trim())){ ui=k; break; } }
+    if(ui<0) return; const q=num(c[ui+1].replace(',','.')); if(!(q>0)) return;
+    const name=c.slice(0,ui).filter(x=>!/^\d{1,3}(\.\d+)?\.?$/.test(x.trim())).join(' ').replace(/\s+/g,' ').trim(); if(name.length<3||/наименован|^итого/i.test(name)) return;
+    const u=c[ui].toLowerCase().replace(/\.$/,''), k=smKind(name), sy=sys||smSysDetect(name);
+    if(k==='cable'||k==='conduit'){ if(/^(м|м\.п|п\.?м|пог)/.test(u)){ if(k==='cable') SE.spec.cables.push({name,kind:smCabType(name),meters:q,sys:sy}); else SE.spec.conduits.push({name,kind:/канал|лоток/i.test(name)?'tray':'gofra',meters:q,sys:sy}); } else SE.spec.items.push({name,qty:q,unit:u,kind:'other',sys:sy}); }
+    else SE.spec.items.push({name,qty:q,unit:u,kind:k,sys:sy,ports:smPorts(name,k),how:'spec'}); n++; });
+  return n; }
 
 /* ============================================================
    СТАРТ

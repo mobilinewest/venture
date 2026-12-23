@@ -109,10 +109,10 @@ try {
     $ErrorActionPreference = "Continue"
     $wh = Join-Path $Dir "wheels"
     # вывод pip — обычным текстом (иначе PowerShell показывает его предупреждения красным как «NativeCommandError»)
-    & $py -m pip install --disable-pip-version-check --no-warn-script-location --no-index --find-links "$wh" anthropic openpyxl pillow cryptography 2>&1 | ForEach-Object { "$_" } | Out-String | Write-Output
+    & $py -m pip install --disable-pip-version-check --no-warn-script-location --no-index --find-links "$wh" anthropic openpyxl pillow cryptography pypdf 2>&1 | ForEach-Object { "$_" } | Out-String | Write-Output
     if ($LASTEXITCODE -ne 0) {
         Say "Из комплекта не подошло (другая версия Python) — загружаю из интернета, это нормально..."
-        & $py -m pip install --disable-pip-version-check --no-warn-script-location anthropic openpyxl pillow cryptography 2>&1 | ForEach-Object { "$_" } | Out-String | Write-Output
+        & $py -m pip install --disable-pip-version-check --no-warn-script-location anthropic openpyxl pillow cryptography pypdf 2>&1 | ForEach-Object { "$_" } | Out-String | Write-Output
         if ($LASTEXITCODE -ne 0) { Say "ВНИМАНИЕ: библиотеки не установлены. Сервер будет работать, но без помощника и автосборки каталога." }
     }
     $ErrorActionPreference = "Stop"

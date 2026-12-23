@@ -18,6 +18,8 @@ import hmac
 import secrets
 import time
 import json
+import base64
+import io
 import re
 import socket
 import sqlite3
@@ -82,7 +84,7 @@ SET_FIELDS = {
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
     "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
-    "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
+    "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
 SESSION_TTL = 14 * 24 * 3600
@@ -719,6 +721,34 @@ def ai_status(store):
         sdk = False
     return {"sdk": sdk, "hasKey": bool(cfg.get("key") or os.environ.get("ANTHROPIC_API_KEY")),
             "enabled": cfg.get("enabled", True) is not False, "model": cfg.get("model") or AI_MODEL}
+
+
+def pdf_text(body):
+    """Текст PDF по страницам с сохранением колонок (pypdf, без интернета). Сканы без текстового слоя дадут пустые страницы."""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        return 501, {"error": "На сервере нет модуля pypdf — переустановите сервер или выполните: pip install pypdf"}
+    try:
+        raw = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except (ValueError, TypeError):
+        return 400, {"error": "Файл не прочитан"}
+    if not raw.startswith(b"%PDF"):
+        return 400, {"error": "Это не PDF"}
+    try:
+        rd = PdfReader(io.BytesIO(raw))
+        if rd.is_encrypted:
+            rd.decrypt("")
+        pages = []
+        for pg in rd.pages[:300]:
+            try:
+                t = pg.extract_text(extraction_mode="layout") or ""
+            except Exception:
+                t = pg.extract_text() or ""
+            pages.append(t[:200000])
+        return 200, {"pages": pages}
+    except Exception as e:
+        return 400, {"error": "PDF не прочитан: " + str(e)[:200]}
 
 
 def ai_call(store, user, body):
@@ -1591,6 +1621,8 @@ def make_handler(store):
                     return self.send(403, {"error": "Помощник недоступен для вашей роли"})
                 code, res = ai_call(store, me, body)
                 return self.send(code, res)
+            if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
+                return self.send(*pdf_text(body))
             if path == "/api/tg/link":
                 code = tg_link_code(me)
                 bot = tg_status(store, me)["bot"]
