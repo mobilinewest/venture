@@ -138,6 +138,7 @@ Section /o "Офлайн-версия (работа без сервера, от�
   SetOutPath "$INSTDIR\offline"
   File "build/app/Vzaimoraschety.html"
   File "build/app/katalog.js"
+  File "build/app/normy.js"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Учёт — офлайн (без сервера).lnk" "$INSTDIR\offline\Vzaimoraschety.html" "" "$INSTDIR\uchet.ico" 0
 SectionEnd
 

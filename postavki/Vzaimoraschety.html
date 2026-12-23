@@ -200,6 +200,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <div class="toast" id="toast"></div>
 <datalist id="dlItems"></datalist><datalist id="dlServices"></datalist>
 <script src="katalog.js"></script>
+<script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
 const APP_VER='2026.12', APP_COPY='© 2025–2026 ООО «Mobiline West»';
@@ -455,9 +456,9 @@ function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRe
 const MENU = [
   ['Главное',[['home','Рабочий стол'],['ai','🤖 ИИ-агент'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['exch','Биржевые площадки'],['chat','Чат сотрудников']]],
   ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['tgsend:debt','📨 Расчёты должникам в Telegram'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
-  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['tgsend:order','📨 Заявка поставщику в Telegram'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
+  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['tgsend:order','📨 Заявка поставщику в Telegram'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:both','⇄ Акт сверки: поставщик + покупатель'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:batches','Товары на складе подробно'],['rep:move','Ведомость по товарам']]],
-  ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор'],['smeta','📐 Сметы на монтаж'],['smeta:new','+ Смета из файлов проекта']]],
+  ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор'],['smeta','📐 Сметы на монтаж'],['normy','📚 Нормативы РУз (ШНК)'],['smeta:new','+ Смета из файлов проекта']]],
   ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / Word / PDF'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
@@ -489,7 +490,7 @@ function render(){
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
     'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, exch:vExch, tgsend:vTgSend, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
-    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, smeta:vSmList, smedit:vSmEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
+    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, smeta:vSmList, smedit:vSmEdit, normy:vNormy, 'act:both':vAct2, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
   $('#dlServices').innerHTML = S.services.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -2110,7 +2111,7 @@ function canView(v){ if(!ME) return false; if(v==='ai') return can('ai:use'); if
   if(v==='contracts') return can('view:ref:contracts');
   if(v==='sup:goods'||v==='sup:contacts') return can('view:ref:suppliers')||canRef('suppliers');
   if(v==='settings') return can('set:prices')||can('set:company')||can('set:server')||can('backup')||can('restore');
-  if(v==='kpedit'||v==='smeta'||v==='smedit') return can('view:kp'); if(v==='smeta:new') return can('kp:edit'); if(v==='kp:new') return can('kp:edit');
+  if(v==='kpedit'||v==='smeta'||v==='smedit'||v==='normy') return can('view:kp'); if(v==='act:both') return can('view:act:sup')||can('view:act:cus'); if(v==='smeta:new') return can('kp:edit'); if(v==='kp:new') return can('kp:edit');
   return can('view:'+v); }
 const canDoc = type => can('doc:'+type);
 const canDelDoc = type => can('del:'+type);
@@ -3722,6 +3723,10 @@ Object.assign(KPW,{
   w_mon:{n:'Монтаж монитора',d:'Кронштейн, подключение к регистратору',u:'шт',p:150000},
   w_det:{n:'Монтаж извещателя',d:'Установка и подключение шлейфа',u:'шт',p:40000},
   w_ppk:{n:'Монтаж прибора приёмно-контрольного',d:'Установка, подключение шлейфов',u:'шт',p:300000},
+  w_gofra:{n:'Монтаж гофротрубы',d:'Крепление гофры к стенам и потолку',u:'м',p:3000},
+  w_spk:{n:'Монтаж громкоговорителя',d:'Установка и подключение',u:'шт',p:60000},
+  w_phone:{n:'Установка телефонного аппарата',d:'Установка и подключение',u:'шт',p:50000},
+  w_callb:{n:'Монтаж кнопки вызова / табло',d:'Установка и подключение',u:'шт',p:60000},
   w_tray:{n:'Монтаж кабель-канала',d:'Крепление к стене или потолку',u:'м',p:12000},
   w_drill:{n:'Сверление сквозных проходов в стенах',d:'Проход кабеля через стену/перекрытие',u:'шт',p:30000},
   w_high:{n:'Надбавка за работу на высоте',d:'К монтажу оборудования и прокладке кабеля',u:'компл',p:0},
@@ -3743,15 +3748,20 @@ const SMK = {
   controller:{n:'Контроллер СКУД',w:'w_ctl',sys:'acs',line:'utp'}, reader:{n:'Считыватель',w:'w_rdr',sys:'acs',line:'kspv'}, lock:{n:'Замок',w:'w_lock',sys:'acs',line:'shvvp'},
   button:{n:'Кнопка выхода',w:'w_btn',sys:'acs',line:'kspv'}, turnstile:{n:'Турникет / шлагбаум',w:'w_turn',sys:'acs',line:'utp'}, intercom:{n:'Домофон / вызывная панель',w:'w_icom',sys:'acs',line:'utp'},
   psu:{n:'Блок питания',w:'w_psu',sys:'net'}, detector:{n:'Извещатель ОПС',w:'w_det',sys:'ops',line:'kspv'}, panel:{n:'Прибор ОПС (ППК)',w:'w_ppk',sys:'ops'},
+  speaker:{n:'Громкоговоритель',w:'w_spk',sys:'soue',line:'shvvp'}, phone:{n:'Телефонный аппарат',w:'w_phone',sys:'tel',line:'utp'}, callbtn:{n:'Кнопка вызова / табло',w:'w_callb',sys:'call',line:'kspv'},
   bracket:{n:'Кронштейн / крепление',sys:''}, consumable:{n:'Расходник',sys:''}, cable:{n:'Кабель (метры)',sys:''}, conduit:{n:'Гофра / кабель-канал (метры)',sys:''}, other:{n:'Другое',sys:''},
 };
-const SMSYS = {cctv:'Видеонаблюдение', scs:'СКС и Wi-Fi', acs:'СКУД и домофония', net:'Шкаф, сеть и питание', ops:'Охранно-пожарная сигнализация'};
+const SMSYS = {cctv:'Видеонаблюдение', scs:'Локальная сеть (СКС) и Wi-Fi', tel:'Телефонная связь', acs:'СКУД и домофония', ops:'Пожарная и охранная сигнализация', soue:'Оповещение о пожаре (СОУЭ)', call:'Вызывная сигнализация', net:'Шкаф, сеть и питание', common:'Общие работы'};
+const smSysDetect = t => { t=String(t||'').toLowerCase(); return /видеонаб|видеокамер|cctv/.test(t)?'cctv':/оповещ|соуэ|громкоговор|звук/.test(t)?'soue':/вызывн/.test(t)?'call':/телефон/.test(t)?'tel':/скуд|доступ|домофон|турникет/.test(t)?'acs':/пожарн|охранн|\bопс\b|\bпс\b|сигнализац/.test(t)?'ops':/лвс|локальн|скс|вычисл|сеть|сет\b|wi-?fi/.test(t)?'scs':''; };
 const SMCAB = {utp:'m_utp', ftp:'m_ftp', kspv:'m_kspv', shvvp:'m_shvvp', optic:'m_opt', power:'m_pwr'};
 function smKind(n){ const t=String(n||'').toLowerCase().replace(/ё/g,'е');
   if(/патч-?корд|коннектор|клипс|дюбел|хомут|стяжк|изолент|наконечник/.test(t)) return 'consumable';
   if(/гофр|кабель-?канал|кабельный канал|труба пнд|труба пвх|лоток/.test(t)) return 'conduit';
   if(/кабел|utp|ftp|кспв|шввп|витая пара|оптическ|ввг|пвс|кпсв/.test(t)) return 'cable';
   if(/кронштейн|монтажн(ая|ой) коробк|распаечн|переходник/.test(t)) return 'bracket';
+  if(/громкоговор|звуков(ая|ые) колонк|оповещател.*речев|динамик потолоч/.test(t)) return 'speaker';
+  if(/телефонн(ый|ые) аппарат|ip-?телефон|voip/.test(t)) return 'phone';
+  if(/кнопк[аи] вызова|палатн|табло вызова|вызывн(ое|ая) (устройств|панел)/.test(t)) return 'callbtn';
   if(/ptz|поворотн|скоростн[аяо]+ купол/.test(t)) return 'ptz';
   if(/регистратор|nvr|dvr|ds-7\d|ds-9\d|видеосервер/.test(t)) return 'nvr';
   if(/камер|camera|ipc|ds-2cd|ds-2ce|видеокамер/.test(t)) return 'camera';
@@ -3771,11 +3781,11 @@ function smKind(n){ const t=String(n||'').toLowerCase().replace(/ё/g,'е');
   if(/блок питания|источник питания|\bбп\b|бпс/.test(t)) return 'psu';
   if(/монитор|телевизор/.test(t)) return 'monitor';
   if(/ппк|прибор при[её]мно|контрольн(ый|ого) прибор/.test(t)) return 'panel';
-  if(/извещател|датчик|оповещател|сирен|ип ?21|ип ?10/.test(t)) return 'detector';
+  if(/извещател|датчик|сирен|ип ?21|ип ?10/.test(t)) return 'detector';
   return 'other'; }
 const smPorts = (n,k) => k==='outlet'?(/двойн|2 ?порт|2x|2х|×2/i.test(n)?2:/четыр|4 ?порт|4x|4х/i.test(n)?4:1):undefined;
 const smCabType = n => { const t=String(n||'').toLowerCase(); return /кспв|кпсв/.test(t)?'kspv':/шввп|пвс/.test(t)?'shvvp':/оптич|optic|fiber/.test(t)?'optic':/ввг|питан|силов/.test(t)?'power':/ftp|уличн|наружн/.test(t)?'ftp':'utp'; };
-const smBlankParams = () => ({avgRun:25, reserve:10, mount:'gofra', height:3, wall:'brick', coefH:30, drill:0.5, doc:false, eqInclude:true, overhead:0, discount:0, vatMode:'none'});
+const smBlankParams = () => ({method:'price', avgRun:25, reserve:10, mount:'gofra', height:3, wall:'brick', coefH:30, drill:0.5, doc:false, eqInclude:true, overhead:0, discount:0, vatMode:'none'});
 let SE=null, SMF=[], SMBUSY=false;
 const smAIok = () => Store.mode==='server' && can('ai:use') && !!AI.status && AI.status.sdk && AI.status.hasKey && AI.status.enabled;
 function smAIload(){ if(Store.mode!=='server'||AI.status||smAIload.busy) return; smAIload.busy=true; fetch('api/ai/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{ if(j){ AI.status=j; if(view==='smedit') render(); } }).catch(()=>{}).finally(()=>smAIload.busy=false); }
@@ -3796,60 +3806,86 @@ function smPriceFor(name){ const n=String(name||'').trim().toLowerCase(); if(!n)
   if(it&&num(it.salePrice)) return {p:num(it.salePrice), src:'справочник: '+it.name};
   const K=KAT(); if(!K) return {p:0};
   let i=catByName(name); if(i>=0&&catPrice(K.items[i])) return {p:catPrice(K.items[i]), src:'каталог: '+K.items[i][2]};
-  const idx=catIndex(), ws=n.replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/).filter(w=>w.length>=3), model=ws.filter(w=>/\d/.test(w)&&/[a-z]/.test(w));
+  const idx=catIndex(), ws=n.replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/).filter(w=>w.length>=3), model=ws.filter(w=>/\d/.test(w)&&/[a-z]/.test(w)&&!/^(rj-?\d+|cat-?\d+[a-z]?|utp-?\d*[a-z]?|ftp-?\d*|sftp-?\d*|\d+x\d+.*|ip\d+|poe\d*|\d+[a-z]{1,3})$/.test(w));
   if(!ws.length) return {p:0}; let best=-1, bs=0;
   K.items.forEach((r,j)=>{ if(!catPrice(r)) return; const s=idx[j]; let sc=0; ws.forEach(w=>{ if(s.includes(w)) sc+=model.includes(w)?3:1; }); if(sc>bs){ bs=sc; best=j; } });
   /* без модели в названии цену не подбираем: «розетка двойная» в прайсе может оказаться чем угодно */
   if(!model.length) return {p:0}; const key=model.slice().sort((x,y)=>y.length-x.length)[0];
   return best>=0&&key.length>=5&&idx[best].includes(key)?{p:catPrice(K.items[best]), src:'каталог (похожее): '+K.items[best][2]}:{p:0}; }
 /* --- расчёт сметы по спецификации и нормам --- */
-function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i.name).trim()&&num(i.qty)>0), keep=e.rows.filter(r=>r.src==='manual'), rows=[];
-  const K=k=>KPW[k], W=(k,qty,note)=>{ if(!(qty>0)) return; const w=K(k); const ex=rows.find(r=>r.key===k); if(ex){ ex.qty=r2(num(ex.qty)+qty); return; } rows.push({sec:'work',key:k,name:w.n,unit:w.u,qty:r2(qty),price:kpPrice(k,w.p),note,src:'auto'}); };
-  const M=(k,qty,note)=>{ if(!(qty>0)) return; const m=SMM[k]; const ex=rows.find(r=>r.key===k); if(ex){ ex.qty=r2(num(ex.qty)+qty); return; } rows.push({sec:'mat',key:k,name:m.n,unit:m.u,qty:r2(qty),price:kpPrice(k,m.p),note,src:'auto'}); };
-  const lines={}, sys=new Set(); let mountQty=0, utpLines=0, allLines=0, cams=0;
-  items.forEach(i=>{ const k=SMK[i.kind]?i.kind:smKind(i.name), d=SMK[k], q=num(i.qty);
-    if(k==='cable'){ const t=smCabType(i.name); lines['given_'+t]=(lines['given_'+t]||0)+(/м|метр|m/i.test(i.unit||'м')?q:q*305); return; }
-    if(k==='conduit'){ e.spec.conduits.push({name:i.name,kind:/канал|лоток/i.test(i.name)?'tray':'gofra',meters:q}); i.kind='conduit_done'; return; }
-    if(d.sys) sys.add(d.sys);
+function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i.name).trim()&&num(i.qty)>0), keep=e.rows.filter(r=>r.src==='manual'), rows=[], works=e.spec.works||[];
+  if(works.length&&P.method!=='norm') P.method='norm';
+  const K=k=>KPW[k], res=1+num(P.reserve)/100;
+  const W=(sys,k,qty,note,norm)=>{ if(!(qty>0)) return; const w=K(k); const ex=rows.find(r=>r.key===k&&r.sys===sys&&(r.norm||'')===(norm||'')); if(ex){ ex.qty=r2(num(ex.qty)+qty); return ex; } const r={sec:'work',sys,key:k,name:w.n,unit:w.u,qty:r2(qty),price:kpPrice(k,w.p),note,src:'auto'}; if(norm) r.norm=norm; rows.push(r); return r; };
+  const M=(sys,k,qty,note)=>{ if(!(qty>0)) return; const m=SMM[k]; const ex=rows.find(r=>r.key===k&&r.sys===sys); if(ex){ ex.qty=r2(num(ex.qty)+qty); return; } rows.push({sec:'mat',sys,key:k,name:m.n,unit:m.u,qty:r2(qty),price:kpPrice(k,m.p),note,src:'auto'}); };
+  const G={}, g=sys=>G[sys]||(G[sys]={lines:{},given:{},cond:{gofra:0,tray:0},utp:0,all:0,cams:0});
+  const sysOf=(i,d)=>SMSYS[i.sys]?i.sys:(d.sys||'');
+  /* 1. оборудование и монтаж по видам */
+  items.forEach(i=>{ const k=SMK[i.kind]?i.kind:smKind(i.name), d=SMK[k], q=num(i.qty); let sys=sysOf(i,d);
+    if(k==='cable'){ const t=smCabType(i.name), m=/м|метр|^m$/i.test(i.unit||'м')?q:q*305;
+      if(i.noWork){ const pr=num(i.price)?{p:num(i.price)}:smPriceFor(i.name); rows.push({sec:'mat',sys:sys||'common',key:'eq',name:i.name,unit:'м',qty:m,price:pr.p||kpPrice(SMCAB[t],SMM[SMCAB[t]].p),note:'по проекту',src:'auto'}); return; }
+      if(sys){ g(sys).given[t]=(g(sys).given[t]||0)+m; } else e.spec.cables.push({name:i.name,kind:t,meters:m}); return; }
+    if(k==='conduit'){ const ck=/канал|лоток/i.test(i.name)?'tray':'gofra'; if(sys) g(sys).cond[ck]+=q; else e.spec.conduits.push({name:i.name,kind:ck,meters:q}); i.kind='conduit_done'; return; }
+    if(!sys) sys=Object.keys(G)[0]||'common';
     if(P.eqInclude||k==='consumable'||k==='bracket'){ const pr=num(i.price)?{p:num(i.price),src:'из проекта'}:smPriceFor(i.name);
-      rows.push({sec:k==='consumable'?'mat':'eq', key:'eq', grp:SMSYS[d.sys]||'Оборудование', name:String(i.name).trim(), unit:i.unit||'шт', qty:q, price:pr.p, note:pr.src||'цена не найдена — укажите', src:'auto'}); }
-    if(d.w){ W(d.w,q); if(d.w!=='w_hdd'&&d.w!=='w_mon') mountQty+=q*kpPrice(d.w,K(d.w).p); }
-    if(d.line){ const n=q*(k==='outlet'?Math.max(1,num(i.ports)||1):1); lines[d.line]=(lines[d.line]||0)+n; allLines+=n; if(d.line==='utp') utpLines+=n; }
-    if(k==='camera'||k==='ptz') cams+=q; });
+      rows.push({sec:k==='consumable'?'mat':'eq', sys, key:'eq', grp:SMSYS[sys]||'Оборудование', name:String(i.name).trim(), unit:i.unit||'шт', qty:q, price:pr.p, note:pr.src||'цена не найдена — укажите', src:'auto'}); }
+    if(i.noWork) return;
+    const G1=g(sys); if(d.w) W(sys,d.w,q,'',P.method==='norm'&&i.norm?normCanon(i.norm):'');
+    if(d.line){ const n=q*(k==='outlet'?Math.max(1,num(i.ports)||1):1); G1.lines[d.line]=(G1.lines[d.line]||0)+n; G1.all+=n; if(d.line==='utp') G1.utp+=n; }
+    if(k==='camera'||k==='ptz') G1.cams+=q; });
   e.spec.items=e.spec.items.filter(i=>i.kind!=='conduit_done');
-  /* кабель: из проекта, иначе линии × средняя длина + запас */
-  const res=1+num(P.reserve)/100; let cableM=0;
-  const given=e.spec.cables.filter(c=>num(c.meters)>0);
-  given.forEach(c=>{ const t=SMK[c.kind]?c.kind:smCabType(c.name+' '+(c.kind||'')); lines['given_'+t]=(lines['given_'+t]||0)+num(c.meters); });
-  Object.keys(SMCAB).forEach(t=>{ const g=lines['given_'+t]; const m=g?Math.ceil(g*res):lines[t]?Math.ceil(lines[t]*num(P.avgRun)*res):0;
-    if(m){ M(SMCAB[t],m,g?`по проекту ${fq(g)} м + запас ${num(P.reserve)}%`:`${lines[t]} лин. × ${num(P.avgRun)} м + запас ${num(P.reserve)}%`); cableM+=m; } });
-  if(cableM){ W('w_cable',cableM,'вся длина кабеля'); }
-  const giv=e.spec.conduits.filter(c=>num(c.meters)>0); let gofra=giv.filter(c=>c.kind!=='tray').reduce((a,c)=>a+num(c.meters),0), tray=giv.filter(c=>c.kind==='tray').reduce((a,c)=>a+num(c.meters),0);
-  if(!giv.length){ if(P.mount==='gofra') gofra=Math.ceil(cableM*0.9); if(P.mount==='tray') tray=Math.ceil(cableM*0.6); }
-  const gr=giv.length?res:1; if(gofra){ M('m_gofra',Math.ceil(gofra*gr),giv.length?'по проекту':'≈90% трассы кабеля'); M('m_clip',Math.ceil(gofra*gr*2.5),'2–3 клипсы на метр'); }
-  if(tray){ M('m_tray',Math.ceil(tray*gr),giv.length?'по проекту':'≈60% трассы (кабели вместе)'); W('w_tray',Math.ceil(tray*gr)); }
-  if(utpLines){ M('m_rj',utpLines*2+Math.ceil(utpLines*0.1),'2 на линию + 10%'); W('w_test',utpLines,'каждая линия UTP'); M('m_pcord',utpLines,'по одному на линию в шкафу'); }
-  if(cams) M('m_box',cams,'по одной на камеру');
-  if(allLines) M('m_tie',1,'стяжки, дюбели, саморезы, маркировка');
-  if(allLines&&num(P.drill)>0&&P.wall!=='light') W('w_drill',Math.ceil(allLines*num(P.drill)),`оценка: ${num(P.drill)} прохода на линию`);
-  if(sys.has('cctv')) W('w_set_cctv',1); if(sys.has('scs')||sys.has('net')&&utpLines) W('w_set_scs',1); if(sys.has('acs')) W('w_set_acs',1);
-  if(num(P.height)>4&&num(P.coefH)>0){ const base=mountQty+cableM*kpPrice('w_cable',KPW.w_cable.p); rows.push({sec:'work',key:'w_high',name:KPW.w_high.n+` (${num(P.height)} м, +${num(P.coefH)}%)`,unit:'компл',qty:1,price:Math.round(base*num(P.coefH)/100),note:'от стоимости монтажа и прокладки',src:'auto'}); }
-  if(P.doc) W('w_doc',1);
+  /* 2. работы прямо из ресурсной ведомости проекта */
+  works.forEach(w=>{ const sys=SMSYS[w.sys]?w.sys:'common', n=normGet(w.norm); rows.push({sec:'work',sys,key:'n:'+w.norm,norm:w.norm,name:n?.name||w.name,unit:w.unit,qty:num(w.qty),price:0,note:'',src:'auto'}); });
+  /* 3. кабель и трассы без системы — делим пропорционально числу линий */
+  const sysList=Object.keys(G); const share=(t,m)=>{ const tot=sysList.reduce((a,s)=>a+(t?(G[s].lines[t]||0):G[s].all),0); if(!sysList.length) return {common:m}; const o={}; sysList.forEach(s=>{ const l=t?(G[s].lines[t]||0):G[s].all; if(tot) o[s]=m*l/tot; }); if(!tot) o[sysList[0]]=m; return o; };
+  e.spec.cables.filter(c=>num(c.meters)>0).forEach(c=>{ const t=SMCAB[c.kind]?c.kind:smCabType(c.name+' '+(c.kind||'')); const sh=SMSYS[c.sys]?{[c.sys]:num(c.meters)}:share(t,num(c.meters)); Object.entries(sh).forEach(([s,m])=>{ g(s).given[t]=(g(s).given[t]||0)+m; }); });
+  e.spec.conduits.filter(c=>num(c.meters)>0).forEach(c=>{ const sh=SMSYS[c.sys]?{[c.sys]:num(c.meters)}:share('',num(c.meters)); Object.entries(sh).forEach(([s,m])=>{ g(s).cond[c.kind==='tray'?'tray':'gofra']+=m; }); });
+  /* 4. по каждой системе: кабель, трассы, расходники, проверка, настройка */
+  Object.entries(G).forEach(([sys,G1])=>{ let cableM=0;
+    Object.keys(SMCAB).forEach(t=>{ const gv=G1.given[t]; const m=gv?Math.ceil(gv*res):G1.lines[t]?Math.ceil(G1.lines[t]*num(P.avgRun)*res):0;
+      if(m){ M(sys,SMCAB[t],m,gv?`по проекту ${fq(Math.round(gv))} м + запас ${num(P.reserve)}%`:`${G1.lines[t]} лин. × ${num(P.avgRun)} м + запас ${num(P.reserve)}%`); cableM+=m; } });
+    const hasC=G1.cond.gofra||G1.cond.tray; let gofra=G1.cond.gofra, tray=G1.cond.tray, gr=hasC?res:1;
+    if(!hasC){ if(P.mount==='gofra') gofra=Math.ceil(cableM*0.9); if(P.mount==='tray') tray=Math.ceil(cableM*0.6); }
+    if(cableM){ const r=W(sys,'w_cable',cableM,'вся длина кабеля'); if(r&&P.method==='norm') r.norm=gofra?'08-02-412-02':'08-02-398-01'; }
+    if(gofra){ M(sys,'m_gofra',Math.ceil(gofra*gr),hasC?'по проекту':'≈90% трассы кабеля'); M(sys,'m_clip',Math.ceil(gofra*gr*2.5),'2–3 клипсы на метр'); if(P.method==='norm') W(sys,'w_gofra',Math.ceil(gofra*gr)); }
+    if(tray){ M(sys,'m_tray',Math.ceil(tray*gr),hasC?'по проекту':'≈60% трассы (кабели вместе)'); W(sys,'w_tray',Math.ceil(tray*gr)); }
+    if(G1.utp){ M(sys,'m_rj',G1.utp*2+Math.ceil(G1.utp*0.1),'2 на линию + 10%'); W(sys,'w_test',G1.utp,'каждая линия UTP'); M(sys,'m_pcord',G1.utp,'по одному на линию в шкафу'); }
+    if(G1.cams) M(sys,'m_box',G1.cams,'по одной на камеру');
+    if(G1.all) M(sys,'m_tie',1,'стяжки, дюбели, саморезы, маркировка');
+    if(G1.all&&num(P.drill)>0&&P.wall!=='light') W(sys,'w_drill',Math.ceil(G1.all*num(P.drill)),`оценка: ${num(P.drill)} прохода на линию`);
+    const st={cctv:'w_set_cctv',scs:'w_set_scs',net:G1.utp?'w_set_scs':'',acs:'w_set_acs'}[sys]; if(st&&(G1.all||rows.some(r=>r.sys===sys&&r.sec==='work'))) W(sys,st,1); });
+  if(P.method==='norm') rows.filter(r=>r.sec==='work').forEach(smNormApply);
+  const mountC=rows.filter(r=>r.sec==='work'&&!/^w_(set_|doc|high|test)/.test(r.key)).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
+  if(num(P.height)>4&&num(P.coefH)>0&&mountC) rows.push({sec:'work',sys:'common',key:'w_high',name:KPW.w_high.n+` (${num(P.height)} м, +${num(P.coefH)}%)`,unit:'компл',qty:1,price:Math.round(mountC*num(P.coefH)/100),note:'от стоимости монтажа и прокладки',src:'auto'});
+  if(P.doc){ const d=W('common','w_doc',1); if(d&&P.method==='norm') smNormApply(d); }
   e.rows=[...rows,...keep]; e.calcAt=Date.now(); smSave(); render();
-  const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast('Смета рассчитана'+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
+  const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast(`Смета рассчитана по разделам: ${Object.keys(G).map(k=>SMSYS[k]||'Общие').join(', ')||'—'}`+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
 /* --- чтение файлов проекта --- */
 async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$|\.dxf$/i.test(f.name)){ toast(f.name+': чертёж DWG/DXF — сохраните из AutoCAD в PDF и загрузите PDF',1); continue; } SMF.push(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
 async function smRead(){
   if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; render(); const tables=[], blocks=[], errs=[];
-  for(const f of SMF){ try{ if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ const t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
-      if(smAIok()) blocks.push(...await fileBlocks(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
+  const isVed=rows=>rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2;
+  for(const f of SMF){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
+      if(smAIok()&&!(t?.rows&&isVed(t.rows))) blocks.push(...await fileBlocks(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
   try{
+    const ved=tables.filter(t=>isVed(t.rows)); if(ved.length) smFromTables(ved);
     if(smAIok()&&blocks.length){ const r=await smAI(blocks); smApplySpec(r,'ai'); }
+    else if(ved.length){}
     else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
     else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/Word.',1);
   }catch(er){ errs.push(er.message); }
   SMBUSY=false; smSave(); render(); if(errs.length) toast(errs.join('; '),1); }
+function smFromVed(rows){ let sys='', n=0, w=0; SE.spec.works=SE.spec.works||[];
+  rows.forEach(r=>{ const c0=String(r[0]??'').trim(), code=String(r[1]??'').trim(), name=String(r[2]??'').trim(), unit=String(r[3]??'').trim(), q=num(String(r[4]??'').replace(',','.'));
+    if(/^раздел/i.test(c0)){ sys=smSysDetect(c0)||sys; return; } if(!/^\d+$/.test(c0)||!code||!(q>0)) return;
+    const cc=normCanon(code);
+    if(/^\d{2}-\d{2}-\d{3}-\d{2}$/.test(cc)){ const sz=normSize(unit); SE.spec.works.push({norm:cc,name,qty:r2(q*sz),unit:sz>1?unit.replace(/^\s*\d+\s*/,'').toLowerCase()||'шт':(unit.toLowerCase()||'шт'),sys}); w++; return; }
+    const sz=normSize(unit), u=(sz>1?unit.replace(/^\s*[\d\s]+/,''):unit).toLowerCase().trim()||'шт'; let k=smKind(name); if(k==='cable'&&!/^м|метр/.test(u)) k='other';
+    SE.spec.items.push({name,qty:r2(q*sz),unit:u,kind:k,sys:sys||smSysDetect(name),code,noWork:true}); n++; });
+  return {n,w}; }
 function smFromTables(tables){ let n=0;
+  for(const t of tables){ if(t.rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2){ const x=smFromVed(t.rows); SE.params.method='norm'; toast(`Ресурсная ведомость: работ по нормам ${x.w}, оборудования и материалов ${x.n}`); n+=x.n+x.w; t.done=1; } }
+  tables=tables.filter(t=>!t.done);
   tables.forEach(({rows})=>{ let hi=rows.findIndex(r=>r.filter(c=>/наимен|оборудован|описание|name|кол-?во|количеств|ед\.? ?изм|цена|qty/i.test(String(c))).length>=2); if(hi<0) hi=rows.findIndex(r=>r.some(c=>/наимен|name/i.test(String(c)))); const H=hi>=0?rows[hi].map(c=>String(c).toLowerCase()):[];
     const col=re=>H.findIndex(c=>re.test(c)); let cN=col(/наимен|оборудован|описание|name|марка/), cQ=col(/кол|qty|кол-во|количество/), cU=col(/ед|изм|unit/), cP=col(/цена|price|стоим/);
     if(cN<0){ cN=0; } const body=rows.slice(hi+1);
@@ -3862,13 +3898,15 @@ async function smAI(blocks){
   const tool={name:'spec',description:'Записать спецификацию проекта',input_schema:{type:'object',properties:{
     object:{type:'string',description:'Название объекта и адрес, если указаны'}, systems:{type:'array',items:{type:'string',enum:Object.keys(SMSYS)}},
     items:{type:'array',description:'Оборудование и изделия',items:{type:'object',properties:{name:{type:'string',description:'Наименование и модель как в проекте'},qty:{type:'number'},unit:{type:'string'},
-      kind:{type:'string',enum:kinds},ports:{type:'number',description:'Для розеток: число портов'},how:{type:'string',enum:['spec','counted'],description:'spec — из спецификации/таблицы, counted — посчитано по условным знакам на плане'}},required:['name','qty','kind']}},
-    cables:{type:'array',description:'Кабели, если в проекте указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:Object.keys(SMCAB)},meters:{type:'number'}},required:['name','meters']}},
-    conduits:{type:'array',description:'Гофра, кабель-канал, лоток, если указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:['gofra','tray']},meters:{type:'number'}},required:['name','meters']}},
+      kind:{type:'string',enum:kinds},ports:{type:'number',description:'Для розеток: число портов'},how:{type:'string',enum:['spec','counted'],description:'spec — из спецификации/таблицы, counted — посчитано по условным знакам на плане'},
+      sys:{type:'string',enum:Object.keys(SMSYS),description:'Раздел проекта (система), к которому относится позиция'},norm:{type:'string',description:'Шифр норматива ШНК, если он указан в проекте (например Ц1009-1-2 или 10-09-001-02)'}},required:['name','qty','kind','sys']}},
+    cables:{type:'array',description:'Кабели, если в проекте указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:Object.keys(SMCAB)},meters:{type:'number'},sys:{type:'string',enum:Object.keys(SMSYS)}},required:['name','meters']}},
+    conduits:{type:'array',description:'Гофра, кабель-канал, лоток, если указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:['gofra','tray']},meters:{type:'number'},sys:{type:'string',enum:Object.keys(SMSYS)}},required:['name','meters']}},
     params:{type:'object',properties:{height:{type:'number',description:'Высота монтажа, м'},wall:{type:'string',enum:['concrete','brick','light']},avgRun:{type:'number',description:'Средняя длина линии до шкафа, м, если можно оценить по масштабу плана'}}},
     notes:{type:'array',items:{type:'string'},description:'Что важно для монтажника'}, questions:{type:'array',items:{type:'string'},description:'Чего не хватает в проекте для точной сметы'}},required:['items']}};
   const resp=await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:`Ты инженер-сметчик слаботочных систем (видеонаблюдение, СКС, Wi-Fi, СКУД, домофония, ОПС) в Узбекистане. Тебе дают проект: спецификации, планы этажей с условными обозначениями, структурные схемы, кабельные журналы.
 Составь спецификацию для сметы монтажа. Правила:
+- Раздели всё по разделам проекта (sys): видеонаблюдение, локальная сеть/СКС, телефония, СКУД, пожарная/охранная сигнализация, оповещение (СОУЭ), вызывная сигнализация. Если лист чертежа или спецификация относится к одной системе — все её позиции в этот раздел.
 - Если есть таблица спецификации — бери позиции и количества из неё (how=spec).
 - Если таблицы нет — посчитай условные знаки на планах по легенде (how=counted) и напиши в notes, что количество посчитано по плану.
 - Кабели и гофру добавляй в cables/conduits, только если длина указана в проекте. Не придумывай длины.
@@ -3879,9 +3917,9 @@ async function smAI(blocks){
   const r=await resp.json().catch(()=>({error:'непонятный ответ сервера'})); if(!resp.ok) throw new Error(r.error||'ошибка ИИ');
   const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u) throw new Error('ИИ не вернул спецификацию'); return u.input; }
 function smApplySpec(x){ const e=SE;
-  (x.items||[]).forEach(i=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return; e.spec.items.push({name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how}); });
-  (x.cables||[]).forEach(c=>num(c.meters)>0&&e.spec.cables.push({name:c.name||'',kind:SMCAB[c.kind]?c.kind:smCabType(c.name),meters:num(c.meters)}));
-  (x.conduits||[]).forEach(c=>num(c.meters)>0&&e.spec.conduits.push({name:c.name||'',kind:c.kind==='tray'?'tray':'gofra',meters:num(c.meters)}));
+  (x.items||[]).forEach(i=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return; e.spec.items.push({name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how,sys:SMSYS[i.sys]?i.sys:'',norm:i.norm?normCanon(i.norm):undefined}); });
+  (x.cables||[]).forEach(c=>num(c.meters)>0&&e.spec.cables.push({name:c.name||'',kind:SMCAB[c.kind]?c.kind:smCabType(c.name),meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
+  (x.conduits||[]).forEach(c=>num(c.meters)>0&&e.spec.conduits.push({name:c.name||'',kind:c.kind==='tray'?'tray':'gofra',meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
   const p=x.params||{}; if(num(p.height)) e.params.height=num(p.height); if(['concrete','brick','light'].includes(p.wall)) e.params.wall=p.wall; if(num(p.avgRun)) e.params.avgRun=num(p.avgRun);
   if(x.object&&!e.object) e.object=String(x.object); e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])]; e.questions=[...new Set([...(e.questions||[]),...(x.questions||[])])];
   toast(`ИИ-агент нашёл позиций: ${(x.items||[]).length}. Проверьте спецификацию и нажмите «Рассчитать смету»`); }
@@ -3908,36 +3946,41 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
     ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен — сейчас читаются только таблицы Excel/Word. Ключ ИИ задаётся в Настройках сервера.':'В локальном режиме читаются только таблицы Excel/Word; PDF и планы читает ИИ-агент в сетевом режиме.'}</p>`:''}
     ${(e.notes||[]).length?`<div class="hint"><b>Заметки по проекту:</b><br>${e.notes.map(esc).join('<br>')}</div>`:''}
     ${(e.questions||[]).length?`<div class="warnbox"><b>Уточнить у заказчика:</b><br>${e.questions.map(q=>'• '+esc(q)).join('<br>')}</div>`:''}</div>
-   <h2>2. Спецификация оборудования</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:190px">Вид (для работ)</th><th style="width:90px">Кол-во</th><th style="width:80px">Ед.</th><th style="width:70px">Портов</th><th></th></tr></thead><tbody>
-    ${e.spec.items.map((i,n)=>`<tr><td>${n+1}${i.how==='counted'?' <span title="посчитано ИИ по плану — проверьте">👁</span>':''}</td><td><input value="${esc(i.name)}" onchange="SE.spec.items[${n}].name=this.value;smSave()"></td><td><select onchange="SE.spec.items[${n}].kind=this.value;smSave();render()">${kOpts(i.kind)}</select></td>
+   <h2>2. Спецификация оборудования</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:170px">Раздел</th><th style="width:190px">Вид (для работ)</th><th style="width:90px">Кол-во</th><th style="width:80px">Ед.</th><th style="width:70px">Портов</th><th></th></tr></thead><tbody>
+    ${e.spec.items.map((i,n)=>`<tr><td>${n+1}${i.how==='counted'?' <span title="посчитано ИИ по плану — проверьте">👁</span>':''}</td><td><input value="${esc(i.name)}" onchange="SE.spec.items[${n}].name=this.value;smSave()"></td><td><select onchange="SE.spec.items[${n}].sys=this.value;smSave()"><option value="">авто</option>${Object.entries(SMSYS).map(([k,t])=>`<option value="${k}" ${i.sys===k?'selected':''}>${t}</option>`).join('')}</select></td><td><select onchange="SE.spec.items[${n}].kind=this.value;smSave();render()">${kOpts(i.kind)}</select>${i.noWork?'<div class="mut" style="font-size:11px">работы — по ведомости</div>':''}</td>
       <td><input class="num" value="${esc(i.qty)}" onchange="SE.spec.items[${n}].qty=num(this.value);smSave()"></td><td><input value="${esc(i.unit||'шт')}" onchange="SE.spec.items[${n}].unit=this.value;smSave()"></td>
-      <td>${i.kind==='outlet'?`<input class="num" value="${esc(i.ports||1)}" onchange="SE.spec.items[${n}].ports=num(this.value);smSave()">`:''}</td><td><button class="sm del" onclick="SE.spec.items.splice(${n},1);smSave();render()">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Пусто — распознайте проект или добавьте строки вручную</td></tr>'}</tbody></table></div>
-    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
+      <td>${i.kind==='outlet'?`<input class="num" value="${esc(i.ports||1)}" onchange="SE.spec.items[${n}].ports=num(this.value);smSave()">`:''}</td><td><button class="sm del" onclick="SE.spec.items.splice(${n},1);smSave();render()">✕</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Пусто — распознайте проект или добавьте строки вручную</td></tr>'}</tbody></table></div>
+    ${(e.spec.works||[]).length?`<p class="hint"><b>Работы из ресурсной ведомости:</b> ${e.spec.works.length} норм ШНК (${[...new Set(e.spec.works.map(w=>SMSYS[w.sys]||'без раздела'))].join(', ')}). <button class="sm" onclick="SE.spec.works=[];smSave();render()">убрать</button></p>`:''}
+    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[],works:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
     ${e.spec.cables.length||e.spec.conduits.length?`<p class="hint"><b>Длины из проекта:</b> ${[...e.spec.cables.map(c=>esc(c.name||SMM[SMCAB[c.kind]]?.n)+' — '+fq(c.meters)+' м'),...e.spec.conduits.map(c=>esc(c.name||'')+' — '+fq(c.meters)+' м')].join('; ')} <button class="sm" onclick="SE.spec.cables=[];SE.spec.conduits=[];smSave();render()">убрать</button></p>`:''}
-    <h3>Условия монтажа</h3><div class="grid">${pin('avgRun','Средняя длина линии до шкафа, м')}${pin('reserve','Запас кабеля, %')}
+    <h3>Условия монтажа</h3><div class="grid"><label class="f">Расценки работ<select onchange="SE.params.method=this.value;smSave();render()"><option value="price" ${P.method!=='norm'?'selected':''}>Ваши цены за единицу</option><option value="norm" ${P.method==='norm'?'selected':''}>По нормативам ШНК (чел.-ч, маш.-ч)</option></select></label>${pin('avgRun','Средняя длина линии до шкафа, м')}${pin('reserve','Запас кабеля, %')}
      <label class="f">Прокладка<select onchange="SE.params.mount=this.value;smSave()">${[['gofra','В гофре'],['tray','В кабель-канале'],['open','Открыто, на клипсах / за потолком']].map(([k,t])=>`<option value="${k}" ${P.mount===k?'selected':''}>${t}</option>`).join('')}</select></label>
      <label class="f">Стены<select onchange="SE.params.wall=this.value;smSave()">${[['brick','Кирпич'],['concrete','Бетон'],['light','Гипсокартон / лёгкие']].map(([k,t])=>`<option value="${k}" ${P.wall===k?'selected':''}>${t}</option>`).join('')}</select></label>
+     ${P.method==='norm'&&!rateLabor()?`<div class="warnbox" style="grid-column:1/-1">Для расчёта по нормативам укажите стоимость 1 чел.-ч в разделе <a href="#" onclick="nav('normy');return false">«Нормативы РУз»</a>.</div>`:''}
      ${pin('height','Высота монтажа, м',0.5)}${pin('coefH','Надбавка за высоту > 4 м, %')}${pin('drill','Проходов в стенах на линию',0.1)}
      <label class="chk" style="align-self:end"><input type="checkbox" ${P.doc?'checked':''} onchange="SE.params.doc=this.checked;smSave()"> Исполнительная документация</label>
      <label class="chk" style="align-self:end"><input type="checkbox" ${P.eqInclude?'checked':''} onchange="SE.params.eqInclude=this.checked;smSave()"> Включить оборудование в смету</label></div>
-    <div class="bar"><span class="sp"></span><button class="pri" ${ro||!e.spec.items.length?'disabled':''} onclick="${e.rows.some(r=>r.src==='auto')?"if(confirm('Пересчитать? Ручные правки количества в рассчитанных строках сбросятся, строки, добавленные вручную, останутся.'))smCalc()":'smCalc()'}">🧮 Рассчитать смету</button></div></div>`;
+    <div class="bar"><span class="sp"></span><button class="pri" ${ro||!(e.spec.items.length||(e.spec.works||[]).length)?'disabled':''} onclick="${e.rows.some(r=>r.src==='auto')?"if(confirm('Пересчитать? Ручные правки количества в рассчитанных строках сбросятся, строки, добавленные вручную, останутся.'))smCalc()":'smCalc()'}">🧮 Рассчитать смету</button></div></div>`;
   if(e.rows.length){
-    const sec=(s,t)=>{ const R=e.rows.map((r,i)=>[r,i]).filter(([r])=>r.sec===s); if(!R.length) return ''; const sum=R.reduce((a,[r])=>a+num(r.qty)*num(r.price),0);
+    const sec=(s,t,sy)=>{ const R=e.rows.map((r,i)=>[r,i]).filter(([r])=>r.sec===s&&(sy===undefined||(r.sys||'common')===sy)); if(!R.length) return ''; const sum=R.reduce((a,[r])=>a+num(r.qty)*num(r.price),0);
       return `<tr class="grp"><td colspan="7"><b>${t}</b>${s==='eq'&&!P.eqInclude?' <span class="mut">(не входит в итог)</span>':''}</td></tr>`+R.map(([r,i],n)=>`<tr${s==='eq'&&!num(r.price)?' style="background:#fff7ed"':''}><td>${n+1}</td>
-        <td><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
+        <td><div style="display:flex;gap:4px"><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${s==='work'?`<button class="sm" title="Норма ШНК: чел.-ч, маш.-ч" onclick="normPick(${i})">${r.norm?'ШНК ✓':'ШНК'}</button>`:''}</div>${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
         <td><input class="num" value="${esc(r.qty)}" onchange="SE.rows[${i}].qty=num(this.value);smSave();render()"></td><td style="white-space:nowrap"><input class="num" style="width:${s==='eq'?'100px':'100%'}" value="${esc(r.price)}" onchange="smPrice(${i},this.value)">${s==='eq'?`<button class="sm" title="Подобрать цену в каталоге" onclick="smPick(${i})">🔍</button>`:''}</td><td class="n">${fmt(num(r.qty)*num(r.price),0)}</td>
         <td><button class="sm del" onclick="SE.rows.splice(${i},1);smSave();render()">✕</button></td></tr>`).join('')+`<tr><td></td><td colspan="4" class="mut">Итого: ${t.toLowerCase()}</td><td class="n"><b>${fmt(sum,0)}</b></td><td></td></tr>`; };
     h+=`<h2>3. Смета</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th>Ед.</th><th style="width:100px">Кол-во</th><th style="width:130px">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
-      ${sec('eq','Оборудование')}${sec('mat','Материалы')}${sec('work','Монтажные и пусконаладочные работы')}</tbody></table></div>
+      ${(()=>{ const SY=smSysList(e); if(SY.length<2) return sec('eq','Оборудование')+sec('mat','Материалы')+sec('work','Монтажные и пусконаладочные работы');
+        return SY.map((sy,k)=>{ const tot=e.rows.filter(r=>(r.sys||'common')===sy&&(r.sec!=='eq'||P.eqInclude)).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
+          return `<tr class="grp"><td colspan="7" style="background:#e8eefc"><b>Раздел ${k+1}. ${esc(SMSYS[sy]||sy)}</b> <span class="mut">— ${fmt(tot,0)}</span></td></tr>`+sec('eq','Оборудование',sy)+sec('mat','Материалы',sy)+sec('work','Работы',sy); }).join(''); })()}</tbody></table></div>
       <div class="bar" style="margin-top:6px">${[['eq','+ Оборудование'],['mat','+ Материал'],['work','+ Работа']].map(([s,t])=>`<button onclick="SE.rows.push({sec:'${s}',name:'',unit:'${s==='work'?'усл':'шт'}',qty:1,price:0,src:'manual'});smSave();render()">${t}</button>`).join('')}</div>
       <div class="grid" style="margin-top:8px">${pin('overhead','Накладные и транспортные, % от работ')}${pin('discount','Скидка, %')}
        <label class="f">НДС<select onchange="SE.params.vatMode=this.value;smSave();render()">${[['none','Без НДС'],['in',`В том числе ${T.vr}%`],['add',`Сверху ${T.vr}%`]].map(([k,t])=>`<option value="${k}" ${P.vatMode===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
       <table style="max-width:460px;margin-left:auto"><tbody>${P.eqInclude?`<tr><td>Оборудование</td><td class="n">${fmt(T.eq,0)}</td></tr>`:''}<tr><td>Материалы</td><td class="n">${fmt(T.mat,0)}</td></tr><tr><td>Работы</td><td class="n">${fmt(T.work,0)}</td></tr>
        ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
        ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
-      <div class="bar"><span class="sp"></span><button onclick="smCsv()">Excel</button><button onclick="smPrint()">🖨 Печать сметы</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
+      ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
+      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button onclick="smCsv()">Excel</button><button onclick="smPrint()">🖨 Печать сметы</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
   return h; }
-function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
+function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.norm){ delete r.norm; r.note='цена введена вручную'; } if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
 function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog.js не найден',1); const r=SE.rows[i];
   q=q??String(r.name).toLowerCase().replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/).filter(w=>w.length>=3&&!/^(для|под|шт)$/.test(w)).slice(0,4).join(' ');
   const ws=q.toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), idx=catIndex(), hit=[];
@@ -3946,13 +3989,17 @@ function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog
   openDlg('Цена из каталога: '+r.name, `<div class="bar"><input id="smPq" value="${esc(q)}" style="flex:1" onkeydown="if(event.key==='Enter')smPick(${i},this.value)"><button onclick="smPick(${i},$('#smPq').value)">Найти</button></div>
    <div class="tw" style="max-height:55vh"><table><tbody>${hit.slice(0,25).map(([,j])=>{ const x=K.items[j]; return `<tr class="clk" onclick="smPickSet(${i},${j})"><td>${esc(x[2])}<div class="mut" style="font-size:11px">${esc(K.cats[x[1]])} · ${esc(x[0])}</div></td><td class="n">${fmt(catPrice(x),0)}</td></tr>`; }).join('')||'<tr><td class="mut">Ничего не найдено — измените слова поиска</td></tr>'}</tbody></table></div>`,'<button onclick="closeDlg()">Закрыть</button>'); }
 function smPickSet(i,j){ const x=KAT().items[j], r=SE.rows[i]; r.price=catPrice(x); r.note='каталог: '+x[2]; closeDlg(); smSave(); render(); }
+const smSysList = e => { const o=Object.keys(SMSYS), set=new Set(e.rows.map(r=>r.sys||'common')); return o.filter(k=>set.has(k)).concat([...set].filter(k=>!o.includes(k))); };
 const SMSEC = {eq:'Оборудование', mat:'Материалы', work:'Монтажные и пусконаладочные работы'};
 function smCsv(){ const e=SE, T=smTotals(e), q=s=>'"'+String(s??'').replace(/"/g,'""')+'"', L=[['№','Наименование','Ед.','Кол-во','Цена','Сумма'].map(q).join(';')];
-  Object.entries(SMSEC).forEach(([s,t])=>{ const R=e.rows.filter(r=>r.sec===s); if(!R.length||s==='eq'&&!e.params.eqInclude) return; L.push(q(t)); R.forEach((r,n)=>L.push([n+1,r.name,r.unit,fq(r.qty),num(r.price),num(r.qty)*num(r.price)].map(q).join(';'))); });
+  smSysList(e).forEach(sy=>{ L.push(q('РАЗДЕЛ: '+(SMSYS[sy]||sy))); Object.entries(SMSEC).forEach(([s,t])=>{ const R=e.rows.filter(r=>r.sec===s&&(r.sys||'common')===sy); if(!R.length||s==='eq'&&!e.params.eqInclude) return; L.push(q(t)); R.forEach((r,n)=>L.push([n+1,(r.norm?r.norm+' ':'')+r.name,r.unit,fq(r.qty),num(r.price),num(r.qty)*num(r.price)].map(q).join(';'))); }); });
   L.push(['','ИТОГО','','','',T.tot].map(q).join(';')); download('\ufeff'+L.join('\r\n'),`Smeta_${e.number}.csv`,'text/csv'); }
 function smPrint(){ const e=SE, P=e.params, T=smTotals(e), s=S.settings, c=cus(e.customerId);
-  const body=Object.entries(SMSEC).map(([k,t])=>{ const R=e.rows.filter(r=>r.sec===k); if(!R.length||k==='eq'&&!P.eqInclude) return ''; const sum=R.reduce((a,r)=>a+num(r.qty)*num(r.price),0);
+  const SY=smSysList(e), one=SY.length<2;
+  const part=sy=>Object.entries(SMSEC).map(([k,t])=>{ const R=e.rows.filter(r=>r.sec===k&&(one||(r.sys||'common')===sy)); if(!R.length||k==='eq'&&!P.eqInclude) return ''; const sum=R.reduce((a,r)=>a+num(r.qty)*num(r.price),0);
     return `<tr><td colspan="6"><b>${t}</b></td></tr>`+R.map((r,n)=>`<tr><td>${n+1}</td><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td class="n">${fq(r.qty)}</td><td class="n">${fmt(r.price)}</td><td class="n">${fmt(num(r.qty)*num(r.price))}</td></tr>`).join('')+`<tr><td></td><td colspan="4"><i>Итого: ${t.toLowerCase()}</i></td><td class="n"><b>${fmt(sum)}</b></td></tr>`; }).join('');
+  const body=one?part():SY.map((sy,k)=>{ const tot=e.rows.filter(r=>(r.sys||'common')===sy&&(r.sec!=='eq'||P.eqInclude)).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
+    return `<tr><td colspan="6" style="background:#eee"><b>РАЗДЕЛ ${k+1}. ${esc((SMSYS[sy]||sy).toUpperCase())}</b></td></tr>${part(sy)}<tr><td></td><td colspan="4"><b>Итого по разделу ${k+1}</b></td><td class="n"><b>${fmt(tot)}</b></td></tr>`; }).join('');
   printHTML('Смета '+e.number, `<h2>ЛОКАЛЬНАЯ СМЕТА № ${esc(e.number)}</h2><p style="text-align:center">на ${esc(e.title)}${e.object?'<br>Объект: <b>'+esc(e.object)+'</b>':''}<br>от ${fd(e.date)}</p>
    <table style="border:0">${reqBlock({...s,name:s.company},'Исполнитель')}${c?reqBlock(c,'Заказчик'):''}</table>
    <table><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>${body}
@@ -3970,6 +4017,147 @@ function smToKp(){ const e=SE, s=S.settings, d=today(), sy=new Set(e.rows.filter
     works:e.rows.filter(r=>r.sec==='work').map(r=>({key:r.key&&r.key!=='eq'?r.key:undefined,name:r.name,desc:KPW[r.key]?.d||'',unit:r.unit,qty:num(r.qty),price:num(r.price)})), opt:[]};
   const T=smTotals(e); if(T.over) q.works.push({name:`Накладные и транспортные расходы ${num(e.params.overhead)}%`,unit:'компл',qty:1,price:T.over});
   S.quotes.push(q); save(); toast('КП создано из сметы'); kpOpen(q.id); }
+
+/* ============================================================
+   СВОДНЫЙ АКТ СВЕРКИ: организация — одновременно поставщик и покупатель
+   Сальдо считается с нашей стороны: «+» — контрагент должен нам, «−» — мы должны ему
+   ============================================================ */
+const ACT2 = {sup:'', cus:''};
+const innOf = p => String(p?.inn||'').replace(/\D/g,'');
+const normName = n => String(n||'').toLowerCase().replace(/ё/g,'е').replace(/(ооо|оао|ао|чп|ип|сп|мчж|xk|ooo|«|»|"|'|\.|,)/g,' ').replace(/\s+/g,' ').trim();
+function act2Pair(coll,id){ const p=byId(coll,id); if(!p) return ''; const other=coll==='suppliers'?S.customers:S.suppliers, inn=innOf(p);
+  return (inn&&other.find(o=>innOf(o)===inn)||other.find(o=>normName(o.name)===normName(p.name)))?.id||''; }
+function act2Pairs(){ return S.suppliers.map(s=>({s,c:byId('customers',act2Pair('suppliers',s.id))})).filter(x=>x.c); }
+function act2Data(sid,cid,from,to){
+  const a=sid?settle('sup',sid,from,to):null, b=cid?settle('cus',cid,from,to):null, rows=[];
+  (b?.rows||[]).forEach(({d,e})=>rows.push({d, side:'cus', deb:e>0?e:0, cr:e<0?-e:0}));
+  (a?.rows||[]).forEach(({d,e})=>rows.push({d, side:'sup', deb:e<0?-e:0, cr:e>0?e:0}));
+  rows.sort((x,y)=>x.d.date<y.d.date?-1:x.d.date>y.d.date?1:(x.d.created||0)-(y.d.created||0));
+  const open=(b?.open||0)-(a?.open||0), close=(b?.close||0)-(a?.close||0);
+  return {rows, open, close, deb:rows.reduce((s,r)=>s+r.deb,0), cr:rows.reduce((s,r)=>s+r.cr,0), cusClose:b?.close||0, supClose:a?.close||0}; }
+const bal2 = v => v>0.004?`<span class="neg">Нам должны ${fmt(v)}</span>`:v<-0.004?`<span class="pos">Мы должны ${fmt(-v)}</span>`:'<span class="mut">0,00</span>';
+function vAct2(){
+  const pairs=act2Pairs(); const sp=byId('suppliers',ACT2.sup), cp=byId('customers',ACT2.cus);
+  let h=`<h1>Акт сверки: поставщик и покупатель</h1><p class="hint">Для организации, которая и поставляет вам товар, и покупает у вас: поставки, оплаты, продажи и работы — в одном акте, с итогом после зачёта встречных долгов.</p>
+   <div class="card"><div class="grid"><label class="f">Как поставщик<select onchange="ACT2.sup=this.value;if(!ACT2.cus)ACT2.cus=act2Pair('suppliers',this.value);render()"><option value="">— нет —</option>${opts(S.suppliers,ACT2.sup)}</select></label>
+     <label class="f">Как покупатель<select onchange="ACT2.cus=this.value;if(!ACT2.sup)ACT2.sup=act2Pair('customers',this.value);render()"><option value="">— нет —</option>${opts(S.customers,ACT2.cus)}</select></label>
+     <label class="f">Период<span>${period()}</span></label></div>
+     ${pairs.length?`<p class="hint">Найдены по ИНН или названию: ${pairs.map(x=>`<a href="#" onclick="ACT2.sup='${x.s.id}';ACT2.cus='${x.c.id}';render();return false">${esc(x.s.name)}</a>`).join(', ')}</p>`:'<p class="hint">Если организация заведена и в поставщиках, и в покупателях с одинаковым ИНН — программа найдёт пару сама.</p>'}</div>`;
+  if(!sp&&!cp) return h+'<div class="card mut">Выберите организацию</div>';
+  const r=act2Data(ACT2.sup,ACT2.cus,rf.from,rf.to); let b=r.open;
+  h+=`<div class="bar"><span class="sp"></span><button onclick="csvTable('rep2','akt_sverki_svodny')">Excel</button><button onclick="printAct2()">Печать акта</button>${Math.min(Math.max(r.cusClose,0),Math.max(r.supClose,0))>0.004&&canDoc('cpay')&&canDoc('payment')?`<button class="pri" onclick="act2Offset()">⇄ Провести взаимозачёт</button>`:''}</div>
+   <div class="tw"><table id="rep2"><thead><tr><th>Дата</th><th>Документ</th><th>Как</th><th class="n">Дебет (нам должны больше)</th><th class="n">Кредит (мы должны больше)</th><th class="n">Сальдо</th></tr></thead>
+   <tbody><tr><td>${fd(rf.from)}</td><td><b>Сальдо на начало</b></td><td></td><td></td><td></td><td class="n">${bal2(r.open)}</td></tr>
+   ${r.rows.map(x=>{ b+=x.deb-x.cr; return `<tr class="click" onclick="editDoc('${x.d.id}')"><td>${fd(x.d.date)}</td><td>${TYPES[x.d.type].name} ${esc(x.d.number)}${x.d.comment?' <span class="mut">'+esc(x.d.comment)+'</span>':''}</td><td>${x.side==='sup'?'поставщик':'покупатель'}</td><td class="n">${x.deb?fmt(x.deb):''}</td><td class="n">${x.cr?fmt(x.cr):''}</td><td class="n">${bal2(b)}</td></tr>`; }).join('')}</tbody>
+   <tfoot><tr><td></td><td>Обороты за период</td><td></td><td class="n">${fmt(r.deb)}</td><td class="n">${fmt(r.cr)}</td><td class="n">${bal2(r.close)}</td></tr></tfoot></table></div>
+   <div class="card"><b>На ${fd(rf.to)}:</b> ${cp?`${esc(cp.name)} как покупатель — ${balCus(r.cusClose)}`:''}${sp&&cp?'; ':''}${sp?`как поставщик — ${balSup(r.supClose)}`:''}.<br><b>После зачёта встречных требований:</b> ${bal2(r.close)}.</div>`;
+  return h; }
+function act2Offset(){ const r=act2Data(ACT2.sup,ACT2.cus,'',today()), sum=r2(Math.min(r.cusClose,r.supClose)); if(!(sum>0)) return toast('Встречных долгов нет',1);
+  const sp=byId('suppliers',ACT2.sup), cp=byId('customers',ACT2.cus), v=prompt(`Сумма взаимозачёта (не больше ${fmt(sum)}):`,String(sum)); if(v===null) return; const a=r2(num(v)); if(!(a>0)||a>sum+0.004) return toast('Неверная сумма',1);
+  const base={date:today(),pay:'bank',amount:a,comment:'Взаимозачёт встречных требований',offset:true,created:Date.now(),authorId:curUser()};
+  S.docs.push({id:uid(),type:'cpay',number:nextNum('cpay'),customerId:cp.id,...base}); S.docs.push({id:uid(),type:'payment',number:nextNum('payment'),supplierId:sp.id,...base,created:Date.now()+1});
+  save(); render(); toast(`Взаимозачёт на ${fmt(a)} проведён: оплата от покупателя и оплата поставщику`); }
+function printAct2(){ const sp=byId('suppliers',ACT2.sup), cp=byId('customers',ACT2.cus), p=cp||sp, r=act2Data(ACT2.sup,ACT2.cus,rf.from,rf.to), co=S.settings.company;
+  const w=v=>v>0.004?`${fmt(v)} в пользу ${esc(co)}`:v<-0.004?`${fmt(-v)} в пользу ${esc(p.name)}`:'0,00';
+  printHTML('Акт сверки', `<h2>АКТ СВЕРКИ ВЗАИМНЫХ РАСЧЁТОВ</h2><p style="text-align:center">за период с ${fd(rf.from)} по ${fd(rf.to)}<br>между <b>${esc(co)}</b> и <b>${esc(p.name)}</b><br>(по поставкам товаров ${esc(p.name)} и по реализации товаров и услуг ${esc(co)})</p>
+   <table><tr><th>Дата</th><th>Документ</th><th>Дебет</th><th>Кредит</th></tr><tr><td colspan="2"><b>Сальдо на начало периода</b></td><td colspan="2" class="n">${w(r.open)}</td></tr>
+   ${r.rows.map(x=>`<tr><td>${fd(x.d.date)}</td><td>${TYPES[x.d.type].name} № ${esc(x.d.number)}${x.d.offset?' (взаимозачёт)':''}</td><td class="n">${x.deb?fmt(x.deb):''}</td><td class="n">${x.cr?fmt(x.cr):''}</td></tr>`).join('')}
+   <tr><td colspan="2"><b>Обороты за период</b></td><td class="n"><b>${fmt(r.deb)}</b></td><td class="n"><b>${fmt(r.cr)}</b></td></tr><tr><td colspan="2"><b>Сальдо на конец периода</b></td><td colspan="2" class="n"><b>${w(r.close)}</b></td></tr></table>
+   <p>В том числе: ${cp?`по реализации (${esc(p.name)} — покупатель): ${r.cusClose>0.004?fmt(r.cusClose)+' в пользу '+esc(co):r.cusClose<-0.004?fmt(-r.cusClose)+' предоплата':'0,00'}`:''}${sp&&cp?'; ':''}${sp?`по поставкам (${esc(p.name)} — поставщик): ${r.supClose>0.004?fmt(r.supClose)+' в пользу '+esc(p.name):r.supClose<-0.004?fmt(-r.supClose)+' аванс':'0,00'}`:''}.</p>
+   <p>После зачёта встречных требований на ${fd(rf.to)} задолженность: <b>${w(r.close)} ${esc(S.settings.currency)}</b>.</p>
+   <div class="sig"><div>От ${esc(co)}<br><br>${esc(S.settings.director||'')}</div><div>От ${esc(p.name)}</div></div>`); }
+
+/* ============================================================
+   НОРМАТИВЫ РУз (ШНК 4.17 — монтаж оборудования, РСНп): ресурсный метод
+   Стоимость работы = чел.-ч рабочих × ставка + Σ маш.-ч × цена маш.-ч + Σ материалы × цена
+   Зарплата машинистов входит в цену маш.-ч и отдельно не прибавляется.
+   База: файл normy.js рядом с программой + нормы, загруженные из ваших ресурсных ведомостей
+   ============================================================ */
+const NB = () => window.NORMY || {n:{}, res:{}, price:{}};
+const normUser = () => S.settings.normUser || {};
+function normGet(code){ const u=normUser()[code]; if(u) return {code, name:u[0], unit:u[1], res:u[2], user:true}; const n=NB().n[code]; return n?{code, name:n[0], unit:n[1], res:n[2], tab:n[3]}:null; }
+function resInfo(code){ return NB().res[code] || (S.settings.resUser||{})[code] || [code,'','T']; }
+/* код из ведомости «Ц1009-003-07» / «Ц802-412-3» → шифр сборника «10-09-003-07» */
+function normCanon(c){ c=String(c||'').trim().toUpperCase().replace(/\s/g,'');
+  let m=c.match(/^Ц?(\d{2})-(\d{2})-(\d{1,3})-(\d{1,2})$/); if(m) return `${m[1]}-${m[2]}-${m[3].padStart(3,'0')}-${m[4].padStart(2,'0')}`;
+  m=c.match(/^Ц(\d{3,4})-(\d{1,3})-(\d{1,2})$/); if(m){ const a=m[1].padStart(4,'0'); return `${a.slice(0,2)}-${a.slice(2)}-${m[2].padStart(3,'0')}-${m[3].padStart(2,'0')}`; }
+  return c; }
+const normSize = u => { const m=String(u||'').match(/^\s*(\d+)/); return m?+m[1]:1; };
+const rateLabor = () => num(S.settings.rateLabor);
+function resPrice(code){ const own=(S.settings.resPrices||{})[code]; if(own!==undefined&&own!=='') return {p:num(own), own:true}; const d=NB().price?.[code]; return d?{p:num(d[0]), src:d[1], per:d[2]}:{p:0, none:true}; }
+/* Стоимость одной единицы нормы */
+function normCost(code){ const n=normGet(code); if(!n) return null; const o={n, lab:0, mlab:0, labC:0, machC:0, matC:0, mach:[], mat:[], miss:[]};
+  n.res.forEach(([rc,q])=>{ const k=resInfo(rc)[2];
+    if(k==='L'){ o.lab+=q; } else if(k==='LM'){ o.mlab+=q; } else if(k==='E'){ }
+    else { const pr=resPrice(rc), c=q*pr.p; (k==='M'?o.mach:o.mat).push({rc,q,p:pr.p,c,src:pr.src}); if(k==='M') o.machC+=c; else o.matC+=c; if(pr.none&&q>0) o.miss.push(rc); } });
+  o.labC=o.lab*rateLabor(); o.tot=o.labC+o.machC+o.matC; return o; }
+/* Нормы по умолчанию для типовых работ сметы (можно заменить кнопкой «ШНК» в строке) */
+const SM_NORM_DEF = {w_cam:'10-09-001-02', w_ptz:'10-09-001-02', w_nvr:'10-09-003-13', w_mon:'10-09-002-06', w_set_cctv:'10-09-004-03',
+  w_cab:'10-06-037-05', w_rj:'08-03-591-09', w_test:'10-01-052-07', w_sw:'11-04-008-01', w_ap:'11-03-001-01', w_set_scs:'10-06-068-16',
+  w_cable:'08-02-412-02', w_gofra:'08-02-409-09', w_det:'10-08-002-01', w_ppk:'10-08-001-06', w_psu:'10-08-003-03',
+  w_btn:'08-01-081-02', w_lock:'08-01-081-02', w_rdr:'08-01-081-02', w_ctl:'11-03-001-01', w_icom:'10-09-002-07', w_spk:'10-04-101-07', w_phone:'10-02-030-02', w_callb:'10-02-030-04'};
+const smNormOf = key => (S.settings.normMap||{})[key] || SM_NORM_DEF[key] || '';
+function smNormApply(r){ const code=r.norm||(r.key&&smNormOf(r.key)); if(!code) return false; const c=normCost(code); if(!c) return false;
+  const sz=normSize(c.n.unit); r.norm=code; r.price=Math.round(c.tot/sz); r.nlab=r2(c.lab/sz*1000)/1000; r.nmach=r2(c.mach.reduce((a,x)=>a+x.q,0)/sz*1000)/1000;
+  r.note=`ШНК ${code}: ${fq(c.lab)} чел.-ч${c.mach.length?' + '+fq(c.mach.reduce((a,x)=>a+x.q,0))+' маш.-ч':''} на ${c.n.unit}${c.miss.length?' · без цены ресурсов: '+c.miss.length:''}`; return true; }
+function smNormAll(){ if(!SE) return; let n=0; SE.rows.forEach(r=>{ if(r.sec==='work'&&smNormApply(r)) n++; }); return n; }
+/* Итоги ресурсов сметы */
+function smResTotals(e){ const T={lab:0, mlab:0, labC:0, res:{}}; e.rows.filter(r=>r.sec==='work'&&r.norm).forEach(r=>{ const c=normCost(r.norm); if(!c) return; const k=num(r.qty)/normSize(c.n.unit);
+  T.lab+=c.lab*k; T.mlab+=c.mlab*k; T.labC+=c.labC*k; [...c.mach,...c.mat].forEach(x=>{ const t=T.res[x.rc]||(T.res[x.rc]={q:0,p:x.p,c:0}); t.q+=x.q*k; t.c+=x.c*k; }); }); return T; }
+/* --- выбор нормы --- */
+let NQ='', NSEL='';
+function normSearch(q,lim){ const B=NB(), ws=String(q||'').toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), out=[];
+  const all=[...Object.entries(normUser()).map(([c,v])=>[c,v[0],v[1],true]),...Object.entries(B.n).map(([c,v])=>[c,v[0],v[1],false])];
+  for(const [c,nm,u,us] of all){ const s=(c+' '+nm).toLowerCase().replace(/ё/g,'е'); if(ws.every(w=>s.includes(w)||normCanon(w)===c)) out.push({c,nm,u,us}); if(out.length>=(lim||80)) break; } return out; }
+function normPick(i,q){ const r=SE.rows[i]; q=q??(r.norm||String(r.name).replace(/^(монтаж|установка|прокладка|сборка и монтаж)\s+/i,'').split(/\s+/).slice(0,2).join(' '));
+  const L=normSearch(q,60);
+  openDlg('Норма ШНК для: '+r.name, `<div class="bar"><input id="nPq" value="${esc(q)}" style="flex:1" placeholder="шифр 10-09-003-07 или слова" onkeydown="if(event.key==='Enter')normPick(${i},this.value)"><button onclick="normPick(${i},$('#nPq').value)">Найти</button>${r.norm?`<button onclick="delete SE.rows[${i}].norm;closeDlg();smSave();render()">Убрать норму</button>`:''}</div>
+   ${!rateLabor()?'<div class="warnbox">Не задана стоимость 1 чел.-ч — раздел «Нормативы РУз».</div>':''}
+   <div class="tw" style="max-height:55vh"><table><tbody>${L.map(x=>{ const c=normCost(x.c); return `<tr class="clk" onclick="normPickSet(${i},'${x.c}')"><td><b>${x.c}</b>${x.us?' <span class="mut">(ваша)</span>':''}<br>${esc(x.nm)}</td><td>${esc(x.u)}</td><td class="n">${fq(c.lab)} чел.-ч<br>${fmt(c.tot,0)}</td></tr>`; }).join('')||'<tr><td class="mut">Не найдено — измените запрос</td></tr>'}</tbody></table></div>`,'<button onclick="closeDlg()">Закрыть</button>'); }
+function normPickSet(i,code){ const r=SE.rows[i]; r.norm=code; smNormApply(r); if(r.key&&r.key!=='eq'&&canSet()){ S.settings.normMap=S.settings.normMap||{}; S.settings.normMap[r.key]=code; } closeDlg(); smSave(); render(); }
+/* --- раздел «Нормативы РУз» --- */
+function vNormy(){ const B=NB(), cnt=Object.keys(B.n).length, uc=Object.keys(normUser()).length, ed=canSet();
+  let h=`<h1>Нормативы РУз</h1>${!cnt?'<div class="warnbox">Файл базы нормативов <b>normy.js</b> не найден рядом с программой.</div>':''}
+   <p class="hint">База: ${cnt} норм${B.src?' — '+esc(B.src):''}${uc?`, ваших загруженных: ${uc}`:''}. Стоимость работы по норме = чел.-ч рабочих × ставка + маш.-ч × цена машины + материалы × цены. Зарплата машинистов входит в цену маш.-ч.</p>
+   <div class="card"><div class="grid"><label class="f">Стоимость 1 чел.-ч рабочих-монтажников, сум<input type="number" value="${esc(S.settings.rateLabor||'')}" ${ed?'':'disabled'} placeholder="укажите" onchange="S.settings.rateLabor=num(this.value);save();render()"></label>
+     <div class="hint" style="grid-column:span 2;align-self:end">Ставку берите из действующего каталога цен на строительные ресурсы или договора. Цены маш.-ч и материалов из базы — ориентировочные (источник и месяц указаны у цены); свою цену можно вписать в любой строке ресурса, она важнее.</div></div>
+    <div class="bar"><input id="nQ" value="${esc(NQ)}" placeholder="Поиск: шифр или слова (камера, кабель в трубах, извещатель…)" style="flex:1" onkeydown="if(event.key==='Enter'){NQ=this.value;render()}"><button onclick="NQ=$('#nQ').value;render()">Найти</button>
+     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить ресурсную ведомость (.xlsx)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv" onchange="normImport(this.files[0]);this.value=''">`:''}</div></div>`;
+  const L=NQ?normSearch(NQ,150):[];
+  if(NQ) h+=`<div class="tw"><table><thead><tr><th>Шифр</th><th>Работа</th><th>Ед.</th><th class="n">Чел.-ч</th><th class="n">Маш.-ч</th><th class="n">Стоимость ед.</th></tr></thead><tbody>${L.map(x=>{ const c=normCost(x.c); return `<tr class="clk" onclick="NSEL='${x.c}';render()"${NSEL===x.c?' style="background:#eef4ff"':''}><td><b>${x.c}</b></td><td>${esc(x.nm)}${x.us?' <span class="mut">(ваша)</span>':''}</td><td>${esc(x.u)}</td><td class="n">${fq(c.lab)}</td><td class="n">${fq(r2(c.mach.reduce((a,m)=>a+m.q,0)*1000)/1000)}</td><td class="n">${fmt(c.tot,0)}${c.miss.length?' <span class="mut" title="Ресурсы без цены">⚠'+c.miss.length+'</span>':''}</td></tr>`; }).join('')||'<tr><td colspan="6" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>`;
+  const c=NSEL&&normCost(NSEL);
+  if(c){ const pin=(rc)=>{ const pr=resPrice(rc); return `<input class="num" style="width:120px" value="${pr.own?pr.p:''}" placeholder="${pr.none?'нет цены':fmt(pr.p,0)}" ${ed?'':'disabled'} onchange="resSet('${rc}',this.value)">${pr.src&&!pr.own?`<div class="mut" style="font-size:11px">${esc(pr.src)} ${esc(pr.per||'')}</div>`:''}`; };
+    h+=`<h2>${NSEL} — ${esc(c.n.name)}</h2><p class="hint">Единица нормы: <b>${esc(c.n.unit)}</b>${c.n.tab?' · <a href="https://smeta.yechim.co.uz'+esc(c.n.tab)+'" target="_blank" rel="noopener">таблица в справочнике</a>':''}</p>
+     <div class="tw"><table><thead><tr><th>Вид</th><th>Шифр</th><th>Ресурс</th><th>Ед.</th><th class="n">Расход</th><th class="n">Цена</th><th class="n">Сумма</th></tr></thead><tbody>
+     <tr><td>Труд рабочих</td><td>1</td><td>Затраты труда рабочих-монтажников</td><td>чел.-ч</td><td class="n">${fq(c.lab)}</td><td class="n">${rateLabor()?fmt(rateLabor(),0):'<span class="neg">не задана</span>'}</td><td class="n">${fmt(c.labC,0)}</td></tr>
+     ${c.mlab?`<tr><td>Труд машинистов</td><td>3</td><td>Затраты труда машинистов (в цене маш.-ч)</td><td>чел.-ч</td><td class="n">${fq(c.mlab)}</td><td></td><td></td></tr>`:''}
+     ${[...c.mach.map(x=>['Машины',x]),...c.mat.map(x=>['Материалы',x])].map(([k,x])=>{ const ri=resInfo(x.rc); return `<tr><td>${k}</td><td>${esc(x.rc)}</td><td>${esc(ri[0])}</td><td>${esc(ri[1])}</td><td class="n">${fq(x.q)}</td><td class="n">${pin(x.rc)}</td><td class="n">${fmt(x.c,0)}</td></tr>`; }).join('')}
+     <tr><td colspan="6"><b>Итого на ${esc(c.n.unit)}</b></td><td class="n"><b>${fmt(c.tot,0)}</b></td></tr></tbody></table></div>`; }
+  return h; }
+function resSet(rc,v){ S.settings.resPrices=S.settings.resPrices||{}; if(String(v).trim()==='') delete S.settings.resPrices[rc]; else S.settings.resPrices[rc]=num(v); save(); render(); }
+/* --- загрузка своей ресурсной ведомости (формат «Форма 5»: шифр, наименование, ед., расход на ед.) --- */
+async function normImport(f){ if(!f) return; if(/\.xls$/i.test(f.name)) return toast('Старый формат .xls: откройте в Excel и сохраните как .xlsx',1);
+  let rows; try{ rows=(await fileTable(f)).rows; }catch(e){ return toast(e.message,1); } if(!rows) return toast('В файле нет таблицы',1);
+  const U={...normUser()}, R={...(S.settings.resUser||{})}; let cur=null, add=0, skip=0;
+  const kind=(rc,u)=>rc==='1'?'L':rc==='3'?'LM':rc==='9'?'E':/маш/i.test(u)?'M':'T';
+  for(const r of rows){ const n=String(r[0]??'').trim(), code=String(r[1]??'').trim(), name=String(r[2]??'').trim(), unit=String(r[3]??'').trim(), q=num(String(r[4]??'').replace(',','.'));
+    if(/^\d+$/.test(n)&&code){ cur=null; const cc=normCanon(code); if(/^Ц|^\d{2}-\d{2}-\d{3}-\d{2}$/.test(code)||/^\d{2}-\d{2}-\d{3}-\d{2}$/.test(cc)){ if(NB().n[cc]&&!U[cc]){ skip++; continue; } cur=U[cc]=[name,unit,[]]; add++; } continue; }
+    if(cur&&/^\d+\.\d+$/.test(n)&&code){ const k=kind(code,unit), rc=k==='L'?'L':k==='LM'?'LM':k==='E'?'E':(NB().res['С'+code]?'С'+code:code); if(!NB().res[rc]) R[rc]=[name,unit,k]; cur[2].push([rc,q]); } }
+  if(!add) return toast(skip?`Все ${skip} норм из файла уже есть в базе`:'Нормы не найдены. Нужны колонки: № п.п., шифр, наименование, ед., расход на единицу',!skip);
+  S.settings.normUser=U; S.settings.resUser=R; save(); render(); toast(`Загружено норм: ${add}${skip?`, уже были в базе: ${skip}`:''}`); }
+/* --- ресурсная ведомость сметы (Форма 5) --- */
+function smPrintRes(){ const e=SE, T=smResTotals(e), s=S.settings, rows=(()=>{ const o=smSysList(e); return e.rows.filter(r=>r.sec==='work'&&r.norm).sort((x,y)=>o.indexOf(x.sys||'common')-o.indexOf(y.sys||'common')); })(); if(!rows.length) return toast('В смете нет работ с нормами ШНК',1);
+  let n=0, lastSys=null; const body=rows.map(r=>{ const c=normCost(r.norm); if(!c) return ''; const hd=(r.sys||'common')!==lastSys?(lastSys=r.sys||'common',`<tr><td colspan="6"><b>РАЗДЕЛ. ${esc((SMSYS[lastSys]||lastSys).toUpperCase())}</b></td></tr>`):''; const k=num(r.qty)/normSize(c.n.unit); n++; let j=0;
+    const res=[['1','Затраты труда рабочих-монтажников','чел.-ч',c.lab],...(c.mlab?[['3','Затраты труда машинистов','чел.-ч',c.mlab]]:[]),...[...c.mach,...c.mat].map(x=>[x.rc,resInfo(x.rc)[0],resInfo(x.rc)[1],x.q])];
+    return hd+`<tr><td>${n}</td><td><b>${r.norm}</b></td><td><b>${esc(c.n.name)}</b></td><td>${esc(c.n.unit)}</td><td class="n"></td><td class="n"><b>${fq(r2(k*1e4)/1e4)}</b></td></tr>`+res.map(x=>`<tr><td>${n}.${++j}</td><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td class="n">${fq(x[3])}</td><td class="n">${fq(r2(x[3]*k*1e4)/1e4)}</td></tr>`).join(''); }).join('');
+  const sum=Object.entries(T.res).map(([rc,t])=>`<tr><td>${esc(rc)}</td><td>${esc(resInfo(rc)[0])}</td><td>${esc(resInfo(rc)[1])}</td><td class="n">${fq(r2(t.q*1e4)/1e4)}</td><td class="n">${t.p?fmt(t.p):'—'}</td><td class="n">${fmt(t.c)}</td></tr>`).join('');
+  printHTML('Ресурсная ведомость '+e.number, `<p style="text-align:right">Форма N 5</p><p style="text-align:center"><b>${esc(e.object||'')}</b><br>(наименование стройки)</p><h2>ЛОКАЛЬНАЯ РЕСУРСНАЯ ВЕДОМОСТЬ № ${esc(e.number)}</h2><p style="text-align:center">на ${esc(e.title)}</p>
+   <table><tr><th>N п.п.</th><th>Шифр номера нормативов и коды ресурсов</th><th>Наименование работ и затрат</th><th>Ед. изм.</th><th>На ед. изм.</th><th>По проектным данным</th></tr>${body}</table>
+   <h3>Сводка ресурсов</h3><table><tr><th>Код</th><th>Ресурс</th><th>Ед.</th><th>Количество</th><th>Цена</th><th>Сумма</th></tr>
+    <tr><td>1</td><td>Затраты труда рабочих-монтажников</td><td>чел.-ч</td><td class="n">${fq(r2(T.lab*100)/100)}</td><td class="n">${fmt(rateLabor())}</td><td class="n">${fmt(T.labC)}</td></tr>
+    ${T.mlab?`<tr><td>3</td><td>Затраты труда машинистов (учтены в цене маш.-ч)</td><td>чел.-ч</td><td class="n">${fq(r2(T.mlab*100)/100)}</td><td></td><td></td></tr>`:''}${sum}
+    <tr><td colspan="5"><b>Итого по ресурсам</b></td><td class="n"><b>${fmt(T.labC+Object.values(T.res).reduce((a,t)=>a+t.c,0))}</b></td></tr></table>
+   <div class="sig"><div>Составил: ${esc(s.company||'')}<br><br>${esc(ME?.name||'')} ____________</div><div>Проверил: ____________</div></div>`); }
 
 /* ============================================================
    СТАРТ

@@ -36,7 +36,7 @@ CHAT_DIR = HERE / "chat_files"          # файлы из внутреннего
 CHAT_MAX = 50_000_000
 CERT_DIR = HERE / "certs"                # сертификаты HTTPS (создаются сами)
 HTTP_PORT, HTTPS_PORT = 8090, 0
-STATIC = {"/manifest.webmanifest": "application/manifest+json", "/sw.js": "application/javascript; charset=utf-8",
+STATIC = {"/manifest.webmanifest": "application/manifest+json", "/sw.js": "application/javascript; charset=utf-8", "/normy.js": "application/javascript; charset=utf-8",
           "/icon-180.png": "image/png", "/icon-192.png": "image/png", "/icon-512.png": "image/png"}
 CHAL = {}                                 # вызовы WebAuthn: challenge -> (user_id | None, срок)
 CHAL_LOCK = threading.Lock()
@@ -82,7 +82,7 @@ SET_FIELDS = {
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
     "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
-    "set:prices": {"catRate", "catMarkup", "kpPrices", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
+    "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
 SESSION_TTL = 14 * 24 * 3600
