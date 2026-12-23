@@ -454,15 +454,15 @@ function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').in
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
   ['Главное',[['home','Рабочий стол'],['ai','🤖 ИИ-агент'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['exch','Биржевые площадки'],['chat','Чат сотрудников']]],
-  ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
-  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
+  ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['tgsend:debt','📨 Расчёты должникам в Telegram'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
+  ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['tgsend:order','📨 Заявка поставщику в Telegram'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:batches','Товары на складе подробно'],['rep:move','Ведомость по товарам']]],
   ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
   ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / Word / PDF'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){ if(v==='ai'){ document.body.classList.remove('menu'); if(!AI.open) aiToggle(); return; } if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
+function nav(v,arg){ if(v.startsWith('tgsend:')){ TGX.mode=v.slice(7); TGX.edited=false; v='tgsend'; } if(v==='ai'){ document.body.classList.remove('menu'); if(!AI.open) aiToggle(); return; } if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
 const curUser = () => ME ? (ME.empId||'') : (localStorage.getItem('vzr_user')||'');
 const NAV_ICO={'Главное':'🏠','Покупатели и должники':'👥','Поставщики':'🚚','Склад':'📦','Коммерческие предложения':'📄','Справочники':'📚','Сервис':'⚙️'};
 let navQ='';
@@ -474,7 +474,7 @@ function renderNav(){
   const hl=t=>{ if(!q) return t; const i=t.toLowerCase().indexOf(q); return i<0?t:esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+q.length))+'</mark>'+esc(t.slice(i+q.length)); };
   $('#nav').innerHTML = MENU.map(([g,its])=>{ let ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); if(q){ const m=ok.filter(([,t])=>t.toLowerCase().includes(q)); ok=m.length?m:g.toLowerCase().includes(q)?ok:[]; } if(!ok.length) return '';
     const cur=ok.some(([k])=>k===view), closed=!q&&shut.has(g);
-    return `<div class="grp${closed?' shut':''}${cur?' cur':''}" onclick="navTog('${g}')" title="${closed?'Развернуть':'Свернуть'}"><span class="gi">${NAV_ICO[g]||'•'}</span><span class="gt">${g}</span>${closed?`<span class="gc">${ok.length}</span>`:''}<span class="ga">▾</span></div><div class="gbody">`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${hl(t)}</a>`).join('')+'</div>'; }).join('') || '<div class="grp" style="cursor:default">Ничего не найдено</div>';
+    return `<div class="grp${closed?' shut':''}${cur?' cur':''}" onclick="navTog('${g}')" title="${closed?'Развернуть':'Свернуть'}"><span class="gi">${NAV_ICO[g]||'•'}</span><span class="gt">${g}</span>${closed?`<span class="gc">${ok.length}</span>`:''}<span class="ga">▾</span></div><div class="gbody">`+ok.map(([k,t])=>`<a class="${k===view||(view==='tgsend'&&(k==='tgsend:'+TGX.mode||TGX.mode==='bulk'&&k==='tgsend:debt'))?'on':''}" onclick="nav('${k}')">${hl(t)}</a>`).join('')+'</div>'; }).join('') || '<div class="grp" style="cursor:default">Ничего не найдено</div>';
   const b=$('#navAllB'); if(b) b.textContent=shut.size?'⇊':'⇈';
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
   $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="ИИ-агент (F2)">🤖</button>':''}${Store.mode==='server'?'<button id="chatBtn" onclick="nav(\'chat\')" title="Чат сотрудников">Чат</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
@@ -488,7 +488,7 @@ function render(){
   if(!canView(view)) view = firstView();
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
-    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, exch:vExch, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
+    'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, exch:vExch, tgsend:vTgSend, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
     import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -817,14 +817,14 @@ function vDebtors(){
     <td class="n">${x.a.a?fmt(x.a.a):''}</td><td class="n">${x.a.b?fmt(x.a.b):''}</td><td class="n">${x.a.c?fmt(x.a.c):''}</td><td class="n neg">${x.a.d?fmt(x.a.d):''}</td>
     <td class="n"><b class="${x.a.total?'neg':''}">${fmt(x.a.total)}</b></td><td class="n pos">${x.a.prepaid?fmt(x.a.prepaid):''}</td><td>${x.a.oldest?fd(x.a.oldest)+` <span class="mut">(${daysBetween(x.a.oldest,asOf)} дн.)</span>`:''}</td><td>${fd(x.last)||'<span class="mut">не было</span>'}</td></tr>`; }).join('');
   return `<h1>Должники</h1><div class="kpis">${[['','Все',bySec.gov+bySec.private],['gov','🏛 Государственные',bySec.gov],['private','🏢 Частные',bySec.private]].map(([k,t,v])=>`<div class="card kpi click secTab ${dbSec===k?'on':''}" onclick="dbSec='${k}';render()"><div class="l">${t}</div><div class="v ${v>0.004?'neg':''}">${fmt(v,0)}</div></div>`).join('')}</div>
-  <div class="bar">на дату <input type="date" value="${asOf}" onchange="rf.to=this.value;render()"><input type="search" placeholder="Поиск: название, ИНН, № лота, телефон" value="${esc(dbQ)}" style="min-width:280px" onchange="dbQ=this.value;render()" onsearch="dbQ=this.value;render()"><span class="sp"></span><button onclick="csvTable('rep','dolzhniki')">Excel</button><button onclick="print()">Печать</button></div>
+  <div class="bar">на дату <input type="date" value="${asOf}" onchange="rf.to=this.value;render()"><input type="search" placeholder="Поиск: название, ИНН, № лота, телефон" value="${esc(dbQ)}" style="min-width:280px" onchange="dbQ=this.value;render()" onsearch="dbQ=this.value;render()"><span class="sp"></span>${canView('tgsend:debt')?`<button onclick="nav('tgsend:bulk')">📨 Разослать в Telegram</button>`:''}<button onclick="csvTable('rep','dolzhniki')">Excel</button><button onclick="print()">Печать</button></div>
   <div class="tw"><table id="rep"><thead><tr><th>Организация</th><th class="n">до 30 дней</th><th class="n">31–60</th><th class="n">61–90</th><th class="n">более 90</th><th class="n">Всего долг</th><th class="n">Предоплата</th><th>Самый старый долг</th><th>Последняя оплата</th></tr></thead>
   <tbody>${rows||'<tr><td colspan="9" class="mut">Должников нет</td></tr>'}</tbody><tfoot><tr><td>Итого</td><td class="n">${fmt(T.a)}</td><td class="n">${fmt(T.b)}</td><td class="n">${fmt(T.c)}</td><td class="n">${fmt(T.d)}</td><td class="n">${fmt(T.total)}</td><td class="n">${fmt(T.pre)}</td><td colspan="2"></td></tr></tfoot></table></div>
   <p class="hint">Оплаты гасят самые старые долги (FIFO). Сроки считаются от даты заказ-наряда или реализации. Нажмите на организацию — откроется акт сверки с перечнем неоплаченных документов.</p>`;
 }
 function vAct(side){
   const coll= side==='sup'?'suppliers':'customers'; const id = viewArg && byId(coll,viewArg) ? viewArg : (rf['act_'+side]||''); rf['act_'+side]=id;
-  let h=`<h1>Акт сверки с ${side==='sup'?'поставщиком':'покупателем'}</h1><div class="bar"><select onchange="viewArg=this.value;rf.act_${side}=this.value;render()">${opts(S[coll],id)}</select>${period()}<span class="sp"></span>${id?`<button onclick="printAct('${side}','${id}')">Печать акта</button><button onclick="csvTable('rep','akt_sverki')">Excel</button>`:''}</div>`;
+  let h=`<h1>Акт сверки с ${side==='sup'?'поставщиком':'покупателем'}</h1><div class="bar"><select onchange="viewArg=this.value;rf.act_${side}=this.value;render()">${opts(S[coll],id)}</select>${period()}<span class="sp"></span>${id&&canView(side==='cus'?'tgsend:debt':'tgsend:order')?`<button onclick="${side==='cus'?'tgOpenDebt':'tgOpenOrder'}('${id}')">📨 ${side==='cus'?'Расчёт':'Заявка'} в Telegram</button>`:''}${id?`<button onclick="printAct('${side}','${id}')">Печать акта</button><button onclick="csvTable('rep','akt_sverki')">Excel</button>`:''}</div>`;
   if(!id) return h+'<div class="card mut">Выберите контрагента</div>';
   const r=settle(side,id,rf.from,rf.to); let b=r.open;
   const rows=r.rows.map(({d,e})=>{ b+=e; return `<tr class="click" data-doc="${d.id}" onclick="editDoc('${d.id}')"><td>${fd(d.date)}</td><td>${TYPES[d.type].name} ${esc(d.number)}${d.pay?' ('+PAY[d.pay].toLowerCase()+')':''}${d.type==='service'?' — '+(d.works||[]).map(w=>esc(srv(w.serviceId)?.name||'')).join(', '):''}</td>
@@ -2100,7 +2100,7 @@ let ME = null, authWait = null, lastAct = Date.now();
 const isAdmin = () => ME?.role==='admin';
 function permsOf(role){ return role==='admin' ? new Set(ALL_PERMS) : new Set(ROLES[role]?.perms||[]); }
 const can = p => !!ME && (ME.role==='admin' || !!ME.perms?.has(p));
-function canView(v){ if(!ME) return false; if(v==='ai') return can('ai:use'); if(isAdmin()||v==='account') return true;
+function canView(v){ if(!ME) return false; if(v==='ai') return can('ai:use'); if(v.startsWith('tgsend')) return Store.mode==='server'&&(v==='tgsend:order'?tgCanOrder():v==='tgsend:debt'?tgCanDebt():tgCanOrder()||tgCanDebt()); if(isAdmin()||v==='account') return true;
   if(v==='users') return false;
   if(v==='chat') return true;
   if(v==='rep:batches') return can('view:rep:stock');
@@ -3602,6 +3602,112 @@ function tgDraw(){
     <p class="hint">Токен бота @${esc(t.bot||'MobilineWestAI_bot')}: в Telegram откройте @BotFather → /mybots → бот → API Token. Вставьте его только сюда — он хранится на сервере и никому не показывается; не пересылайте его в чатах. Серверу нужен выход в интернет к api.telegram.org.
     Сотрудники привязывают свой Telegram в «Моём профиле» одноразовым кодом; бот отвечает с правами сотрудника (суммы — только тем, кому разрешено видеть деньги). Ответы на свободные вопросы даёт ИИ-агент (нужен ключ Claude API выше).</p>`; }
 }
+/* ============================================================
+   ОТПРАВКА В TELEGRAM-ГРУППЫ: заявки поставщикам, расчёты должникам
+   Бот добавляется в группу — группа появляется здесь; сообщение уходит через сервер.
+   ============================================================ */
+let TGG=null;
+const TGX={mode:'order', sup:'', cus:'', chat:'', lines:[{name:'',qty:'',unit:'шт'}], due:'', note:'', text:'', edited:false, req:true, sel:{}, busy:false};
+async function tgGroups(){ try{ const r=await fetch('api/tg/groups',{cache:'no-store'}); if(r.ok) TGG=await r.json(); }catch(e){} }
+const tgChatFor = (coll,id) => TGG?.groups.find(g=>g.party?.coll===coll&&g.party?.id===id)?.chat||'';
+const tgCanOrder = () => can('doc:receipt')||canRef('suppliers')||can('view:ref:suppliers');
+const tgCanDebt = () => can('see:money');
+function tgOrderText(){
+  const s=S.settings, sp=sup_(TGX.sup), d=new Date(), no='З-'+today().slice(2).replace(/-/g,'')+'-'+String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0');
+  const L=TGX.lines.filter(l=>String(l.name).trim());
+  return `📦 ЗАЯВКА № ${no} от ${fd(today())}\nОт: ${s.company||''}${s.phone?', тел. '+s.phone:''}\nКому: ${sp?.name||'—'}\n\n`+
+    (L.length?L.map((l,i)=>`${i+1}. ${String(l.name).trim()} — ${fq(num(l.qty)||1)} ${l.unit||'шт'}`).join('\n'):'(нет позиций)')+
+    `\n\n${TGX.due?'Срок поставки: до '+fd(TGX.due)+'\n':''}${TGX.note?TGX.note.trim()+'\n':''}Просим подтвердить наличие, цену и срок поставки.\nКонтакт: ${ME?.name||''}`;
+}
+function tgDebtText(cid, due, req){
+  const s=S.settings, c=cus(cid); if(!c) return '';
+  const g=aging(c.id), last=settle('cus',c.id).lastPay;
+  const open=g.open.slice().sort((a,b)=>a.d.date<b.d.date?-1:1);
+  return `💰 Сверка расчётов на ${fd(today())}\n${s.company||''} → ${c.name}\n\n`+
+    (g.total>0.004?`Задолженность: ${fmt(g.total,0)} сум\n\nНеоплаченные документы:\n`+open.map(o=>`• ${TYPES[o.d.type].short} ${o.d.number} от ${fd(o.d.date)} — ${fmt(o.left,0)} (${o.age} дн.)`).join('\n')
+      :g.prepaid>0.004?`Задолженности нет, предоплата: ${fmt(g.prepaid,0)} сум`:'Задолженности нет. Спасибо!')+
+    `\n\nПоследняя оплата: ${last?fd(last):'не было'}`+
+    (g.total>0.004?`\nПросим погасить задолженность${due?' до '+fd(due):''}.`:'')+
+    (req&&g.total>0.004?`\n\nРеквизиты для оплаты:\n${s.company||''}${s.inn?'\nИНН '+s.inn:''}${s.account?'\nР/с '+s.account:''}${s.bank?'\n'+s.bank:''}${s.mfo?'\nМФО '+s.mfo:''}`:'')+
+    `\n\nКонтакт: ${ME?.name||''}${s.phone?', '+s.phone:''}`;
+}
+function tgGroupOpts(sel){ return `<option value="">— выберите группу —</option>`+(TGG?.groups||[]).map(g=>`<option value="${esc(g.chat)}" ${g.chat===sel?'selected':''}>${esc(g.title)}${g.party?.name?' · '+esc(g.party.name):''}</option>`).join(''); }
+function vTgSend(){
+  if(Store.mode!=='server') return '<h1>Рассылки в Telegram</h1><div class="card">Отправка в Telegram работает в сетевом режиме: бот подключается на сервере.</div>';
+  if(!TGG){ tgGroups().then(()=>view==='tgsend'&&render()); return '<h1>Рассылки в Telegram</h1><p class="mut">Загрузка…</p>'; }
+  if(!tgCanOrder()&&TGX.mode==='order') TGX.mode='debt'; if(!tgCanDebt()&&TGX.mode!=='order') TGX.mode='order';
+  const tabs=[['order','📦 Заявка поставщику',tgCanOrder()],['debt','💰 Расчёт должнику',tgCanDebt()],['bulk','📣 Рассылка всем должникам',tgCanDebt()]].filter(t=>t[2]);
+  let h=`<h1>Рассылки в Telegram</h1><div class="bar">${tabs.map(([k,t])=>`<button class="${TGX.mode===k?'pri':''}" onclick="TGX.mode='${k}';TGX.edited=false;render()">${t}</button>`).join('')}<span class="sp"></span><button onclick="TGG=null;render()">Обновить группы</button></div>`;
+  if(!TGG.groups.length) h+=`<div class="warnbox">Пока нет ни одной группы. Добавьте бота <b>@${esc(TGS?.bot||'MobilineWestAI_bot')}</b> в группу Telegram (группа → «Добавить участника»), либо напишите в группе <b>/bind</b> — и нажмите «Обновить группы».</div>`;
+  const area=(t)=>`<label class="f" style="grid-column:1/-1">Сообщение (можно поправить перед отправкой)<textarea id="tgText" rows="14" oninput="TGX.text=this.value;TGX.edited=true" style="font-family:inherit">${esc(t)}</textarea></label>`;
+  if(TGX.mode==='order'){
+    if(!TGX.chat&&TGX.sup) TGX.chat=tgChatFor('suppliers',TGX.sup);
+    const text=TGX.edited?TGX.text:(TGX.text=tgOrderText()); const sp=sup_(TGX.sup);
+    h+=`<div class="card"><div class="grid"><label class="f">Поставщик *<select onchange="TGX.sup=this.value;TGX.chat=tgChatFor('suppliers',this.value);TGX.edited=false;render()">${opts(S.suppliers,TGX.sup)}</select></label>
+      <label class="f">Группа Telegram *<select onchange="TGX.chat=this.value">${tgGroupOpts(TGX.chat)}</select></label>
+      <label class="f">Срок поставки<input type="date" value="${TGX.due}" onchange="TGX.due=this.value;TGX.edited=false;render()"></label>
+      <label class="f">Примечание<input value="${esc(TGX.note)}" placeholder="адрес доставки, условия оплаты…" onchange="TGX.note=this.value;TGX.edited=false;render()"></label></div>
+     <div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:110px">Кол-во</th><th style="width:110px">Ед.</th><th></th></tr></thead><tbody>${TGX.lines.map((l,i)=>`<tr><td>${i+1}</td>
+       <td><input list="dlItems" value="${esc(l.name)}" onchange="TGX.lines[${i}].name=this.value;TGX.edited=false;render()"></td><td><input class="num" value="${esc(l.qty)}" onchange="TGX.lines[${i}].qty=this.value;TGX.edited=false;render()"></td>
+       <td><select onchange="TGX.lines[${i}].unit=this.value;TGX.edited=false;render()">${['шт','метр','комплект','пачка','бухта','кг','упак','усл'].map(u=>`<option ${l.unit===u?'selected':''}>${u}</option>`).join('')}</select></td><td><button class="sm del" onclick="TGX.lines.splice(${i},1);if(!TGX.lines.length)TGX.lines.push({name:'',qty:'',unit:'шт'});TGX.edited=false;render()">✕</button></td></tr>`).join('')}</tbody></table></div>
+     <div class="bar" style="margin-top:6px"><button onclick="TGX.lines.push({name:'',qty:'',unit:'шт'});render()">+ Строка</button>${sp&&(sp.goods||[]).length?`<button onclick="tgFromGoods()">Из того, что поставляет ${esc(sp.name)}</button>`:''}<button onclick="tgLowStock()">Товары, которых мало на складе</button></div>
+     <div class="grid">${area(text)}</div><div class="bar"><span class="sp"></span><button class="pri" ${TGX.busy?'disabled':''} onclick="tgSendOne('order')">📨 Отправить заявку</button></div></div>`;
+  } else if(TGX.mode==='debt'){
+    if(!TGX.chat&&TGX.cus) TGX.chat=tgChatFor('customers',TGX.cus);
+    const deb=S.customers.map(c=>({c,t:aging(c.id).total})).sort((a,b)=>b.t-a.t);
+    const text=TGX.edited?TGX.text:(TGX.text=TGX.cus?tgDebtText(TGX.cus,TGX.due,TGX.req):'');
+    h+=`<div class="card"><div class="grid"><label class="f">Покупатель *<select onchange="TGX.cus=this.value;TGX.chat=tgChatFor('customers',this.value);TGX.edited=false;render()"><option value="">— выберите —</option>${deb.map(x=>`<option value="${x.c.id}" ${x.c.id===TGX.cus?'selected':''}>${esc(x.c.name)}${x.t>0.004?' — долг '+fmt(x.t,0):''}</option>`).join('')}</select></label>
+      <label class="f">Группа Telegram *<select onchange="TGX.chat=this.value">${tgGroupOpts(TGX.chat)}</select></label>
+      <label class="f">Оплатить до<input type="date" value="${TGX.due}" onchange="TGX.due=this.value;TGX.edited=false;render()"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" ${TGX.req?'checked':''} onchange="TGX.req=this.checked;TGX.edited=false;render()"> Добавить реквизиты для оплаты</label>
+      ${area(text)}</div><div class="bar"><span class="sp"></span><button class="pri" ${TGX.busy||!TGX.cus?'disabled':''} onclick="tgSendOne('debt')">📨 Отправить расчёт</button></div></div>`;
+  } else {
+    const deb=S.customers.map(c=>({c,t:aging(c.id).total,chat:tgChatFor('customers',c.id)})).filter(x=>x.t>0.004).sort((a,b)=>b.t-a.t);
+    deb.forEach(x=>{ if(TGX.sel[x.c.id]===undefined) TGX.sel[x.c.id]=!!x.chat; });
+    const n=deb.filter(x=>x.chat&&TGX.sel[x.c.id]).length;
+    h+=`<div class="card"><p class="hint">Каждому отмеченному должнику уйдёт его расчёт (как во вкладке «Расчёт должнику») в его группу. Группа запоминается после первой отправки этому покупателю или назначается ниже, в списке групп.</p>
+     <div class="grid"><label class="f">Оплатить до<input type="date" value="${TGX.due}" onchange="TGX.due=this.value"></label><label class="chk" style="align-self:end"><input type="checkbox" ${TGX.req?'checked':''} onchange="TGX.req=this.checked"> С реквизитами</label></div>
+     <div class="tw"><table><thead><tr><th></th><th>Должник</th><th class="n">Долг</th><th>Группа</th></tr></thead><tbody>${deb.map(x=>`<tr><td><input type="checkbox" ${x.chat?'':'disabled'} ${x.chat&&TGX.sel[x.c.id]?'checked':''} onchange="TGX.sel['${x.c.id}']=this.checked;render()"></td><td>${esc(x.c.name)}</td><td class="n neg">${fmt(x.t)}</td><td>${x.chat?esc(TGG.groups.find(g=>g.chat===x.chat)?.title||''):'<span class="mut">нет группы</span>'}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Должников нет</td></tr>'}</tbody></table></div>
+     <div class="bar"><span class="sp"></span><button class="pri" ${TGX.busy||!n?'disabled':''} onclick="tgSendBulk()">📨 Разослать (${n})</button></div></div>`;
+  }
+  h+=`<h2>Группы Telegram</h2><div class="tw"><table><thead><tr><th>Группа</th><th>Чья группа</th><th></th></tr></thead><tbody>${TGG.groups.map(g=>`<tr><td>${esc(g.title)}</td>
+    <td><select onchange="tgAssign('${esc(g.chat)}',this.value)"><option value="">—</option><optgroup label="Поставщики">${S.suppliers.map(s=>`<option value="suppliers:${s.id}" ${g.party?.coll==='suppliers'&&g.party.id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</optgroup><optgroup label="Покупатели">${S.customers.map(c=>`<option value="customers:${c.id}" ${g.party?.coll==='customers'&&g.party.id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</optgroup></select></td>
+    <td>${can('set:server')?`<button class="sm del" onclick="if(confirm('Убрать группу из списка? Бота в самой группе удалите вручную.'))srvPost('api/tg/groups/del',{chat:'${esc(g.chat)}'}).then(()=>{TGG=null;render()})">Убрать</button>`:''}</td></tr>`).join('')||'<tr><td colspan="3" class="mut">Групп нет</td></tr>'}</tbody></table></div>
+   <p class="hint">Как подключить группу: в Telegram откройте группу с поставщиком или покупателем → «Добавить участника» → <b>@${esc(TGS?.bot||'MobilineWestAI_bot')}</b>. Если группа не появилась — напишите в ней <b>/bind</b>. Отключить: <b>/unbind</b> или удалите бота из группы.</p>
+   <h2>Отправленные</h2><div class="tw" style="max-height:320px"><table><thead><tr><th>Когда</th><th>Кто</th><th>Куда</th><th>Что</th></tr></thead><tbody>${(TGG.sent||[]).map(m=>`<tr><td>${fdt(m.ts*1000)}</td><td>${esc(m.user)}</td><td>${esc(m.title)}</td><td title="${esc(m.text)}">${m.kind==='order'?'📦 Заявка':m.kind==='debt'?'💰 Расчёт':'✉'} ${esc(m.party)}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Пока ничего</td></tr>'}</tbody></table></div>`;
+  return h;
+}
+function tgFromGoods(){ const sp=sup_(TGX.sup); const have=new Set(TGX.lines.map(l=>String(l.name).trim().toLowerCase()));
+  TGX.lines=TGX.lines.filter(l=>String(l.name).trim()); (sp.goods||[]).filter(g=>g.kind==='item'&&g.name&&!have.has(g.name.toLowerCase())).forEach(g=>TGX.lines.push({name:g.name,qty:'',unit:g.unit||'шт'}));
+  if(!TGX.lines.length) TGX.lines.push({name:'',qty:'',unit:'шт'}); TGX.edited=false; render(); }
+function tgLowStock(){ const st=stock(), have=new Set(TGX.lines.map(l=>String(l.name).trim().toLowerCase()));
+  const low=S.items.filter(i=>{ const g=st[i.id]?.good||0; const min=num(i.minQty)||0; return st[i.id]&&(min?g<=min:g<=2)&&!have.has(i.name.toLowerCase()); }).slice(0,40);
+  if(!low.length) return toast('Нет товаров с малым остатком');
+  TGX.lines=TGX.lines.filter(l=>String(l.name).trim()); low.forEach(i=>TGX.lines.push({name:i.name,qty:'',unit:i.unit||'шт'})); TGX.edited=false; render(); toast('Добавлено '+low.length+' — укажите количество'); }
+async function tgAssign(chat,v){ const [coll,id]=v.split(':'); const p=id?byId(coll,id):null;
+  const g=TGG.groups.find(x=>x.chat===chat); if(g){ g.party=p?{coll,id,name:p.name}:null; } await srvPost('api/tg/assign',{chat,party:g?.party||null},'Сохранено'); render(); }
+async function tgPost(kind,chat,text,party){ const r=await fetch('api/tg/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,chat,text,party})}); const j=await r.json().catch(()=>({}));
+  if(r.status===401) authLost(); if(!r.ok) throw new Error(j.error||'Ошибка'); return j; }
+async function tgSendOne(kind){
+  const text=($('#tgText')?.value||'').trim(); if(!TGX.chat) return toast('Выберите группу Telegram',1); if(!text) return toast('Пустое сообщение',1);
+  const p=kind==='order'?sup_(TGX.sup):cus(TGX.cus); if(!p) return toast(kind==='order'?'Выберите поставщика':'Выберите покупателя',1);
+  if(kind==='order'&&!TGX.lines.some(l=>String(l.name).trim())) return toast('Добавьте хотя бы одну позицию',1);
+  const g=TGG.groups.find(x=>x.chat===TGX.chat); if(!confirm(`Отправить в группу «${g?.title}»?`)) return;
+  TGX.busy=true; render();
+  try{ await tgPost(kind,TGX.chat,text,{coll:kind==='order'?'suppliers':'customers',id:p.id,name:p.name}); toast('Отправлено в Telegram ✓'); if(kind==='order'){ TGX.lines=[{name:'',qty:'',unit:'шт'}]; TGX.note=''; } TGX.edited=false; TGG=null; }
+  catch(e){ toast(e.message,1); }
+  TGX.busy=false; render();
+}
+async function tgSendBulk(){
+  const list=S.customers.filter(c=>TGX.sel[c.id]&&aging(c.id).total>0.004&&tgChatFor('customers',c.id)); if(!list.length) return;
+  if(!confirm(`Разослать расчёты ${list.length} должникам в их группы Telegram?`)) return;
+  TGX.busy=true; render(); let ok=0, bad=[];
+  for(const c of list){ try{ await tgPost('debt',tgChatFor('customers',c.id),tgDebtText(c.id,TGX.due,TGX.req),{coll:'customers',id:c.id,name:c.name}); ok++; }catch(e){ bad.push(c.name+': '+e.message); } }
+  TGX.busy=false; TGG=null; render(); toast(`Отправлено: ${ok}${bad.length?', ошибок: '+bad.length:''}`, !!bad.length); if(bad.length) setTimeout(()=>alert('Не отправлено:\n'+bad.join('\n')),50);
+}
+function tgOpenDebt(cid){ TGX.mode='debt'; TGX.cus=cid; TGX.chat=''; TGX.edited=false; nav('tgsend'); }
+function tgOpenOrder(sid){ TGX.mode='order'; TGX.sup=sid||''; TGX.chat=''; TGX.edited=false; nav('tgsend'); }
+
 /* ============================================================
    СТАРТ
    ============================================================ */

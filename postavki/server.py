@@ -1034,10 +1034,92 @@ TG_HELP = ("Команды:\n/dolg — должники (или /dolg назва
            "Можно просто написать вопрос обычными словами — ответит ИИ-агент.")
 
 
+def tg_groups(store):
+    return store.meta("tg_groups", {}) or {}
+
+
+def tg_group_add(store, chat):
+    g = tg_groups(store); cid = str(chat.get("id"))
+    old = g.get(cid, {})
+    g[cid] = {**old, "title": str(chat.get("title") or cid)[:120], "type": chat.get("type"), "added": old.get("added") or time.time()}
+    store.set_meta("tg_groups", g)
+
+
+def tg_group_del(store, cid):
+    g = tg_groups(store); g.pop(str(cid), None); store.set_meta("tg_groups", g)
+
+
+def tg_member(store, upd):
+    chat = upd.get("chat") or {}
+    if chat.get("type") not in ("group", "supergroup", "channel"):
+        return
+    st = (upd.get("new_chat_member") or {}).get("status")
+    if st in ("member", "administrator"):
+        tg_group_add(store, chat)
+        if chat.get("type") != "channel":
+            tg_send(store, chat["id"], "Группа подключена к программе учёта Mobiline West. Теперь сюда можно отправлять заявки и расчёты из программы.")
+    elif st in ("left", "kicked"):
+        tg_group_del(store, chat.get("id"))
+
+
+TG_KINDS = {"order": ("doc:receipt", "edit:suppliers", "view:ref:suppliers"), "debt": ("see:money",), "text": ("see:money", "doc:receipt")}
+
+
+def tg_post(store, me, body):
+    kind = body.get("kind") if body.get("kind") in TG_KINDS else "text"
+    perms = store.perms(me["role"])
+    if not any(p in perms for p in TG_KINDS[kind]):
+        return 403, {"error": "Нет прав на такую отправку"}
+    if not tg_token(store) or tg_cfg(store).get("enabled", True) is False:
+        return 503, {"error": "Telegram-бот не подключён (Настройки → Telegram-бот)"}
+    chat = str(body.get("chat") or "")
+    groups = tg_groups(store)
+    if chat not in groups:
+        return 400, {"error": "Группа не найдена. Добавьте бота в группу Telegram, и она появится в списке."}
+    text = str(body.get("text") or "").strip()
+    if not text:
+        return 400, {"error": "Пустое сообщение"}
+    if len(text) > 12000:
+        return 400, {"error": "Сообщение слишком длинное"}
+    try:
+        tg_req(store, "sendMessage", {"chat_id": int(chat), "text": text[:4000], "disable_web_page_preview": True}, timeout=20)
+        if len(text) > 4000:
+            tg_send(store, int(chat), text[4000:])
+    except Exception as e:  # noqa: BLE001
+        msg = str(e)
+        if "chat not found" in msg or "kicked" in msg or "not a member" in msg:
+            tg_group_del(store, chat); msg = "Бота удалили из этой группы — добавьте его снова"
+        return 502, {"error": "Telegram: " + msg}
+    party = body.get("party") if isinstance(body.get("party"), dict) else None
+    if party and party.get("coll") in ("suppliers", "customers") and party.get("id"):
+        groups[chat]["party"] = {"coll": party["coll"], "id": str(party["id"])[:40], "name": str(party.get("name") or "")[:120]}
+        store.set_meta("tg_groups", groups)
+    log_ = store.meta("tg_sent", []) or []
+    log_.append({"ts": time.time(), "user": me["name"], "chat": chat, "title": groups[chat]["title"], "kind": kind,
+                 "party": (party or {}).get("name", ""), "text": text[:300]})
+    store.set_meta("tg_sent", log_[-300:])
+    return 200, {"ok": True}
+
+
 def tg_handle(store, msg):
     chat = msg.get("chat") or {}
     cid = str(chat.get("id") or "")
-    if not cid or chat.get("type") != "private":
+    if not cid:
+        return
+    if chat.get("type") in ("group", "supergroup"):
+        t = str(msg.get("text") or "").strip().split(" ")[0].split("@")[0].lower()
+        if msg.get("new_chat_members") and any((m.get("username") or "") == (TG["me"] or {}).get("username") for m in msg["new_chat_members"]):
+            return tg_group_add(store, chat)
+        if t in ("/bind", "/start", "/connect"):
+            tg_group_add(store, chat)
+            return tg_send(store, cid, "Группа подключена к программе учёта. Сюда будут приходить заявки и расчёты.")
+        if t == "/unbind":
+            tg_group_del(store, cid)
+            return tg_send(store, cid, "Группа отключена от программы.")
+        if chat.get("title") and cid in tg_groups(store) and tg_groups(store)[cid].get("title") != chat.get("title"):
+            tg_group_add(store, chat)
+        return
+    if chat.get("type") != "private":
         return
     text = str(msg.get("text") or msg.get("caption") or "").strip()
     links = tg_links(store)
@@ -1207,13 +1289,18 @@ def tg_loop(store):
                     ("dolg", "Должники"), ("ostatki", "Остатки на складе"), ("docs", "Последние документы"), ("svodka", "Сводка за сегодня"),
                     ("notify", "Утренняя сводка вкл/выкл"), ("help", "Помощь"))]}, timeout=15)
                 log("Telegram-бот подключён: @" + str(TG["me"].get("username")))
-            ups = tg_req(store, "getUpdates", {"timeout": 25, "offset": offset, "allowed_updates": ["message"]}, timeout=40)
+            ups = tg_req(store, "getUpdates", {"timeout": 25, "offset": offset, "allowed_updates": ["message", "my_chat_member"]}, timeout=40)
             TG.update(error=None, ok=time.time())
             for up in ups:
                 offset = up["update_id"] + 1
                 m = up.get("message")
                 if m:
                     threading.Thread(target=tg_safe, args=(store, m), daemon=True).start()
+                if up.get("my_chat_member"):
+                    try:
+                        tg_member(store, up["my_chat_member"])
+                    except Exception as e:  # noqa: BLE001
+                        log("tg member:", e)
             tg_daily(store)
         except Exception as e:  # noqa: BLE001
             if TG["error"] != str(e):
@@ -1418,6 +1505,9 @@ def make_handler(store):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if u.path == "/api/tg/groups" and me:
+                return self.send(200, {"groups": [{"chat": k, **v} for k, v in sorted(tg_groups(store).items(), key=lambda x: str(x[1].get("title")).lower())],
+                                       "sent": (store.meta("tg_sent", []) or [])[-50:][::-1]})
             if u.path == "/api/tg/status" and me:
                 return self.send(200, tg_status(store, me))
             if u.path == "/api/ai/status":
@@ -1505,6 +1595,25 @@ def make_handler(store):
                 code = tg_link_code(me)
                 bot = tg_status(store, me)["bot"]
                 return self.send(200, {"code": code, "bot": bot, "url": f"https://t.me/{bot}?start={code}"})
+            if path == "/api/tg/send":
+                code, res = tg_post(store, me, body)
+                return self.send(code, res)
+            if path == "/api/tg/assign":
+                if not any(p in store.perms(me["role"]) for k in ("order", "debt") for p in TG_KINDS[k]):
+                    return self.send(403, {"error": "Нет прав"})
+                g = tg_groups(store); c = str(body.get("chat") or "")
+                if c not in g:
+                    return self.send(400, {"error": "Группа не найдена"})
+                pt = body.get("party") if isinstance(body.get("party"), dict) else None
+                if pt and pt.get("coll") in ("suppliers", "customers") and pt.get("id"):
+                    g[c]["party"] = {"coll": pt["coll"], "id": str(pt["id"])[:40], "name": str(pt.get("name") or "")[:120]}
+                else:
+                    g[c].pop("party", None)
+                store.set_meta("tg_groups", g); return self.send(200, {"ok": True})
+            if path == "/api/tg/groups/del":
+                if "set:server" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
+                tg_group_del(store, body.get("chat")); return self.send(200, {"ok": True})
             if path == "/api/tg/unlink":
                 store.set_meta("tg_links", {k: v for k, v in tg_links(store).items() if v.get("uid") != me["id"]})
                 return self.send(200, {"ok": True})
