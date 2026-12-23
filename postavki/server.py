@@ -54,7 +54,7 @@ def chal_take(ch, uid):
     with CHAL_LOCK:
         v = CHAL.pop(str(ch or ""), None)
     return bool(v) and v[1] > time.time() and v[0] == uid
-COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes", "contracts"}
+COLLS = {"settings", "suppliers", "customers", "items", "services", "warehouses", "employees", "currencies", "docs", "quotes", "contracts", "estimates"}
 # ---------- Права (те же названия, что в программе: Сервис → Пользователи и права) ----------
 DOC_TYPES = ["receipt", "return", "payment", "refund", "opening", "service", "sale", "creturn", "cpay", "copening",
              "defect", "writeoff", "transfer", "stockopen"]
@@ -196,7 +196,7 @@ class Store:
             return merged
         if coll in REF_COLLS:
             return obj if f"edit:{coll}" in P else None
-        if coll == "quotes":
+        if coll in ("quotes", "estimates"):
             return obj if "kp:edit" in P else None
         if coll == "docs":
             old = self._get("docs", str(obj.get("id")))
@@ -211,7 +211,7 @@ class Store:
         if coll == "docs":
             old = self._get("docs", oid)
             return old is None or f"del:{old.get('type')}" in P
-        if coll == "quotes":
+        if coll in ("quotes", "estimates"):
             return "kp:del" in P
         if coll in REF_COLLS:
             return "delref" in P

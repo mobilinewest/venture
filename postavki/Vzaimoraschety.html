@@ -58,7 +58,7 @@ input.num{text-align:right}
 label.f{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
 label.f>*{color:var(--text);font-size:14px}
 label.chk{display:flex;gap:6px;align-items:center;font-size:13px}
-.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin-bottom:12px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin-bottom:12px}.grid>*{min-width:0}.grid .f select,.grid .f input{max-width:100%}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
 .kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-bottom:16px}
 .kpi .l{font-size:12px;color:var(--muted)}.kpi .v{font-size:20px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
@@ -234,7 +234,7 @@ const KIND = {budget:'Бюджетная организация', gov:'Госу�
 const SECTOR = {gov:'Государственные', private:'Частные'};
 const sectorOfKind = k => (k==='budget'||k==='gov') ? 'gov' : 'private';
 const sectorOf = c => sectorOfKind(c?.kind);
-const COLLS = ['suppliers','customers','items','services','warehouses','employees','currencies','docs','quotes','contracts'];
+const COLLS = ['suppliers','customers','items','services','warehouses','employees','currencies','docs','quotes','contracts','estimates'];
 
 let S = null;
 const blankSettings = () => ({company:'Моя фирма', inn:'', address:'', phone:'', bank:'', account:'', mfo:'', oked:'', director:'', accountant:'', vat:12, currency:'сум', costNoVat:true, lastBackup:null, logo:'', stamp:'', sign:'', kpQr:'', kpPrices:{}, kpDelivery:'со склада, 1–2 дня', kpPay:'100% предоплата', kpValid:14, kpWarranty:12});
@@ -457,12 +457,12 @@ const MENU = [
   ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['tgsend:debt','📨 Расчёты должникам в Telegram'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['tgsend:order','📨 Заявка поставщику в Telegram'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:batches','Товары на складе подробно'],['rep:move','Ведомость по товарам']]],
-  ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
+  ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор'],['smeta','📐 Сметы на монтаж'],['smeta:new','+ Смета из файлов проекта']]],
   ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
   ['Сервис',[['import','Импорт из Excel / Word / PDF'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){ if(v.startsWith('tgsend:')){ TGX.mode=v.slice(7); TGX.edited=false; v='tgsend'; } if(v==='ai'){ document.body.classList.remove('menu'); if(!AI.open) aiToggle(); return; } if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
+function nav(v,arg){ if(v.startsWith('tgsend:')){ TGX.mode=v.slice(7); TGX.edited=false; v='tgsend'; } if(v==='ai'){ document.body.classList.remove('menu'); if(!AI.open) aiToggle(); return; } if(v==='cus:new'){ cusAdd(); return; } if(v==='smeta:new'){ document.body.classList.remove('menu'); NAVH.push({v:view,a:viewArg}); smNew(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
 const curUser = () => ME ? (ME.empId||'') : (localStorage.getItem('vzr_user')||'');
 const NAV_ICO={'Главное':'🏠','Покупатели и должники':'👥','Поставщики':'🚚','Склад':'📦','Коммерческие предложения':'📄','Справочники':'📚','Сервис':'⚙️'};
 let navQ='';
@@ -489,7 +489,7 @@ function render(){
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
     'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, exch:vExch, tgsend:vTgSend, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
-    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
+    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, smeta:vSmList, smedit:vSmEdit, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
   $('#dlServices').innerHTML = S.services.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -2110,7 +2110,7 @@ function canView(v){ if(!ME) return false; if(v==='ai') return can('ai:use'); if
   if(v==='contracts') return can('view:ref:contracts');
   if(v==='sup:goods'||v==='sup:contacts') return can('view:ref:suppliers')||canRef('suppliers');
   if(v==='settings') return can('set:prices')||can('set:company')||can('set:server')||can('backup')||can('restore');
-  if(v==='kpedit') return can('view:kp'); if(v==='kp:new') return can('kp:edit');
+  if(v==='kpedit'||v==='smeta'||v==='smedit') return can('view:kp'); if(v==='smeta:new') return can('kp:edit'); if(v==='kp:new') return can('kp:edit');
   return can('view:'+v); }
 const canDoc = type => can('doc:'+type);
 const canDelDoc = type => can('del:'+type);
@@ -3707,6 +3707,269 @@ async function tgSendBulk(){
 }
 function tgOpenDebt(cid){ TGX.mode='debt'; TGX.cus=cid; TGX.chat=''; TGX.edited=false; nav('tgsend'); }
 function tgOpenOrder(sid){ TGX.mode='order'; TGX.sup=sid||''; TGX.chat=''; TGX.edited=false; nav('tgsend'); }
+
+/* ============================================================
+   СМЕТЫ НА МОНТАЖ: из файлов проекта (PDF, планы, спецификации Excel/Word)
+   ИИ-агент читает проект → спецификация → по нормам считаются работы и материалы
+   ============================================================ */
+Object.assign(KPW,{
+  w_nvr:{n:'Монтаж и подключение видеорегистратора',d:'Установка, подключение, монтаж дисков',u:'шт',p:200000},
+  w_hdd:{n:'Установка жёсткого диска',d:'Монтаж, форматирование, настройка архива',u:'шт',p:30000},
+  w_sw:{n:'Монтаж коммутатора',d:'Установка в шкаф или на стену, подключение',u:'шт',p:100000},
+  w_ups:{n:'Монтаж ИБП',d:'Установка и подключение нагрузки',u:'шт',p:80000},
+  w_pp:{n:'Монтаж патч-панели',d:'Установка в шкаф',u:'шт',p:80000},
+  w_psu:{n:'Монтаж блока питания',d:'Установка и подключение',u:'шт',p:60000},
+  w_mon:{n:'Монтаж монитора',d:'Кронштейн, подключение к регистратору',u:'шт',p:150000},
+  w_det:{n:'Монтаж извещателя',d:'Установка и подключение шлейфа',u:'шт',p:40000},
+  w_ppk:{n:'Монтаж прибора приёмно-контрольного',d:'Установка, подключение шлейфов',u:'шт',p:300000},
+  w_tray:{n:'Монтаж кабель-канала',d:'Крепление к стене или потолку',u:'м',p:12000},
+  w_drill:{n:'Сверление сквозных проходов в стенах',d:'Проход кабеля через стену/перекрытие',u:'шт',p:30000},
+  w_high:{n:'Надбавка за работу на высоте',d:'К монтажу оборудования и прокладке кабеля',u:'компл',p:0},
+  w_doc:{n:'Исполнительная документация',d:'Схемы, журнал кабелей, паспорт системы',u:'компл',p:300000},
+});
+const SMM = {
+  m_utp:{n:'Кабель UTP cat.5e 4×2×0,5',u:'м',p:4500}, m_ftp:{n:'Кабель FTP cat.5e уличный',u:'м',p:6500}, m_kspv:{n:'Кабель КСПВ 4×0,5',u:'м',p:2500},
+  m_shvvp:{n:'Кабель ШВВП 2×0,75',u:'м',p:4500}, m_opt:{n:'Кабель оптический',u:'м',p:7000}, m_pwr:{n:'Кабель питания',u:'м',p:6000},
+  m_gofra:{n:'Гофротруба ПВХ 16–20 мм',u:'м',p:1500}, m_clip:{n:'Клипса для гофры',u:'шт',p:250}, m_tray:{n:'Кабель-канал 25×16',u:'м',p:9000},
+  m_rj:{n:'Коннектор RJ45',u:'шт',p:1200}, m_box:{n:'Коробка монтажная для камеры',u:'шт',p:15000}, m_pcord:{n:'Патч-корд 0,5 м',u:'шт',p:12000},
+  m_tie:{n:'Стяжки, дюбели, крепёж',u:'компл',p:150000},
+};
+/* Виды оборудования: работа, система, линия до шкафа */
+const SMK = {
+  camera:{n:'Камера',w:'w_cam',sys:'cctv',line:'utp'}, ptz:{n:'Камера поворотная',w:'w_ptz',sys:'cctv',line:'utp'}, nvr:{n:'Регистратор',w:'w_nvr',sys:'cctv'},
+  hdd:{n:'Жёсткий диск',w:'w_hdd',sys:'cctv'}, monitor:{n:'Монитор',w:'w_mon',sys:'cctv'},
+  outlet:{n:'Розетка RJ45',w:'w_rj',sys:'scs',line:'utp'}, patch:{n:'Патч-панель',w:'w_pp',sys:'scs'}, rack:{n:'Шкаф',w:'w_cab',sys:'net'},
+  switch:{n:'Коммутатор',w:'w_sw',sys:'net'}, ups:{n:'ИБП',w:'w_ups',sys:'net'}, ap:{n:'Точка доступа Wi-Fi',w:'w_ap',sys:'scs',line:'utp'},
+  controller:{n:'Контроллер СКУД',w:'w_ctl',sys:'acs',line:'utp'}, reader:{n:'Считыватель',w:'w_rdr',sys:'acs',line:'kspv'}, lock:{n:'Замок',w:'w_lock',sys:'acs',line:'shvvp'},
+  button:{n:'Кнопка выхода',w:'w_btn',sys:'acs',line:'kspv'}, turnstile:{n:'Турникет / шлагбаум',w:'w_turn',sys:'acs',line:'utp'}, intercom:{n:'Домофон / вызывная панель',w:'w_icom',sys:'acs',line:'utp'},
+  psu:{n:'Блок питания',w:'w_psu',sys:'net'}, detector:{n:'Извещатель ОПС',w:'w_det',sys:'ops',line:'kspv'}, panel:{n:'Прибор ОПС (ППК)',w:'w_ppk',sys:'ops'},
+  bracket:{n:'Кронштейн / крепление',sys:''}, consumable:{n:'Расходник',sys:''}, cable:{n:'Кабель (метры)',sys:''}, conduit:{n:'Гофра / кабель-канал (метры)',sys:''}, other:{n:'Другое',sys:''},
+};
+const SMSYS = {cctv:'Видеонаблюдение', scs:'СКС и Wi-Fi', acs:'СКУД и домофония', net:'Шкаф, сеть и питание', ops:'Охранно-пожарная сигнализация'};
+const SMCAB = {utp:'m_utp', ftp:'m_ftp', kspv:'m_kspv', shvvp:'m_shvvp', optic:'m_opt', power:'m_pwr'};
+function smKind(n){ const t=String(n||'').toLowerCase().replace(/ё/g,'е');
+  if(/патч-?корд|коннектор|клипс|дюбел|хомут|стяжк|изолент|наконечник/.test(t)) return 'consumable';
+  if(/гофр|кабель-?канал|кабельный канал|труба пнд|труба пвх|лоток/.test(t)) return 'conduit';
+  if(/кабел|utp|ftp|кспв|шввп|витая пара|оптическ|ввг|пвс|кпсв/.test(t)) return 'cable';
+  if(/кронштейн|монтажн(ая|ой) коробк|распаечн|переходник/.test(t)) return 'bracket';
+  if(/ptz|поворотн|скоростн[аяо]+ купол/.test(t)) return 'ptz';
+  if(/регистратор|nvr|dvr|ds-7\d|ds-9\d|видеосервер/.test(t)) return 'nvr';
+  if(/камер|camera|ipc|ds-2cd|ds-2ce|видеокамер/.test(t)) return 'camera';
+  if(/жестк|hdd|skyhawk|purple|ssd|накопител/.test(t)) return 'hdd';
+  if(/патч-?панел|patch ?panel/.test(t)) return 'patch';
+  if(/коммутатор|switch|свитч/.test(t)) return 'switch';
+  if(/ибп|ups|бесперебойн/.test(t)) return 'ups';
+  if(/шкаф|стойк[аи] телеком|19"/.test(t)) return 'rack';
+  if(/розетк|информационн(ая|ый) модул|keystone/.test(t)) return 'outlet';
+  if(/точк[аи] доступа|wi-?fi|access point|\beap\b|unifi/.test(t)) return 'ap';
+  if(/контроллер|controller/.test(t)) return 'controller';
+  if(/считывател|reader/.test(t)) return 'reader';
+  if(/замок|замк|защелк|\block\b/.test(t)) return 'lock';
+  if(/кнопк/.test(t)) return 'button';
+  if(/турникет|шлагбаум|калитк/.test(t)) return 'turnstile';
+  if(/домофон|вызывн|intercom|видеопанел/.test(t)) return 'intercom';
+  if(/блок питания|источник питания|\bбп\b|бпс/.test(t)) return 'psu';
+  if(/монитор|телевизор/.test(t)) return 'monitor';
+  if(/ппк|прибор при[её]мно|контрольн(ый|ого) прибор/.test(t)) return 'panel';
+  if(/извещател|датчик|оповещател|сирен|ип ?21|ип ?10/.test(t)) return 'detector';
+  return 'other'; }
+const smPorts = (n,k) => k==='outlet'?(/двойн|2 ?порт|2x|2х|×2/i.test(n)?2:/четыр|4 ?порт|4x|4х/i.test(n)?4:1):undefined;
+const smCabType = n => { const t=String(n||'').toLowerCase(); return /кспв|кпсв/.test(t)?'kspv':/шввп|пвс/.test(t)?'shvvp':/оптич|optic|fiber/.test(t)?'optic':/ввг|питан|силов/.test(t)?'power':/ftp|уличн|наружн/.test(t)?'ftp':'utp'; };
+const smBlankParams = () => ({avgRun:25, reserve:10, mount:'gofra', height:3, wall:'brick', coefH:30, drill:0.5, doc:false, eqInclude:true, overhead:0, discount:0, vatMode:'none'});
+let SE=null, SMF=[], SMBUSY=false;
+const smAIok = () => Store.mode==='server' && can('ai:use') && !!AI.status && AI.status.sdk && AI.status.hasKey && AI.status.enabled;
+function smAIload(){ if(Store.mode!=='server'||AI.status||smAIload.busy) return; smAIload.busy=true; fetch('api/ai/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{ if(j){ AI.status=j; if(view==='smedit') render(); } }).catch(()=>{}).finally(()=>smAIload.busy=false); }
+function smNum(d){ const pre='СМ-'+d.slice(2).replace(/-/g,''); let n=0; S.estimates.forEach(e=>{ const m=new RegExp('^'+pre+'-(\\d+)$').exec(e.number||''); if(m) n=Math.max(n,+m[1]); }); return pre+'-'+String(n+1).padStart(2,'0'); }
+function smNew(){ if(!can('kp:edit')) return noRight(); const d=today();
+  SE={id:uid(), number:smNum(d), date:d, customerId:'', title:'Монтаж слаботочных систем', object:'', files:[], spec:{items:[],cables:[],conduits:[]}, notes:[], questions:[], params:smBlankParams(), rows:[], status:'draft', created:Date.now(), authorId:curUser()};
+  SMF=[]; S.estimates.push(SE); save(); view='smedit'; viewArg=SE.id; render(); }
+function smOpen(id){ SE=S.estimates.find(e=>e.id===id); if(!SE) return; SE.params={...smBlankParams(),...SE.params}; SMF=[]; NAVH.push({v:view,a:viewArg}); view='smedit'; viewArg=id; render(); }
+function smSave(){ if(!SE||!can('kp:edit')) return; SE.updated=Date.now(); const i=S.estimates.findIndex(e=>e.id===SE.id); if(i>=0) S.estimates[i]=SE; else S.estimates.push(SE); save(); }
+/* --- итоги --- */
+function smTotals(e){ const P=e.params, sum=sec=>e.rows.filter(r=>r.sec===sec).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
+  const eq=P.eqInclude?sum('eq'):0, mat=sum('mat'), work=sum('work'), base=eq+mat+work, over=Math.round(work*num(P.overhead)/100), disc=Math.round((base+over)*num(P.discount)/100), net=base+over-disc;
+  const vr=num(S.settings.vat)||12, vat=P.vatMode==='add'?Math.round(net*vr/100):P.vatMode==='in'?Math.round(net*vr/(100+vr)):0, tot=P.vatMode==='add'?net+vat:net;
+  return {eq,mat,work,over,disc,net,vat,vr,tot}; }
+/* --- цены оборудования: справочник товаров → каталог прайсов --- */
+function smPriceFor(name){ const n=String(name||'').trim().toLowerCase(); if(!n) return {p:0};
+  const it=S.items.find(i=>i.name.toLowerCase()===n)||S.items.find(i=>n.length>6&&(i.name.toLowerCase().includes(n)||n.includes(i.name.toLowerCase())));
+  if(it&&num(it.salePrice)) return {p:num(it.salePrice), src:'справочник: '+it.name};
+  const K=KAT(); if(!K) return {p:0};
+  let i=catByName(name); if(i>=0&&catPrice(K.items[i])) return {p:catPrice(K.items[i]), src:'каталог: '+K.items[i][2]};
+  const idx=catIndex(), ws=n.replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/).filter(w=>w.length>=3), model=ws.filter(w=>/\d/.test(w)&&/[a-z]/.test(w));
+  if(!ws.length) return {p:0}; let best=-1, bs=0;
+  K.items.forEach((r,j)=>{ if(!catPrice(r)) return; const s=idx[j]; let sc=0; ws.forEach(w=>{ if(s.includes(w)) sc+=model.includes(w)?3:1; }); if(sc>bs){ bs=sc; best=j; } });
+  /* без модели в названии цену не подбираем: «розетка двойная» в прайсе может оказаться чем угодно */
+  if(!model.length) return {p:0}; const key=model.slice().sort((x,y)=>y.length-x.length)[0];
+  return best>=0&&key.length>=5&&idx[best].includes(key)?{p:catPrice(K.items[best]), src:'каталог (похожее): '+K.items[best][2]}:{p:0}; }
+/* --- расчёт сметы по спецификации и нормам --- */
+function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i.name).trim()&&num(i.qty)>0), keep=e.rows.filter(r=>r.src==='manual'), rows=[];
+  const K=k=>KPW[k], W=(k,qty,note)=>{ if(!(qty>0)) return; const w=K(k); const ex=rows.find(r=>r.key===k); if(ex){ ex.qty=r2(num(ex.qty)+qty); return; } rows.push({sec:'work',key:k,name:w.n,unit:w.u,qty:r2(qty),price:kpPrice(k,w.p),note,src:'auto'}); };
+  const M=(k,qty,note)=>{ if(!(qty>0)) return; const m=SMM[k]; const ex=rows.find(r=>r.key===k); if(ex){ ex.qty=r2(num(ex.qty)+qty); return; } rows.push({sec:'mat',key:k,name:m.n,unit:m.u,qty:r2(qty),price:kpPrice(k,m.p),note,src:'auto'}); };
+  const lines={}, sys=new Set(); let mountQty=0, utpLines=0, allLines=0, cams=0;
+  items.forEach(i=>{ const k=SMK[i.kind]?i.kind:smKind(i.name), d=SMK[k], q=num(i.qty);
+    if(k==='cable'){ const t=smCabType(i.name); lines['given_'+t]=(lines['given_'+t]||0)+(/м|метр|m/i.test(i.unit||'м')?q:q*305); return; }
+    if(k==='conduit'){ e.spec.conduits.push({name:i.name,kind:/канал|лоток/i.test(i.name)?'tray':'gofra',meters:q}); i.kind='conduit_done'; return; }
+    if(d.sys) sys.add(d.sys);
+    if(P.eqInclude||k==='consumable'||k==='bracket'){ const pr=num(i.price)?{p:num(i.price),src:'из проекта'}:smPriceFor(i.name);
+      rows.push({sec:k==='consumable'?'mat':'eq', key:'eq', grp:SMSYS[d.sys]||'Оборудование', name:String(i.name).trim(), unit:i.unit||'шт', qty:q, price:pr.p, note:pr.src||'цена не найдена — укажите', src:'auto'}); }
+    if(d.w){ W(d.w,q); if(d.w!=='w_hdd'&&d.w!=='w_mon') mountQty+=q*kpPrice(d.w,K(d.w).p); }
+    if(d.line){ const n=q*(k==='outlet'?Math.max(1,num(i.ports)||1):1); lines[d.line]=(lines[d.line]||0)+n; allLines+=n; if(d.line==='utp') utpLines+=n; }
+    if(k==='camera'||k==='ptz') cams+=q; });
+  e.spec.items=e.spec.items.filter(i=>i.kind!=='conduit_done');
+  /* кабель: из проекта, иначе линии × средняя длина + запас */
+  const res=1+num(P.reserve)/100; let cableM=0;
+  const given=e.spec.cables.filter(c=>num(c.meters)>0);
+  given.forEach(c=>{ const t=SMK[c.kind]?c.kind:smCabType(c.name+' '+(c.kind||'')); lines['given_'+t]=(lines['given_'+t]||0)+num(c.meters); });
+  Object.keys(SMCAB).forEach(t=>{ const g=lines['given_'+t]; const m=g?Math.ceil(g*res):lines[t]?Math.ceil(lines[t]*num(P.avgRun)*res):0;
+    if(m){ M(SMCAB[t],m,g?`по проекту ${fq(g)} м + запас ${num(P.reserve)}%`:`${lines[t]} лин. × ${num(P.avgRun)} м + запас ${num(P.reserve)}%`); cableM+=m; } });
+  if(cableM){ W('w_cable',cableM,'вся длина кабеля'); }
+  const giv=e.spec.conduits.filter(c=>num(c.meters)>0); let gofra=giv.filter(c=>c.kind!=='tray').reduce((a,c)=>a+num(c.meters),0), tray=giv.filter(c=>c.kind==='tray').reduce((a,c)=>a+num(c.meters),0);
+  if(!giv.length){ if(P.mount==='gofra') gofra=Math.ceil(cableM*0.9); if(P.mount==='tray') tray=Math.ceil(cableM*0.6); }
+  const gr=giv.length?res:1; if(gofra){ M('m_gofra',Math.ceil(gofra*gr),giv.length?'по проекту':'≈90% трассы кабеля'); M('m_clip',Math.ceil(gofra*gr*2.5),'2–3 клипсы на метр'); }
+  if(tray){ M('m_tray',Math.ceil(tray*gr),giv.length?'по проекту':'≈60% трассы (кабели вместе)'); W('w_tray',Math.ceil(tray*gr)); }
+  if(utpLines){ M('m_rj',utpLines*2+Math.ceil(utpLines*0.1),'2 на линию + 10%'); W('w_test',utpLines,'каждая линия UTP'); M('m_pcord',utpLines,'по одному на линию в шкафу'); }
+  if(cams) M('m_box',cams,'по одной на камеру');
+  if(allLines) M('m_tie',1,'стяжки, дюбели, саморезы, маркировка');
+  if(allLines&&num(P.drill)>0&&P.wall!=='light') W('w_drill',Math.ceil(allLines*num(P.drill)),`оценка: ${num(P.drill)} прохода на линию`);
+  if(sys.has('cctv')) W('w_set_cctv',1); if(sys.has('scs')||sys.has('net')&&utpLines) W('w_set_scs',1); if(sys.has('acs')) W('w_set_acs',1);
+  if(num(P.height)>4&&num(P.coefH)>0){ const base=mountQty+cableM*kpPrice('w_cable',KPW.w_cable.p); rows.push({sec:'work',key:'w_high',name:KPW.w_high.n+` (${num(P.height)} м, +${num(P.coefH)}%)`,unit:'компл',qty:1,price:Math.round(base*num(P.coefH)/100),note:'от стоимости монтажа и прокладки',src:'auto'}); }
+  if(P.doc) W('w_doc',1);
+  e.rows=[...rows,...keep]; e.calcAt=Date.now(); smSave(); render();
+  const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast('Смета рассчитана'+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
+/* --- чтение файлов проекта --- */
+async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$|\.dxf$/i.test(f.name)){ toast(f.name+': чертёж DWG/DXF — сохраните из AutoCAD в PDF и загрузите PDF',1); continue; } SMF.push(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
+async function smRead(){
+  if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; render(); const tables=[], blocks=[], errs=[];
+  for(const f of SMF){ try{ if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ const t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
+      if(smAIok()) blocks.push(...await fileBlocks(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
+  try{
+    if(smAIok()&&blocks.length){ const r=await smAI(blocks); smApplySpec(r,'ai'); }
+    else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
+    else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/Word.',1);
+  }catch(er){ errs.push(er.message); }
+  SMBUSY=false; smSave(); render(); if(errs.length) toast(errs.join('; '),1); }
+function smFromTables(tables){ let n=0;
+  tables.forEach(({rows})=>{ let hi=rows.findIndex(r=>r.filter(c=>/наимен|оборудован|описание|name|кол-?во|количеств|ед\.? ?изм|цена|qty/i.test(String(c))).length>=2); if(hi<0) hi=rows.findIndex(r=>r.some(c=>/наимен|name/i.test(String(c)))); const H=hi>=0?rows[hi].map(c=>String(c).toLowerCase()):[];
+    const col=re=>H.findIndex(c=>re.test(c)); let cN=col(/наимен|оборудован|описание|name|марка/), cQ=col(/кол|qty|кол-во|количество/), cU=col(/ед|изм|unit/), cP=col(/цена|price|стоим/);
+    if(cN<0){ cN=0; } const body=rows.slice(hi+1);
+    if(cQ<0){ cQ=(body[0]||[]).findIndex((c,i)=>i!==cN&&/^\d+([.,]\d+)?$/.test(String(c).trim())); }
+    body.forEach(r=>{ const name=String(r[cN]??'').trim(), q=num(String(r[cQ]??'').replace(',','.').replace(/\s/g,'')); if(!name||!(q>0)||/^(итого|всего|итог|total)(?![а-яёa-z])/i.test(name)||/^\d+$/.test(name)) return;
+      SE.spec.items.push({name, qty:q, unit:cU>=0?String(r[cU]||'').trim()||'шт':'шт', kind:smKind(name), ports:smPorts(name,smKind(name)), price:cP>=0?num(String(r[cP]).replace(/\s/g,'').replace(',','.')):0}); n++; }); });
+  return n; }
+async function smAI(blocks){
+  const kinds=Object.keys(SMK).filter(k=>k!=='cable'&&k!=='conduit');
+  const tool={name:'spec',description:'Записать спецификацию проекта',input_schema:{type:'object',properties:{
+    object:{type:'string',description:'Название объекта и адрес, если указаны'}, systems:{type:'array',items:{type:'string',enum:Object.keys(SMSYS)}},
+    items:{type:'array',description:'Оборудование и изделия',items:{type:'object',properties:{name:{type:'string',description:'Наименование и модель как в проекте'},qty:{type:'number'},unit:{type:'string'},
+      kind:{type:'string',enum:kinds},ports:{type:'number',description:'Для розеток: число портов'},how:{type:'string',enum:['spec','counted'],description:'spec — из спецификации/таблицы, counted — посчитано по условным знакам на плане'}},required:['name','qty','kind']}},
+    cables:{type:'array',description:'Кабели, если в проекте указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:Object.keys(SMCAB)},meters:{type:'number'}},required:['name','meters']}},
+    conduits:{type:'array',description:'Гофра, кабель-канал, лоток, если указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:['gofra','tray']},meters:{type:'number'}},required:['name','meters']}},
+    params:{type:'object',properties:{height:{type:'number',description:'Высота монтажа, м'},wall:{type:'string',enum:['concrete','brick','light']},avgRun:{type:'number',description:'Средняя длина линии до шкафа, м, если можно оценить по масштабу плана'}}},
+    notes:{type:'array',items:{type:'string'},description:'Что важно для монтажника'}, questions:{type:'array',items:{type:'string'},description:'Чего не хватает в проекте для точной сметы'}},required:['items']}};
+  const resp=await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:`Ты инженер-сметчик слаботочных систем (видеонаблюдение, СКС, Wi-Fi, СКУД, домофония, ОПС) в Узбекистане. Тебе дают проект: спецификации, планы этажей с условными обозначениями, структурные схемы, кабельные журналы.
+Составь спецификацию для сметы монтажа. Правила:
+- Если есть таблица спецификации — бери позиции и количества из неё (how=spec).
+- Если таблицы нет — посчитай условные знаки на планах по легенде (how=counted) и напиши в notes, что количество посчитано по плану.
+- Кабели и гофру добавляй в cables/conduits, только если длина указана в проекте. Не придумывай длины.
+- Ничего не выдумывай: чего нет в проекте — укажи в questions.
+- Модели и названия пиши как в проекте. Итоговые строки не включай.
+Ответь вызовом инструмента spec.`,tools:[tool],messages:[{role:'user',content:[...blocks,{type:'text',text:'Составь спецификацию для сметы монтажа по этому проекту.'}]}]})});
+  if(resp.status===401){ authLost(); throw new Error('нужно войти заново'); }
+  const r=await resp.json().catch(()=>({error:'непонятный ответ сервера'})); if(!resp.ok) throw new Error(r.error||'ошибка ИИ');
+  const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u) throw new Error('ИИ не вернул спецификацию'); return u.input; }
+function smApplySpec(x){ const e=SE;
+  (x.items||[]).forEach(i=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return; e.spec.items.push({name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how}); });
+  (x.cables||[]).forEach(c=>num(c.meters)>0&&e.spec.cables.push({name:c.name||'',kind:SMCAB[c.kind]?c.kind:smCabType(c.name),meters:num(c.meters)}));
+  (x.conduits||[]).forEach(c=>num(c.meters)>0&&e.spec.conduits.push({name:c.name||'',kind:c.kind==='tray'?'tray':'gofra',meters:num(c.meters)}));
+  const p=x.params||{}; if(num(p.height)) e.params.height=num(p.height); if(['concrete','brick','light'].includes(p.wall)) e.params.wall=p.wall; if(num(p.avgRun)) e.params.avgRun=num(p.avgRun);
+  if(x.object&&!e.object) e.object=String(x.object); e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])]; e.questions=[...new Set([...(e.questions||[]),...(x.questions||[])])];
+  toast(`ИИ-агент нашёл позиций: ${(x.items||[]).length}. Проверьте спецификацию и нажмите «Рассчитать смету»`); }
+/* --- экраны --- */
+function vSmList(){ const L=S.estimates.slice().sort((a,b)=>(b.created||0)-(a.created||0));
+  return `<h1>Сметы на монтаж</h1><p class="hint">Загрузите файлы проекта (PDF, планы, спецификацию Excel/Word) — программа найдёт оборудование и посчитает работы, кабель, материалы и итог. Цены работ и материалов — ваши: поправьте один раз, программа запомнит.</p>
+   <div class="bar">${can('kp:edit')?`<button class="pri" onclick="smNew()">+ Новая смета из файлов проекта</button>`:''}</div>
+   <div class="tw"><table><thead><tr><th>№</th><th>Дата</th><th>Заказчик</th><th>Объект</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${L.map(e=>`<tr class="clk" onclick="smOpen('${e.id}')"><td>${esc(e.number)}</td><td>${fd(e.date)}</td><td>${esc(cus(e.customerId)?.name||'—')}</td><td>${esc(e.object||e.title)}</td><td class="n">${fmt(smTotals({...e,params:{...smBlankParams(),...e.params}}).tot,0)}</td>
+     <td onclick="event.stopPropagation()">${can('kp:del')?`<button class="sm del" onclick="if(confirm('Удалить смету ${esc(e.number)}?')){S.estimates=S.estimates.filter(x=>x.id!=='${e.id}');save();render()}">✕</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Смет пока нет</td></tr>'}</tbody></table></div>`; }
+function smSet(path,v){ const [a,b]=path.split('.'); if(b) SE[a][b]=v; else SE[a]=v; smSave(); }
+function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===viewArg)); if(!e) return '<h1>Смета не найдена</h1>';
+  smAIload(); e.params={...smBlankParams(),...e.params}; const P=e.params, ro=!can('kp:edit'), T=smTotals(e), kOpts=sel=>Object.entries(SMK).map(([k,d])=>`<option value="${k}" ${k===sel?'selected':''}>${d.n}</option>`).join('');
+  const pin=(k,lab,step)=>`<label class="f">${lab}<input type="number" step="${step||1}" value="${esc(P[k])}" onchange="SE.params.${k}=num(this.value);smSave()"></label>`;
+  let h=`<h1>Смета ${esc(e.number)}</h1><div class="card"><div class="grid">
+    <label class="f">Заказчик<select onchange="smSet('customerId',this.value)"><option value="">—</option>${opts(S.customers,e.customerId)}</select></label>
+    <label class="f">Объект, адрес<input value="${esc(e.object)}" onchange="smSet('object',this.value)"></label>
+    <label class="f">Наименование работ<input value="${esc(e.title)}" onchange="smSet('title',this.value)"></label>
+    <label class="f">Дата<input type="date" value="${e.date}" onchange="smSet('date',this.value)"></label></div></div>
+   <h2>1. Файлы проекта</h2><div class="card" id="smDrop" ondragover="event.preventDefault()" ondrop="event.preventDefault();smAddFiles(event.dataTransfer.files)">
+    <p class="hint">PDF проекта, планы этажей (PDF/фото), спецификация Excel или Word, кабельный журнал. Чертежи AutoCAD сохраните в PDF. Можно перетащить файлы сюда.</p>
+    <div class="bar"><button onclick="$('#smFile').click()">📎 Добавить файлы</button><input type="file" id="smFile" multiple hidden accept=".pdf,.xlsx,.csv,.docx,.txt,.png,.jpg,.jpeg,.webp,.dwg,.dxf" onchange="smAddFiles(this.files);this.value=''">
+     <button class="pri" ${SMBUSY||!SMF.length||ro?'disabled':''} onclick="smRead()">${SMBUSY?'⏳ Читаю проект…':'🤖 Распознать проект'}</button>
+     <span class="mut">${SMF.length?SMF.map(f=>esc(f.name)).join(', '):e.files.length?'Ранее: '+e.files.map(esc).join(', ')+' (файлы не хранятся — добавьте снова, чтобы перечитать)':'Файлы не выбраны'}</span></div>
+    ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен — сейчас читаются только таблицы Excel/Word. Ключ ИИ задаётся в Настройках сервера.':'В локальном режиме читаются только таблицы Excel/Word; PDF и планы читает ИИ-агент в сетевом режиме.'}</p>`:''}
+    ${(e.notes||[]).length?`<div class="hint"><b>Заметки по проекту:</b><br>${e.notes.map(esc).join('<br>')}</div>`:''}
+    ${(e.questions||[]).length?`<div class="warnbox"><b>Уточнить у заказчика:</b><br>${e.questions.map(q=>'• '+esc(q)).join('<br>')}</div>`:''}</div>
+   <h2>2. Спецификация оборудования</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:190px">Вид (для работ)</th><th style="width:90px">Кол-во</th><th style="width:80px">Ед.</th><th style="width:70px">Портов</th><th></th></tr></thead><tbody>
+    ${e.spec.items.map((i,n)=>`<tr><td>${n+1}${i.how==='counted'?' <span title="посчитано ИИ по плану — проверьте">👁</span>':''}</td><td><input value="${esc(i.name)}" onchange="SE.spec.items[${n}].name=this.value;smSave()"></td><td><select onchange="SE.spec.items[${n}].kind=this.value;smSave();render()">${kOpts(i.kind)}</select></td>
+      <td><input class="num" value="${esc(i.qty)}" onchange="SE.spec.items[${n}].qty=num(this.value);smSave()"></td><td><input value="${esc(i.unit||'шт')}" onchange="SE.spec.items[${n}].unit=this.value;smSave()"></td>
+      <td>${i.kind==='outlet'?`<input class="num" value="${esc(i.ports||1)}" onchange="SE.spec.items[${n}].ports=num(this.value);smSave()">`:''}</td><td><button class="sm del" onclick="SE.spec.items.splice(${n},1);smSave();render()">✕</button></td></tr>`).join('')||'<tr><td colspan="7" class="mut">Пусто — распознайте проект или добавьте строки вручную</td></tr>'}</tbody></table></div>
+    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
+    ${e.spec.cables.length||e.spec.conduits.length?`<p class="hint"><b>Длины из проекта:</b> ${[...e.spec.cables.map(c=>esc(c.name||SMM[SMCAB[c.kind]]?.n)+' — '+fq(c.meters)+' м'),...e.spec.conduits.map(c=>esc(c.name||'')+' — '+fq(c.meters)+' м')].join('; ')} <button class="sm" onclick="SE.spec.cables=[];SE.spec.conduits=[];smSave();render()">убрать</button></p>`:''}
+    <h3>Условия монтажа</h3><div class="grid">${pin('avgRun','Средняя длина линии до шкафа, м')}${pin('reserve','Запас кабеля, %')}
+     <label class="f">Прокладка<select onchange="SE.params.mount=this.value;smSave()">${[['gofra','В гофре'],['tray','В кабель-канале'],['open','Открыто, на клипсах / за потолком']].map(([k,t])=>`<option value="${k}" ${P.mount===k?'selected':''}>${t}</option>`).join('')}</select></label>
+     <label class="f">Стены<select onchange="SE.params.wall=this.value;smSave()">${[['brick','Кирпич'],['concrete','Бетон'],['light','Гипсокартон / лёгкие']].map(([k,t])=>`<option value="${k}" ${P.wall===k?'selected':''}>${t}</option>`).join('')}</select></label>
+     ${pin('height','Высота монтажа, м',0.5)}${pin('coefH','Надбавка за высоту > 4 м, %')}${pin('drill','Проходов в стенах на линию',0.1)}
+     <label class="chk" style="align-self:end"><input type="checkbox" ${P.doc?'checked':''} onchange="SE.params.doc=this.checked;smSave()"> Исполнительная документация</label>
+     <label class="chk" style="align-self:end"><input type="checkbox" ${P.eqInclude?'checked':''} onchange="SE.params.eqInclude=this.checked;smSave()"> Включить оборудование в смету</label></div>
+    <div class="bar"><span class="sp"></span><button class="pri" ${ro||!e.spec.items.length?'disabled':''} onclick="${e.rows.some(r=>r.src==='auto')?"if(confirm('Пересчитать? Ручные правки количества в рассчитанных строках сбросятся, строки, добавленные вручную, останутся.'))smCalc()":'smCalc()'}">🧮 Рассчитать смету</button></div></div>`;
+  if(e.rows.length){
+    const sec=(s,t)=>{ const R=e.rows.map((r,i)=>[r,i]).filter(([r])=>r.sec===s); if(!R.length) return ''; const sum=R.reduce((a,[r])=>a+num(r.qty)*num(r.price),0);
+      return `<tr class="grp"><td colspan="7"><b>${t}</b>${s==='eq'&&!P.eqInclude?' <span class="mut">(не входит в итог)</span>':''}</td></tr>`+R.map(([r,i],n)=>`<tr${s==='eq'&&!num(r.price)?' style="background:#fff7ed"':''}><td>${n+1}</td>
+        <td><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
+        <td><input class="num" value="${esc(r.qty)}" onchange="SE.rows[${i}].qty=num(this.value);smSave();render()"></td><td style="white-space:nowrap"><input class="num" style="width:${s==='eq'?'100px':'100%'}" value="${esc(r.price)}" onchange="smPrice(${i},this.value)">${s==='eq'?`<button class="sm" title="Подобрать цену в каталоге" onclick="smPick(${i})">🔍</button>`:''}</td><td class="n">${fmt(num(r.qty)*num(r.price),0)}</td>
+        <td><button class="sm del" onclick="SE.rows.splice(${i},1);smSave();render()">✕</button></td></tr>`).join('')+`<tr><td></td><td colspan="4" class="mut">Итого: ${t.toLowerCase()}</td><td class="n"><b>${fmt(sum,0)}</b></td><td></td></tr>`; };
+    h+=`<h2>3. Смета</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th>Ед.</th><th style="width:100px">Кол-во</th><th style="width:130px">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
+      ${sec('eq','Оборудование')}${sec('mat','Материалы')}${sec('work','Монтажные и пусконаладочные работы')}</tbody></table></div>
+      <div class="bar" style="margin-top:6px">${[['eq','+ Оборудование'],['mat','+ Материал'],['work','+ Работа']].map(([s,t])=>`<button onclick="SE.rows.push({sec:'${s}',name:'',unit:'${s==='work'?'усл':'шт'}',qty:1,price:0,src:'manual'});smSave();render()">${t}</button>`).join('')}</div>
+      <div class="grid" style="margin-top:8px">${pin('overhead','Накладные и транспортные, % от работ')}${pin('discount','Скидка, %')}
+       <label class="f">НДС<select onchange="SE.params.vatMode=this.value;smSave();render()">${[['none','Без НДС'],['in',`В том числе ${T.vr}%`],['add',`Сверху ${T.vr}%`]].map(([k,t])=>`<option value="${k}" ${P.vatMode===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
+      <table style="max-width:460px;margin-left:auto"><tbody>${P.eqInclude?`<tr><td>Оборудование</td><td class="n">${fmt(T.eq,0)}</td></tr>`:''}<tr><td>Материалы</td><td class="n">${fmt(T.mat,0)}</td></tr><tr><td>Работы</td><td class="n">${fmt(T.work,0)}</td></tr>
+       ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
+       ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
+      <div class="bar"><span class="sp"></span><button onclick="smCsv()">Excel</button><button onclick="smPrint()">🖨 Печать сметы</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
+  return h; }
+function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
+function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog.js не найден',1); const r=SE.rows[i];
+  q=q??String(r.name).toLowerCase().replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/).filter(w=>w.length>=3&&!/^(для|под|шт)$/.test(w)).slice(0,4).join(' ');
+  const ws=q.toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), idx=catIndex(), hit=[];
+  K.items.forEach((x,j)=>{ if(!catPrice(x)) return; const sc=ws.filter(w=>idx[j].includes(w)).length; if(sc>=Math.max(1,Math.ceil(ws.length*0.6))) hit.push([sc,j]); });
+  hit.sort((a,b)=>b[0]-a[0]||catPrice(K.items[a[1]])-catPrice(K.items[b[1]]));
+  openDlg('Цена из каталога: '+r.name, `<div class="bar"><input id="smPq" value="${esc(q)}" style="flex:1" onkeydown="if(event.key==='Enter')smPick(${i},this.value)"><button onclick="smPick(${i},$('#smPq').value)">Найти</button></div>
+   <div class="tw" style="max-height:55vh"><table><tbody>${hit.slice(0,25).map(([,j])=>{ const x=K.items[j]; return `<tr class="clk" onclick="smPickSet(${i},${j})"><td>${esc(x[2])}<div class="mut" style="font-size:11px">${esc(K.cats[x[1]])} · ${esc(x[0])}</div></td><td class="n">${fmt(catPrice(x),0)}</td></tr>`; }).join('')||'<tr><td class="mut">Ничего не найдено — измените слова поиска</td></tr>'}</tbody></table></div>`,'<button onclick="closeDlg()">Закрыть</button>'); }
+function smPickSet(i,j){ const x=KAT().items[j], r=SE.rows[i]; r.price=catPrice(x); r.note='каталог: '+x[2]; closeDlg(); smSave(); render(); }
+const SMSEC = {eq:'Оборудование', mat:'Материалы', work:'Монтажные и пусконаладочные работы'};
+function smCsv(){ const e=SE, T=smTotals(e), q=s=>'"'+String(s??'').replace(/"/g,'""')+'"', L=[['№','Наименование','Ед.','Кол-во','Цена','Сумма'].map(q).join(';')];
+  Object.entries(SMSEC).forEach(([s,t])=>{ const R=e.rows.filter(r=>r.sec===s); if(!R.length||s==='eq'&&!e.params.eqInclude) return; L.push(q(t)); R.forEach((r,n)=>L.push([n+1,r.name,r.unit,fq(r.qty),num(r.price),num(r.qty)*num(r.price)].map(q).join(';'))); });
+  L.push(['','ИТОГО','','','',T.tot].map(q).join(';')); download('\ufeff'+L.join('\r\n'),`Smeta_${e.number}.csv`,'text/csv'); }
+function smPrint(){ const e=SE, P=e.params, T=smTotals(e), s=S.settings, c=cus(e.customerId);
+  const body=Object.entries(SMSEC).map(([k,t])=>{ const R=e.rows.filter(r=>r.sec===k); if(!R.length||k==='eq'&&!P.eqInclude) return ''; const sum=R.reduce((a,r)=>a+num(r.qty)*num(r.price),0);
+    return `<tr><td colspan="6"><b>${t}</b></td></tr>`+R.map((r,n)=>`<tr><td>${n+1}</td><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td class="n">${fq(r.qty)}</td><td class="n">${fmt(r.price)}</td><td class="n">${fmt(num(r.qty)*num(r.price))}</td></tr>`).join('')+`<tr><td></td><td colspan="4"><i>Итого: ${t.toLowerCase()}</i></td><td class="n"><b>${fmt(sum)}</b></td></tr>`; }).join('');
+  printHTML('Смета '+e.number, `<h2>ЛОКАЛЬНАЯ СМЕТА № ${esc(e.number)}</h2><p style="text-align:center">на ${esc(e.title)}${e.object?'<br>Объект: <b>'+esc(e.object)+'</b>':''}<br>от ${fd(e.date)}</p>
+   <table style="border:0">${reqBlock({...s,name:s.company},'Исполнитель')}${c?reqBlock(c,'Заказчик'):''}</table>
+   <table><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>${body}
+    ${T.over?`<tr><td colspan="5">Накладные и транспортные расходы ${num(P.overhead)}% от работ</td><td class="n">${fmt(T.over)}</td></tr>`:''}${T.disc?`<tr><td colspan="5">Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc)}</td></tr>`:''}
+    ${P.vatMode==='add'?`<tr><td colspan="5">НДС ${T.vr}%</td><td class="n">${fmt(T.vat)}</td></tr>`:''}<tr><td colspan="5"><b>ВСЕГО по смете${P.vatMode==='in'?`, в т.ч. НДС ${T.vr}% — ${fmt(T.vat)}`:P.vatMode==='none'?' (без НДС)':''}</b></td><td class="n"><b>${fmt(T.tot)}</b></td></tr></table>
+   <p>Всего по смете: <b>${esc(words(T.tot))}</b>.</p>${(e.questions||[]).length?`<p style="font-size:11px">Смета предварительная: требует уточнения — ${e.questions.map(esc).join('; ')}.</p>`:''}
+   <div class="sig"><div>Составил: ${esc(s.company||'')}<br><br>${esc(ME?.name||s.director||'')} ____________</div><div>Согласовано: ${esc(c?.name||'Заказчик')}<br><br>____________</div></div>`); }
+function smToKp(){ const e=SE, s=S.settings, d=today(), sy=new Set(e.rows.filter(r=>r.sec==='eq').map(r=>r.grp));
+  const dir=sy.size>1?'combo':sy.has(SMSYS.cctv)?'cctv':sy.has(SMSYS.acs)?'acs':sy.size?'scs':'combo';
+  const q={id:uid(), created:Date.now(), number:kpNum(d), date:d, valid:s.kpValid||14, dir, theme:kpPick.theme, title:e.title||KP_DIRS[dir].t, customerId:e.customerId||'', cusName:'', contact:'',
+    vatMode:'none', warranty:s.kpWarranty||12, delivery:s.kpDelivery||'со склада, 1–2 дня', pay:s.kpPay||'100% предоплата', intro:e.object?'Объект: '+e.object+'. Расчёт по смете № '+e.number+'.':'Расчёт по смете № '+e.number+'.', status:'draft',
+    kpis:[{},{}], stages:(KP_STAGES[dir]||KP_STAGES.blank).map(([t,x])=>({t,d:x})), plan:blankPlan(), showPlan:false, authorId:curUser(), fromEstimate:e.id,
+    eq:[...(e.params.eqInclude?e.rows.filter(r=>r.sec==='eq').map(r=>({grp:r.grp||'Оборудование',name:r.name,unit:r.unit,qty:num(r.qty),price:num(r.price)})):[]),
+        ...e.rows.filter(r=>r.sec==='mat').map(r=>({grp:'Монтажные материалы',name:r.name,unit:r.unit,qty:num(r.qty),price:num(r.price)}))],
+    works:e.rows.filter(r=>r.sec==='work').map(r=>({key:r.key&&r.key!=='eq'?r.key:undefined,name:r.name,desc:KPW[r.key]?.d||'',unit:r.unit,qty:num(r.qty),price:num(r.price)})), opt:[]};
+  const T=smTotals(e); if(T.over) q.works.push({name:`Накладные и транспортные расходы ${num(e.params.overhead)}%`,unit:'компл',qty:1,price:T.over});
+  S.quotes.push(q); save(); toast('КП создано из сметы'); kpOpen(q.id); }
 
 /* ============================================================
    СТАРТ
