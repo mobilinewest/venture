@@ -12,6 +12,7 @@ import argparse
 import os
 import sys
 import urllib.request
+import urllib.error
 import hashlib
 import hmac
 import secrets
@@ -727,7 +728,7 @@ def ai_call(store, user, body):
     if not st["sdk"]:
         return 503, {"error": "На сервере не установлена библиотека anthropic. Выполните: pip install anthropic"}
     if not st["hasKey"]:
-        return 503, {"error": "Не задан ключ Claude API. Администратор вводит его в Настройках → Чат-помощник."}
+        return 503, {"error": "Не задан ключ Claude API. Администратор вводит его в Настройках → ИИ-агент."}
     if not st["enabled"]:
         return 503, {"error": "Помощник отключён администратором."}
     now = time.time()
@@ -738,6 +739,12 @@ def ai_call(store, user, body):
     messages, tools, system = body.get("messages"), body.get("tools") or [], str(body.get("system") or "")
     if not isinstance(messages, list) or not messages:
         return 400, {"error": "Пустой запрос"}
+    tc = body.get("tool_choice")
+    extra = {"tool_choice": tc} if isinstance(tc, dict) and tc.get("type") in ("auto", "any", "tool") else {}
+    return ai_raw(store, st, system, tools, messages, extra)
+
+
+def ai_raw(store, st, system, tools, messages, extra=None):
     import anthropic  # noqa: PLC0415
     cfg = store.meta("ai", {}) or {}
     client = anthropic.Anthropic(api_key=cfg.get("key")) if cfg.get("key") else anthropic.Anthropic()
@@ -752,6 +759,7 @@ def ai_call(store, user, body):
             cache_control={"type": "ephemeral"},          # кэш неизменной части (инструкции и инструменты)
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",                          # при отказе модели запрос продолжит запасная модель
+            **(extra or {}),
         )
     except anthropic.AuthenticationError:
         return 502, {"error": "Ключ Claude API неверный или отозван. Проверьте его в настройках."}
@@ -774,6 +782,454 @@ def ai_call(store, user, body):
         "usage": {"in": usage.input_tokens, "out": usage.output_tokens,
                   "cache": getattr(usage, "cache_read_input_tokens", 0) or 0},
     }
+
+
+# ======================= Telegram-бот (@MobilineWestAI_bot) =======================
+# Токен бота хранится только в базе сервера (вводит администратор в Настройках). Сотрудник привязывает свой
+# Telegram одноразовым кодом из «Моего профиля»; бот отвечает с правами этого сотрудника.
+TG_DEFAULT_BOT = "MobilineWestAI_bot"
+TG = {"me": None, "tok": None, "error": None, "ok": None}
+TG_CODES = {}          # код -> (id пользователя, срок)
+TG_HIST = {}           # chat_id -> последние реплики для ИИ
+TG_LOCK = threading.Lock()
+
+
+def tg_cfg(store):
+    return store.meta("tg", {}) or {}
+
+
+def tg_token(store):
+    return tg_cfg(store).get("token") or ""
+
+
+def tg_req(store, method, params=None, timeout=30):
+    base = (os.environ.get("TG_API_BASE") or "https://api.telegram.org").rstrip("/")
+    req = urllib.request.Request(f"{base}/bot{tg_token(store)}/{method}", data=json.dumps(params or {}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            res = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            res = json.loads(e.read())
+        except Exception:  # noqa: BLE001
+            res = {"ok": False, "description": f"HTTP {e.code}"}
+    if not res.get("ok"):
+        d = str(res.get("description") or "ошибка Telegram")
+        if "Unauthorized" in d or "Not Found" in d:
+            d = "Telegram не принял токен бота — проверьте его в Настройках"
+        raise RuntimeError(d)
+    return res.get("result")
+
+
+def tg_send(store, chat_id, text):
+    text = str(text or "").strip() or "—"
+    while text:
+        part, text = text[:4000], text[4000:]
+        try:
+            tg_req(store, "sendMessage", {"chat_id": chat_id, "text": part, "disable_web_page_preview": True}, timeout=20)
+        except Exception as e:  # noqa: BLE001
+            log("tg send:", e); return
+
+
+def tg_links(store):
+    return store.meta("tg_links", {}) or {}
+
+
+def tg_user(store, uid):
+    with store.lock:
+        r = store.db.execute("SELECT id, login, name, role, emp_id, active FROM users WHERE id=?", (uid,)).fetchone()
+    return store._user_row(r) if r else None
+
+
+def tg_status(store, me):
+    cfg, links = tg_cfg(store), tg_links(store)
+    mine = next((v for v in links.values() if v.get("uid") == me["id"]), None)
+    out = {"configured": bool(cfg.get("token")), "enabled": cfg.get("enabled", True) is not False,
+           "bot": (TG["me"] or {}).get("username") or cfg.get("bot") or TG_DEFAULT_BOT,
+           "linked": bool(mine), "tgName": (mine or {}).get("name", ""), "notify": bool((mine or {}).get("notify"))}
+    if "set:server" in store.perms(me["role"]):
+        out.update(error=TG["error"], lastOk=TG["ok"], linkedCount=len(links), online=bool(TG["me"]) and not TG["error"])
+    return out
+
+
+def tg_link_code(me):
+    with TG_LOCK:
+        now = time.time()
+        for k in [k for k, v in TG_CODES.items() if v[1] < now or v[0] == me["id"]]:
+            TG_CODES.pop(k, None)
+        code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(6))
+        TG_CODES[code] = (me["id"], now + 600)
+        return code
+
+
+# ---------- расчёты (как в программе: долги, остатки) ----------
+DOC_SIDE = {"receipt": "sup", "return": "sup", "payment": "sup", "refund": "sup", "opening": "sup", "service": "cus",
+            "sale": "cus", "creturn": "cus", "cpay": "cus", "copening": "cus"}
+DOC_NAME = {"receipt": "Поступление", "return": "Возврат поставщику", "payment": "Оплата поставщику", "refund": "Возврат денег от пост.",
+            "opening": "Нач. сальдо пост.", "service": "Заказ-наряд", "sale": "Реализация", "creturn": "Возврат от покупателя",
+            "cpay": "Оплата от покупателя", "copening": "Нач. долг покупателя", "defect": "Акт о браке", "writeoff": "Списание",
+            "transfer": "Перемещение", "stockopen": "Нач. остатки"}
+MONEY_DOCS = {"payment", "refund", "opening", "cpay", "copening"}
+PRICED_DOCS = {"receipt", "return", "sale", "creturn", "stockopen"}
+
+
+def r2(x):
+    return round((x or 0) + 0.0, 2)
+
+
+def doc_total(d, vat_def):
+    k = num(d.get("rate")) or 1
+    if d.get("type") in MONEY_DOCS:
+        return r2(num(d.get("amount")) * k)
+    if d.get("type") == "service":
+        lines = [(w.get("qty"), w.get("price")) for w in d.get("works") or []] + \
+                [(m.get("qty"), m.get("price")) for m in d.get("materials") or [] if num(m.get("price")) > 0]
+    elif d.get("type") in PRICED_DOCS:
+        lines = [(l.get("qty"), l.get("price")) for l in d.get("lines") or []]
+    else:
+        return 0.0
+    rate = num(d.get("vatRate") if d.get("vatRate") is not None else vat_def)
+    mode = "none" if d.get("type") == "stockopen" else (d.get("vatMode") or "incl")
+    tot = 0.0
+    for q, p in lines:
+        base = r2(num(q) * num(p))
+        tot += r2(base + r2(base * rate / 100)) if mode == "excl" else base
+    return r2(tot * k)
+
+
+def doc_effect(d, vat_def):
+    t = d.get("type")
+    if t not in DOC_SIDE or (t == "service" and d.get("status") not in ("done", "issued")):
+        return 0.0
+    v = doc_total(d, vat_def)
+    if t in ("receipt", "refund", "sale", "service"):
+        return v
+    if t in ("return", "payment", "creturn", "cpay"):
+        return -v
+    return -v if d.get("dir") == "advance" else v
+
+
+def bot_data(store):
+    a = store.all()["data"]
+    st = store.settings()
+    docs = sorted(a.get("docs") or [], key=lambda d: (str(d.get("date") or ""), d.get("created") or 0))
+    return a, docs, num(st.get("vat") if st.get("vat") is not None else 12), st
+
+
+def bot_debtors(store, query="", min_days=0, limit=15):
+    a, docs, vat, _ = bot_data(store)
+    today_s = datetime.now().strftime("%Y-%m-%d")
+    by = {}
+    for d in docs:
+        if DOC_SIDE.get(d.get("type")) != "cus" or str(d.get("date") or "") > today_s:
+            continue
+        e = doc_effect(d, vat)
+        if not e:
+            continue
+        x = by.setdefault(d.get("customerId"), {"ch": [], "cr": 0.0, "last_pay": None})
+        if e > 0:
+            x["ch"].append([d.get("date"), e])
+        else:
+            x["cr"] += -e
+        if d.get("type") == "cpay":
+            x["last_pay"] = d.get("date")
+    names = {c["id"]: c for c in a.get("customers") or []}
+    q = query.strip().lower()
+    out = []
+    for cid, x in by.items():
+        c = names.get(cid)
+        if not c or (q and q not in str(c.get("name", "")).lower() and q not in str(c.get("inn", ""))):
+            continue
+        cr = x["cr"]; total = 0.0; oldest = None
+        for ch in x["ch"]:
+            used = min(ch[1], cr); ch[1] -= used; cr -= used
+            if ch[1] > 0.005:
+                total += ch[1]; oldest = oldest or ch[0]
+        if total < 0.01 and not q:
+            continue
+        days = (datetime.now() - datetime.strptime(oldest, "%Y-%m-%d")).days if oldest else 0
+        if min_days and days < min_days:
+            continue
+        out.append({"customer": c.get("name"), "debt": r2(total), "oldest": oldest, "days": days, "prepaid": r2(cr) or None, "last_payment": x["last_pay"]})
+    out.sort(key=lambda r: -r["debt"])
+    return out[:limit], r2(sum(r["debt"] for r in out)), len(out)
+
+
+def bot_stock(store, query="", limit=25):
+    a, docs, _, _ = bot_data(store)
+    st = {}
+    for d in docs:
+        t = d.get("type")
+        lines = d.get("materials") if t == "service" else d.get("lines")
+        if t == "service" and d.get("status") not in ("done", "issued"):
+            continue
+        for l in lines or []:
+            iid = l.get("itemId")
+            if not iid:
+                continue
+            q = num(l.get("qty")); s = st.setdefault(iid, [0.0, 0.0])
+            if t in ("receipt", "stockopen", "creturn"): s[0] += q
+            elif t == "return": s[1 if d.get("fromDefect") else 0] -= q
+            elif t in ("writeoff", "sale", "service"): s[0] -= q
+            elif t == "defect": s[0] -= q; s[1] += q
+    q = query.strip().lower()
+    out = []
+    for it in a.get("items") or []:
+        g, b = st.get(it["id"], [0.0, 0.0])
+        if q and q not in (str(it.get("name", "")) + " " + str(it.get("sku", ""))).lower():
+            continue
+        if not q and abs(g) < 1e-9 and abs(b) < 1e-9:
+            continue
+        out.append({"item": it.get("name"), "unit": it.get("unit") or "шт", "good": round(g, 3), "defect": round(b, 3) or None})
+    out.sort(key=lambda r: str(r["item"]).lower())
+    return out[:limit], len(out)
+
+
+def bot_docs(store, type_="", query="", limit=10):
+    a, docs, vat, _ = bot_data(store)
+    cus = {c["id"]: c.get("name") for c in a.get("customers") or []}
+    sup = {c["id"]: c.get("name") for c in a.get("suppliers") or []}
+    q = query.strip().lower(); out = []
+    for d in reversed(docs):
+        if type_ and d.get("type") != type_:
+            continue
+        party = cus.get(d.get("customerId")) or sup.get(d.get("supplierId")) or ""
+        if q and q not in (party + " " + str(d.get("number")) + " " + str(d.get("comment") or "")).lower():
+            continue
+        out.append({"date": d.get("date"), "doc": f"{DOC_NAME.get(d.get('type'), d.get('type'))} {d.get('number')}", "party": party,
+                    "total": doc_total(d, vat) or None, "status": d.get("status")})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def bot_summary(store, day=None):
+    a, docs, vat, _ = bot_data(store)
+    day = day or datetime.now().strftime("%Y-%m-%d")
+    paid = sold = 0.0; n = 0
+    for d in docs:
+        if d.get("date") != day:
+            continue
+        n += 1
+        if d.get("type") == "cpay": paid += doc_total(d, vat)
+        if d.get("type") in ("sale", "service") and doc_effect(d, vat) > 0: sold += doc_effect(d, vat)
+    top, total, cnt = bot_debtors(store, limit=5)
+    over = [r for r in bot_debtors(store, min_days=30, limit=1000)[0]]
+    jobs = sum(1 for d in docs if d.get("type") == "service" and d.get("status") in ("accepted", "work"))
+    return {"date": day, "documents": n, "customer_payments": r2(paid), "sales_and_jobs": r2(sold), "total_receivable": total,
+            "debtors": cnt, "overdue_30_count": len(over), "overdue_30_sum": r2(sum(r["debt"] for r in over)), "open_jobs": jobs, "top_debtors": top}
+
+
+def money(x):
+    return f"{x:,.0f}".replace(",", " ")
+
+
+def fdate(s):
+    return ".".join(reversed(str(s or "").split("-"))) if s else ""
+
+
+TG_HELP = ("Команды:\n/dolg — должники (или /dolg название — долг одного клиента)\n/ostatki — остатки (или /ostatki запрос)\n"
+           "/docs — последние документы\n/svodka — сводка за сегодня\n/notify — утренняя сводка вкл/выкл\n/unlink — отвязать аккаунт\n\n"
+           "Можно просто написать вопрос обычными словами — ответит ИИ-агент.")
+
+
+def tg_handle(store, msg):
+    chat = msg.get("chat") or {}
+    cid = str(chat.get("id") or "")
+    if not cid or chat.get("type") != "private":
+        return
+    text = str(msg.get("text") or msg.get("caption") or "").strip()
+    links = tg_links(store)
+    link = links.get(cid)
+    cmd, _, arg = text.partition(" ")
+    cmd = cmd.split("@")[0].lower()
+    code = (arg if cmd == "/start" else text).strip().upper()
+    if code and len(code) == 6 and code in TG_CODES:
+        with TG_LOCK:
+            uid, exp = TG_CODES.pop(code)
+        u = tg_user(store, uid)
+        if exp < time.time() or not u or not u["active"]:
+            return tg_send(store, cid, "Код устарел. Получите новый в программе: Мой профиль → Telegram.")
+        links = {k: v for k, v in tg_links(store).items() if v.get("uid") != uid}
+        frm = msg.get("from") or {}
+        links[cid] = {"uid": uid, "name": " ".join(x for x in (frm.get("first_name"), frm.get("last_name")) if x) or frm.get("username") or "",
+                      "since": time.time(), "notify": True}
+        store.set_meta("tg_links", links)
+        return tg_send(store, cid, f"Готово! Вы вошли как {u['name']} ({u['login']}).\n\n{TG_HELP}")
+    u = tg_user(store, link["uid"]) if link else None
+    if not u or not u["active"]:
+        return tg_send(store, cid, "Здравствуйте! Это бот программы учёта Mobiline West.\nЧтобы пользоваться им, привяжите аккаунт: "
+                                   "в программе откройте «Мой профиль» → «Telegram» → «Привязать» и отправьте сюда полученный код.")
+    perms = store.perms(u["role"])
+    see_money = "see:money" in perms
+    if cmd in ("/start", "/help"):
+        return tg_send(store, cid, f"{u['name']}, чем помочь?\n\n{TG_HELP}")
+    if cmd == "/unlink":
+        links.pop(cid, None); store.set_meta("tg_links", links)
+        return tg_send(store, cid, "Аккаунт отвязан. Чтобы снова пользоваться ботом, привяжите его в программе.")
+    if cmd == "/notify":
+        link["notify"] = not link.get("notify"); links[cid] = link; store.set_meta("tg_links", links)
+        return tg_send(store, cid, "Утренняя сводка в 9:00 — " + ("включена" if link["notify"] else "выключена") + ".")
+    if cmd == "/dolg":
+        if not see_money:
+            return tg_send(store, cid, "Суммы долгов недоступны для вашей роли.")
+        rows, total, cnt = bot_debtors(store, arg)
+        if not rows:
+            return tg_send(store, cid, "Долгов нет." if not arg else f"По запросу «{arg}» долгов не найдено.")
+        lines = [f"{i + 1}. {r['customer']} — {money(r['debt'])}" + (f" (с {fdate(r['oldest'])}, {r['days']} дн.)" if r["oldest"] else "") for i, r in enumerate(rows)]
+        return tg_send(store, cid, (f"Должники: {cnt}, всего {money(total)} сум\n\n" if not arg else "") + "\n".join(lines))
+    if cmd == "/ostatki":
+        rows, cnt = bot_stock(store, arg)
+        if not rows:
+            return tg_send(store, cid, "Ничего не найдено на складе.")
+        return tg_send(store, cid, f"Остатки ({cnt}):\n" + "\n".join(f"• {r['item']} — {r['good']:g} {r['unit']}" + (f", брак {r['defect']:g}" if r["defect"] else "") for r in rows)
+                       + ("\n…" if cnt > len(rows) else ""))
+    if cmd == "/docs":
+        rows = bot_docs(store, query=arg)
+        return tg_send(store, cid, "Последние документы:\n" + "\n".join(f"• {fdate(r['date'])} {r['doc']} — {r['party']}" + (f" — {money(r['total'])}" if see_money and r["total"] else "") for r in rows) if rows else "Документов нет.")
+    if cmd == "/svodka":
+        return tg_send(store, cid, tg_summary_text(store, see_money))
+    if not text:
+        return tg_send(store, cid, "Файлы удобнее отправлять ИИ-агенту в программе (кнопка 📎).\n\n" + TG_HELP)
+    if cmd.startswith("/"):
+        return tg_send(store, cid, TG_HELP)
+    if "ai:use" not in perms:
+        return tg_send(store, cid, "ИИ-агент недоступен для вашей роли.\n\n" + TG_HELP)
+    tg_req(store, "sendChatAction", {"chat_id": cid, "action": "typing"}, timeout=10)
+    tg_send(store, cid, tg_ai(store, u, cid, text, see_money))
+
+
+def tg_summary_text(store, see_money):
+    s = bot_summary(store)
+    t = f"Сводка на {fdate(s['date'])}\nДокументов сегодня: {s['documents']}\nОткрытых заказ-нарядов: {s['open_jobs']}"
+    if see_money:
+        t += (f"\nОплаты от покупателей: {money(s['customer_payments'])}\nПродажи и работы: {money(s['sales_and_jobs'])}"
+              f"\nДолг покупателей всего: {money(s['total_receivable'])} ({s['debtors']})\nПросрочено > 30 дней: {s['overdue_30_count']} на {money(s['overdue_30_sum'])}")
+        if s["top_debtors"]:
+            t += "\n\nКрупнейшие должники:\n" + "\n".join(f"• {r['customer']} — {money(r['debt'])}" for r in s["top_debtors"])
+    return t
+
+
+TG_TOOLS = [
+    {"name": "debtors", "description": "Должники: долг каждого покупателя, дата самого старого долга, последняя оплата. query — часть названия или ИНН.",
+     "input_schema": {"type": "object", "properties": {"query": {"type": "string"}, "min_days": {"type": "integer"}}}, "money": True},
+    {"name": "stock", "description": "Остатки товаров на складе (годные и брак). query — часть названия.", "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}},
+    {"name": "documents", "description": "Последние документы; type — " + ", ".join(f"{k} ({v})" for k, v in DOC_NAME.items()) + "; query — контрагент или номер.",
+     "input_schema": {"type": "object", "properties": {"type": {"type": "string"}, "query": {"type": "string"}, "limit": {"type": "integer"}}}},
+    {"name": "summary", "description": "Сводка за день: оплаты, продажи, должники, просрочка, открытые заказ-наряды.", "input_schema": {"type": "object", "properties": {"date": {"type": "string", "description": "ГГГГ-ММ-ДД"}}}, "money": True},
+]
+
+
+def tg_tool(store, name, a, see_money):
+    if name == "debtors":
+        rows, total, cnt = bot_debtors(store, str(a.get("query") or ""), int(num(a.get("min_days"))), 30)
+        return {"debtors_count": cnt, "total": total, "rows": rows}
+    if name == "stock":
+        rows, cnt = bot_stock(store, str(a.get("query") or ""), 40)
+        return {"found": cnt, "rows": rows}
+    if name == "documents":
+        rows = bot_docs(store, str(a.get("type") or ""), str(a.get("query") or ""), max(1, min(30, int(num(a.get("limit")) or 10))))
+        if not see_money:
+            for r in rows: r.pop("total", None)
+        return rows
+    if name == "summary":
+        return bot_summary(store, str(a.get("date") or "") or None)
+    return {"error": "нет такого инструмента"}
+
+
+def tg_ai(store, u, cid, text, see_money):
+    st = ai_status(store)
+    if not (st["sdk"] and st["hasKey"] and st["enabled"]):
+        return "ИИ-агент на сервере не настроен (нет ключа Claude API).\n\n" + TG_HELP
+    now = time.time()
+    calls = [t for t in AI_CALLS.get(u["id"], []) if now - t < 60]
+    if len(calls) >= 20:
+        return "Слишком много вопросов подряд. Подождите минуту."
+    AI_CALLS[u["id"]] = calls + [now]
+    tools = [{k: v for k, v in t.items() if k != "money"} for t in TG_TOOLS if see_money or not t.get("money")]
+    company = store.settings().get("company") or "Mobiline West"
+    system = (f"Ты — ИИ-агент программы учёта фирмы «{company}» (Узбекистан) в Telegram. Пользователь: {u['name']}. Сегодня {datetime.now():%d.%m.%Y}. "
+              "Отвечай на языке вопроса (русский или узбекский), коротко, простым текстом без Markdown и таблиц — это Telegram. "
+              "Цифры бери только из инструментов, ничего не придумывай. Суммы — в сумах, с пробелами между тысячами. "
+              "Создавать и менять документы здесь нельзя — для этого предложи открыть программу." + ("" if see_money else " Суммы денег этому пользователю не показывай."))
+    hist = TG_HIST.get(cid, [])[-8:]
+    msgs = hist + [{"role": "user", "content": text}]
+    answer = ""
+    for _ in range(6):
+        code, r = ai_raw(store, st, system, tools, msgs)
+        if code != 200:
+            return "ИИ-агент: " + str(r.get("error") or "ошибка")
+        content = r["content"]
+        msgs.append({"role": "assistant", "content": content})
+        answer = "\n".join(b.get("text", "") for b in content if b.get("type") == "text").strip() or answer
+        calls = [b for b in content if b.get("type") == "tool_use"]
+        if r["stop_reason"] != "tool_use" or not calls:
+            break
+        res = []
+        for c in calls:
+            try:
+                if c["name"] not in {t["name"] for t in tools}:
+                    raise PermissionError("инструмент недоступен для роли пользователя")
+                out = tg_tool(store, c["name"], c.get("input") or {}, see_money)
+            except Exception as e:  # noqa: BLE001
+                out = {"error": str(e)}
+            res.append({"type": "tool_result", "tool_use_id": c["id"], "content": json.dumps(out, ensure_ascii=False)[:50000]})
+        msgs.append({"role": "user", "content": res})
+    answer = answer or "Не получилось ответить, попробуйте переформулировать."
+    TG_HIST[cid] = (hist + [{"role": "user", "content": text}, {"role": "assistant", "content": answer}])[-8:]
+    return answer
+
+
+def tg_daily(store):
+    now = datetime.now()
+    if now.hour < 9 or store.meta("tg_daily", "") == now.strftime("%Y-%m-%d"):
+        return
+    store.set_meta("tg_daily", now.strftime("%Y-%m-%d"))
+    for cid, link in tg_links(store).items():
+        u = tg_user(store, link.get("uid"))
+        if link.get("notify") and u and u["active"]:
+            tg_send(store, cid, "Доброе утро! " + tg_summary_text(store, "see:money" in store.perms(u["role"])))
+
+
+def tg_loop(store):
+    offset = None
+    while True:
+        cfg = tg_cfg(store)
+        if not cfg.get("token") or cfg.get("enabled", True) is False:
+            TG.update(me=None, error=None); time.sleep(5); continue
+        try:
+            if TG["tok"] != cfg["token"]:
+                TG.update(me=None, tok=cfg["token"]); offset = None
+            if not TG["me"]:
+                TG["me"] = tg_req(store, "getMe", timeout=15)
+                tg_req(store, "setMyCommands", {"commands": [{"command": c, "description": d} for c, d in (
+                    ("dolg", "Должники"), ("ostatki", "Остатки на складе"), ("docs", "Последние документы"), ("svodka", "Сводка за сегодня"),
+                    ("notify", "Утренняя сводка вкл/выкл"), ("help", "Помощь"))]}, timeout=15)
+                log("Telegram-бот подключён: @" + str(TG["me"].get("username")))
+            ups = tg_req(store, "getUpdates", {"timeout": 25, "offset": offset, "allowed_updates": ["message"]}, timeout=40)
+            TG.update(error=None, ok=time.time())
+            for up in ups:
+                offset = up["update_id"] + 1
+                m = up.get("message")
+                if m:
+                    threading.Thread(target=tg_safe, args=(store, m), daemon=True).start()
+            tg_daily(store)
+        except Exception as e:  # noqa: BLE001
+            if TG["error"] != str(e):
+                log("Telegram:", e)
+            TG["error"] = str(e); time.sleep(15)
+
+
+def tg_safe(store, m):
+    try:
+        tg_handle(store, m)
+    except Exception as e:  # noqa: BLE001
+        log("tg:", e)
+        try:
+            tg_send(store, (m.get("chat") or {}).get("id"), "Не получилось выполнить команду. Попробуйте позже.")
+        except Exception:  # noqa: BLE001
+            pass
 
 
 FAILS = {}
@@ -962,6 +1418,8 @@ def make_handler(store):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+            if u.path == "/api/tg/status" and me:
+                return self.send(200, tg_status(store, me))
             if u.path == "/api/ai/status":
                 return self.send(200, ai_status(store))
             if u.path == "/api/status":
@@ -1043,6 +1501,32 @@ def make_handler(store):
                     return self.send(403, {"error": "Помощник недоступен для вашей роли"})
                 code, res = ai_call(store, me, body)
                 return self.send(code, res)
+            if path == "/api/tg/link":
+                code = tg_link_code(me)
+                bot = tg_status(store, me)["bot"]
+                return self.send(200, {"code": code, "bot": bot, "url": f"https://t.me/{bot}?start={code}"})
+            if path == "/api/tg/unlink":
+                store.set_meta("tg_links", {k: v for k, v in tg_links(store).items() if v.get("uid") != me["id"]})
+                return self.send(200, {"ok": True})
+            if path == "/api/tg/notify":
+                links = tg_links(store)
+                for v in links.values():
+                    if v.get("uid") == me["id"]: v["notify"] = bool(body.get("on"))
+                store.set_meta("tg_links", links)
+                return self.send(200, {"ok": True})
+            if path == "/api/tg/config":
+                if "set:server" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
+                cfg = tg_cfg(store)
+                if body.get("token"):
+                    t = str(body["token"]).strip()
+                    if not re.fullmatch(r"\d{5,15}:[A-Za-z0-9_-]{30,60}", t):
+                        return self.send(400, {"error": "Это не похоже на токен бота. Его выдаёт @BotFather: цифры, двоеточие и длинный код."})
+                    cfg["token"] = t
+                if body.get("removeToken"): cfg.pop("token", None)
+                if "enabled" in body: cfg["enabled"] = bool(body["enabled"])
+                store.set_meta("tg", cfg); TG.update(me=None, error=None)
+                return self.send(200, {"ok": True})
             if path == "/api/roles":
                 if me["role"] != "admin":
                     return self.send(403, {"error": "Права меняет только администратор"})
@@ -1215,7 +1699,7 @@ def main():
     global CHAT_DIR
     CHAT_DIR = Path(a.db).resolve().parent / "chat_files"   # файлы чата — рядом с базой
     store = Store(a.db)
-    for fn in (backup_loop, rates_loop, prices_loop):
+    for fn in (backup_loop, rates_loop, prices_loop, tg_loop):
         threading.Thread(target=fn, args=(store,), daemon=True).start()
     threading.Thread(target=discovery_loop, args=(a.port,), daemon=True).start()
     global CERT_DIR, HTTP_PORT, HTTPS_PORT

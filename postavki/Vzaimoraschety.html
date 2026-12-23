@@ -29,6 +29,15 @@ aside .user select{width:100%;margin-top:3px;background:#3a3d45;color:#fff;borde
 aside .mode{font-size:11px;margin-top:4px}
 aside nav{padding:4px 0 20px;overflow:auto;flex:1}
 aside .grp{padding:12px 16px 3px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8b909a}
+aside .grp{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none;padding:9px 12px 5px 14px;border-radius:4px}
+aside .grp:hover{color:#d7d9de;background:#33363d}
+aside .grp .gi{font-size:13px;filter:grayscale(.3)}aside .grp .gt{flex:1}aside .grp .gc{font-size:10px;background:#3a3d45;border-radius:9px;padding:0 6px;color:#aeb3bc;letter-spacing:0}
+aside .grp .ga{transition:transform .15s;font-size:10px}aside .grp.shut .ga{transform:rotate(-90deg)}aside .grp.cur{color:#fff}
+aside .gbody{overflow:hidden}aside .grp.shut+.gbody{display:none}
+#navTools{display:flex;gap:4px;padding:8px 10px 4px;border-bottom:1px solid #3a3d45}
+#navTools input{flex:1;min-width:0;background:#3a3d45;border:1px solid #4a4d55;color:#fff;border-radius:6px;padding:5px 8px;font-size:12.5px}
+#navTools input::placeholder{color:#8b909a}#navTools button{background:#3a3d45;border:1px solid #4a4d55;color:#d7d9de;padding:3px 7px;font-size:12px}
+aside a mark{background:#E3061355;color:#fff;border-radius:2px}
 aside a{display:block;padding:6px 16px;color:var(--sideText);text-decoration:none;cursor:pointer;border-left:3px solid transparent;font-size:13.5px}
 aside a:hover{background:#363941}
 aside a.on{background:#3b3e47;border-left-color:var(--acc);color:#fff}
@@ -137,7 +146,8 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 .aim.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px}.aim.tool{align-self:flex-start;color:var(--muted);font-size:12px;padding:2px 6px}.aim.err{align-self:stretch;background:#fff5f5;color:#b91c1c;border:1px solid #fecaca}
 .aim ul{margin:4px 0;padding-left:18px}.aim code{background:#f1f3f6;padding:0 4px;border-radius:4px}.aitbl{border-collapse:collapse;margin:4px 0;font-size:12px;width:auto;background:none}.aitbl td,.aitbl th{border:1px solid var(--line);padding:3px 6px;position:static}
 .aihello{color:#374151;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px}.aichips{display:flex;flex-wrap:wrap;gap:6px}.aichips button{white-space:normal;text-align:left}
-.aif{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}.aif textarea{flex:1;resize:none}.aif button{align-self:stretch}
+.aif{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}#aiAtt{display:flex;flex-wrap:wrap;gap:4px;padding:0 8px}#aiAtt:empty{display:none}#aiAtt{padding-top:6px;border-top:1px solid var(--line)}
+.aichip{background:var(--soft);border-radius:12px;padding:2px 8px;font-size:12px}.aichip a{cursor:pointer;color:var(--acc);margin-left:4px}.aifiles{font-size:12px;opacity:.9;margin-bottom:4px}.aif textarea{flex:1;resize:none}.aif button{align-self:stretch}
 @media print{#aiBtn,#aiPanel{display:none!important}}
 .roles table{width:auto}.roles th.rc,.roles td.rc{text-align:center;min-width:150px}.roles th.rc input{width:146px;font-weight:600;text-align:center}
 .roles tr.rg td{background:#f1f3f6;padding-top:10px}.roles tr.rg a{font-size:11px;margin-left:8px;color:var(--muted)}.roles td:first-child{position:sticky;left:0;background:#fff}.roles tr.rg td:first-child{background:#f1f3f6}
@@ -182,6 +192,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <aside>
   <div class="brand" id="brand"></div>
   <div class="user" id="userbox"></div>
+  <div id="navTools"><input id="navQ" placeholder="🔎 Найти раздел…" oninput="navQ=this.value;renderNav()" onkeydown="if(event.key==='Enter'){document.querySelector('#nav a')?.click();this.value='';navQ='';renderNav()}if(event.key==='Escape'){this.value='';navQ='';renderNav()}"><button onclick="navAll()" id="navAllB" title="Свернуть / развернуть все группы">⇕</button></div>
   <nav id="nav"></nav>
 </aside>
 <main id="main"><p style="padding:20px">Загрузка…</p></main>
@@ -442,21 +453,31 @@ function toast(m,err){ const t=$('#toast'); const top=[...document.querySelector
 function openDlg(title, body, foot){ $('#dlgT').textContent=title; $('#dlgB').innerHTML=body; $('#dlgF').innerHTML=foot||''; if(!$('#dlg').open) $('#dlg').showModal(); }
 function closeDlg(){ $('#dlg').close(); if(Store.pendingRender){ Store.pendingRender=false; render(); } }
 const MENU = [
-  ['Главное',[['home','Рабочий стол'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['exch','Биржевые площадки'],['chat','Чат сотрудников']]],
+  ['Главное',[['home','Рабочий стол'],['ai','🤖 ИИ-агент'],['journal','Журнал всех документов'],['catalog','Каталог товаров и услуг'],['ref:suppliers','Поставщики'],['sup:new','+ Новый поставщик'],['exch','Биржевые площадки'],['chat','Чат сотрудников']]],
   ['Покупатели и должники',[['cus:new','+ Новый клиент'],['jobs','Журнал работ (заправка/ремонт)'],['new:service','+ Заказ-наряд (работы)'],['new:sale','+ Реализация товаров'],['new:cpay','+ Оплата от покупателя'],['new:creturn','+ Возврат от покупателя'],['new:copening','+ Начальный долг покупателя'],['debtors','Должники'],['act:cus','Акт сверки с покупателем'],['rep:emp','Работы по сотрудникам'],['rep:sales','Продажи и услуги']]],
   ['Поставщики',[['new:receipt','+ Поступление (приход)'],['new:payment','+ Оплата поставщику'],['new:return','+ Возврат поставщику'],['new:refund','+ Возврат денег от пост.'],['new:opening','+ Нач. долг/аванс поставщика'],['contracts','Договоры с поставщиками'],['sup:goods','Поступающие товары и услуги'],['sup:contacts','Ответственные лица поставщиков'],['rep:settle','Взаиморасчёты'],['act:sup','Акт сверки с поставщиком'],['act:goods','Акт сверки по товарообороту'],['rep:vat','НДС и формы оплаты']]],
   ['Склад',[['new:defect','+ Акт о браке'],['new:writeoff','+ Расход / списание'],['new:transfer','+ Перемещение'],['new:stockopen','+ Ввод остатков товаров'],['rep:stock','Остатки товаров'],['rep:batches','Товары на складе подробно'],['rep:move','Ведомость по товарам']]],
   ['Коммерческие предложения',[['kp','Коммерческие предложения (КП)'],['kp:new','+ Новое КП и конструктор']]],
   ['Справочники',[['ref:customers','Клиенты (гос. и частные)'],['ref:suppliers','Поставщики'],['ref:items','Номенклатура (товары)'],['ref:services','Услуги и работы'],['ref:warehouses','Склады'],['ref:employees','Сотрудники'],['ref:currencies','Валюты']]],
-  ['Сервис',[['import','Импорт из Excel / 1С'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
+  ['Сервис',[['import','Импорт из Excel / Word / PDF'],['settings','Настройки и резервная копия'],['users','Пользователи и права'],['network','Работа по сети'],['account','Мой профиль']]],
 ];
 let view='home', viewArg=null;
-function nav(v,arg){ if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
+function nav(v,arg){ if(v==='ai'){ document.body.classList.remove('menu'); if(!AI.open) aiToggle(); return; } if(v==='cus:new'){ cusAdd(); return; } if(v==='sup:new'){ supAdd(); return; } if(!v.startsWith('new:')&&(v!==view||arg!==viewArg)&&view!=='kpedit'){ NAVH.push({v:view,a:viewArg}); if(NAVH.length>30) NAVH.shift(); } if(view==='kpedit'&&v!=='kpedit'&&Q){ kpSave(); } if(v.startsWith('new:')){ editDoc(null, v.slice(4)); return; } view=v; viewArg=arg; document.body.classList.remove('menu'); render(); $('#main').scrollTop=0; window.scrollTo(0,0); }
 const curUser = () => ME ? (ME.empId||'') : (localStorage.getItem('vzr_user')||'');
+const NAV_ICO={'Главное':'🏠','Покупатели и должники':'👥','Поставщики':'🚚','Склад':'📦','Коммерческие предложения':'📄','Справочники':'📚','Сервис':'⚙️'};
+let navQ='';
+const navShut=()=>{ try{ return new Set(JSON.parse(lsGet('nav:shut','[]'))); }catch(e){ return new Set(); } };
+function navTog(g){ const s=navShut(); s.has(g)?s.delete(g):s.add(g); lsSet('nav:shut',JSON.stringify([...s])); renderNav(); }
+function navAll(){ const s=navShut(); lsSet('nav:shut',JSON.stringify(s.size?[]:MENU.map(m=>m[0]))); renderNav(); }
 function renderNav(){
-  $('#nav').innerHTML = MENU.map(([g,its])=>{ const ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); return ok.length?`<div class="grp">${g}</div>`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${t}</a>`).join(''):''; }).join('');
+  const shut=navShut(), q=navQ.trim().toLowerCase();
+  const hl=t=>{ if(!q) return t; const i=t.toLowerCase().indexOf(q); return i<0?t:esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+q.length))+'</mark>'+esc(t.slice(i+q.length)); };
+  $('#nav').innerHTML = MENU.map(([g,its])=>{ let ok=its.filter(([k])=>k.startsWith('new:')?canDoc(k.slice(4)):canView(k)); if(q){ const m=ok.filter(([,t])=>t.toLowerCase().includes(q)); ok=m.length?m:g.toLowerCase().includes(q)?ok:[]; } if(!ok.length) return '';
+    const cur=ok.some(([k])=>k===view), closed=!q&&shut.has(g);
+    return `<div class="grp${closed?' shut':''}${cur?' cur':''}" onclick="navTog('${g}')" title="${closed?'Развернуть':'Свернуть'}"><span class="gi">${NAV_ICO[g]||'•'}</span><span class="gt">${g}</span>${closed?`<span class="gc">${ok.length}</span>`:''}<span class="ga">▾</span></div><div class="gbody">`+ok.map(([k,t])=>`<a class="${k===view?'on':''}" onclick="nav('${k}')">${hl(t)}</a>`).join('')+'</div>'; }).join('') || '<div class="grp" style="cursor:default">Ничего не найдено</div>';
+  const b=$('#navAllB'); if(b) b.textContent=shut.size?'⇊':'⇈';
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
-  $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="Чат-помощник (F2)">💬</button>':''}${Store.mode==='server'?'<button id="chatBtn" onclick="nav(\'chat\')" title="Чат сотрудников">Чат</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
+  $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="ИИ-агент (F2)">🤖</button>':''}${Store.mode==='server'?'<button id="chatBtn" onclick="nav(\'chat\')" title="Чат сотрудников">Чат</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
    <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div><div class="mode copy"><a onclick="aboutDlg()">${APP_COPY}</a></div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
   const mt=$('#mtitle'); if(mt) mt.textContent=(MENU.flatMap(g=>g[1]).find(x=>x[0]===view)||[,S.settings.company||'Учёт'])[1];
   const mc=$('#mchat'); if(mc) mc.style.display=Store.mode==='server'&&ME?'':'none';
@@ -969,40 +990,67 @@ function delRef(coll,id){
    ИМПОРТ ИЗ EXCEL (.xlsx) / CSV / 1С
    ============================================================ */
 const IMP = {
-  items:{t:'Номенклатура (товары)', map:{name:['наименование','номенклатура','товар','название','name'],sku:['артикул','код','sku'],unit:['ед','ед. изм.','ед.изм.','единица','единица измерения'],priceCash:['цена нал','цена закупки нал','цена закупки'],priceBank:['цена безнал','цена закупки безнал'],salePrice:['цена продажи','розничная цена','цена']}},
-  customers:{t:'Покупатели (организации)', map:{name:['наименование','организация','покупатель','контрагент','название'],inn:['инн'],phone:['телефон'],contract:['договор'],address:['адрес'],account:['р/с','расчетный счет','расчётный счёт'],mfo:['мфо'],bank:['банк'],treasury:['лицевой счет','лицевой счёт']}},
+  cdebt:{t:'Должники (начальный долг покупателей)', map:{name:['наименование','организация','покупатель','должник','контрагент','клиент'],inn:['инн'],phone:['телефон'],amount:['сумма','долг','сальдо','задолженность','сумма долга'],date:['дата','дата долга'],comment:['комментарий','основание','примечание','назначение']}},
+  cpay:{t:'Оплаты от покупателей (банк, касса)', map:{name:['плательщик','покупатель','организация','контрагент','наименование','клиент'],amount:['сумма','оплата','поступление','приход','кредит'],date:['дата','дата оплаты'],pay:['форма оплаты','вид оплаты','способ оплаты'],comment:['назначение платежа','назначение','комментарий','примечание']}},
+  receipt:{t:'Приход товаров от поставщика (накладная, счёт)', map:{name:['наименование','товар','номенклатура','название','наименование товара'],sku:['артикул','код'],unit:['ед','ед. изм.','ед.изм.','единица','единица измерения'],qty:['количество','кол-во','кол.'],price:['цена','цена с ндс','цена за ед']}},
+  customers:{t:'Покупатели / клиенты', map:{name:['наименование','организация','покупатель','контрагент','название'],inn:['инн'],phone:['телефон'],contract:['договор'],address:['адрес'],account:['р/с','расчетный счет','расчётный счёт'],mfo:['мфо'],bank:['банк'],treasury:['лицевой счет','лицевой счёт']}},
   suppliers:{t:'Поставщики', map:{name:['наименование','поставщик','контрагент','название'],inn:['инн'],phone:['телефон'],contract:['договор'],address:['адрес'],account:['р/с','расчетный счет','расчётный счёт'],mfo:['мфо'],bank:['банк']}},
+  items:{t:'Номенклатура (товары)', map:{name:['наименование','номенклатура','товар','название','name'],sku:['артикул','код','sku'],unit:['ед','ед. изм.','ед.изм.','единица','единица измерения'],priceCash:['цена нал','цена закупки нал','цена закупки'],priceBank:['цена безнал','цена закупки безнал'],salePrice:['цена продажи','розничная цена','цена']}},
   services:{t:'Услуги', map:{name:['наименование','услуга','работа','название'],price:['цена','стоимость','сумма']}},
   stock:{t:'Начальные остатки товаров', map:{name:['наименование','номенклатура','товар','название'],qty:['количество','кол-во','остаток','конечный остаток'],price:['себестоимость','цена','цена закупки'],unit:['ед','ед. изм.','единица']}},
-  cdebt:{t:'Начальные долги покупателей', map:{name:['наименование','организация','покупатель','контрагент'],amount:['сумма','долг','сальдо','задолженность']}},
-  sdebt:{t:'Начальные долги поставщикам', map:{name:['наименование','поставщик','контрагент'],amount:['сумма','долг','сальдо','задолженность']}},
+  sdebt:{t:'Начальные долги поставщикам', map:{name:['наименование','поставщик','контрагент'],amount:['сумма','долг','сальдо','задолженность'],date:['дата'],comment:['комментарий','основание']}},
 };
-let impKind='items', impRows=null, impMap=null, impWh='';
+const IMP_LAB = {name:'Наименование',inn:'ИНН',phone:'Телефон',amount:'Сумма',date:'Дата',comment:'Комментарий',pay:'Форма оплаты',sku:'Артикул',unit:'Ед.',qty:'Кол-во',price:'Цена',
+  priceCash:'Цена закупки нал',priceBank:'Цена закупки безнал',salePrice:'Цена продажи',contract:'Договор',address:'Адрес',account:'Р/с',mfo:'МФО',bank:'Банк',treasury:'Лицевой счёт'};
+const IMP_NUM = ['priceCash','priceBank','salePrice','price','qty','amount'];
+let impKind='cdebt', impRows=null, impMap=null, impWh='', impFile=null, impMeta={}, impBusy=false, impNote='';
 function vImport(){
-  let h=`<h1>Импорт из Excel / 1С</h1><div class="infobox">Как выгрузить из 1С: откройте список (номенклатура, контрагенты, остатки, ведомость по взаиморасчётам) → <b>Ещё → Вывести список…</b> или отчёт → <b>Сохранить как Excel (.xlsx)</b>. Первая строка файла должна содержать заголовки столбцов («Наименование», «ИНН», «Количество», «Цена»…).</div>
-  <div class="card"><div class="grid"><label class="f">Что загружаем<select onchange="impKind=this.value;impRows=null;render()">${Object.entries(IMP).map(([k,v])=>`<option value="${k}" ${impKind===k?'selected':''}>${v.t}</option>`).join('')}</select></label>
-  ${impKind==='stock'?`<label class="f">На склад<select onchange="impWh=this.value">${whOpts(impWh||S.warehouses[0].id)}</select></label>`:''}
-  <label class="f">Файл (.xlsx или .csv)<input type="file" accept=".xlsx,.csv,.txt" onchange="readImport(this.files[0])"></label></div>
-  <p class="hint">Распознаваемые столбцы: ${Object.values(IMP[impKind].map).map(a=>'«'+a[0]+'»').join(', ')}. Существующие записи с тем же наименованием обновляются.</p></div>`;
+  const ai=can('ai:use');
+  let h=`<h1>Импорт из Excel, Word, PDF</h1><div class="infobox">Загрузите файл — программа найдёт в нём таблицу, покажет, что будет добавлено, и только после вашего «Загрузить» создаст записи.
+   <b>Excel (.xlsx), CSV, Word (.docx)</b> с таблицей читаются сразу. <b>PDF, фото и Word без таблицы</b> распознаёт ИИ-агент${ai?'':' (нужно право «ИИ-агент»)'}${Store.mode==='server'?'':' — только в сетевом режиме'}.
+   Из 1С: список или отчёт → <b>Сохранить как Excel (.xlsx)</b>.</div>
+  <div class="card"><div class="grid"><label class="f">Что загружаем<select onchange="impKind=this.value;impReset();render()">${Object.entries(IMP).map(([k,v])=>`<option value="${k}" ${impKind===k?'selected':''}>${v.t}</option>`).join('')}</select></label>
+  ${['stock','receipt'].includes(impKind)?`<label class="f">На склад<select onchange="impWh=this.value">${whOpts(impWh||S.warehouses[0].id)}</select></label>`:''}
+  ${impKind==='receipt'?`<label class="f">Поставщик *<select onchange="impMeta.supplierId=this.value">${opts(S.suppliers,impMeta.supplierId||'')}</select>${impMeta.supplier&&!impMeta.supplierId?`<span class="hint">В файле: «${esc(impMeta.supplier)}» — будет добавлен новый</span>`:''}</label>
+     <label class="f">Форма оплаты<select onchange="impMeta.pay=this.value">${Object.entries(PAY).map(([k,v])=>`<option value="${k}" ${(impMeta.pay||'bank')===k?'selected':''}>${v}</option>`).join('')}</select></label>
+     <label class="f">Цены<select onchange="impMeta.vatMode=this.value">${Object.entries(VATM).map(([k,v])=>`<option value="${k}" ${(impMeta.vatMode||'incl')===k?'selected':''}>${v}</option>`).join('')}</select></label>
+     <label class="f">Дата прихода<input type="date" value="${impMeta.date||today()}" onchange="impMeta.date=this.value"></label>
+     <label class="f">№ накладной поставщика<input value="${esc(impMeta.number||'')}" onchange="impMeta.number=this.value"></label>`:''}
+  <label class="f">Файл<input type="file" accept=".xlsx,.csv,.txt,.docx,.pdf,.jpg,.jpeg,.png,.webp" onchange="readImport(this.files[0])"></label></div>
+  <p class="hint">Распознаваемые столбцы: ${Object.keys(IMP[impKind].map).map(k=>'«'+IMP_LAB[k]+'»').join(', ')}. ${['cdebt','cpay','customers','suppliers','items','services'].includes(impKind)?'Клиенты и товары с тем же наименованием не дублируются — обновляются.':''}</p>
+  ${impFile?`<div class="bar"><span>📎 ${esc(impFile.name)}</span>${ai?`<button class="pri" onclick="impAI()" ${impBusy?'disabled':''}>${impBusy?'⏳ ИИ читает файл…':'🤖 Распознать с помощью ИИ'}</button>`:''}${impNote?`<span class="mut">${esc(impNote)}</span>`:''}</div>`:''}</div>`;
   if(impRows){
-    const hdr=impRows[0]; const body=impRows.slice(1).filter(r=>r.some(c=>String(c??'').trim()));
-    h+=`<h2>Сопоставление столбцов</h2><div class="grid">${Object.keys(IMP[impKind].map).map(k=>`<label class="f">${k}<select onchange="impMap['${k}']=this.value===''?-1:+this.value;render()"><option value="">— нет —</option>${hdr.map((c,i)=>`<option value="${i}" ${impMap[k]===i?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}</div>
-    <div class="tw" style="max-height:340px"><table><thead><tr>${Object.keys(IMP[impKind].map).map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>${body.slice(0,30).map(r=>`<tr>${Object.keys(IMP[impKind].map).map(k=>`<td>${impMap[k]>=0?esc(r[impMap[k]]??''):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <div class="bar" style="margin-top:10px"><span>Строк: ${body.length}${body.length>30?' (показаны первые 30)':''}</span><span class="sp"></span><button class="pri" onclick="doImport()">Загрузить ${body.length} строк</button></div>`;
+    const hdr=impRows[0]; const body=impRows.slice(1).filter(r=>r.some(c=>String(c??'').trim())); const F=Object.keys(IMP[impKind].map);
+    h+=`<h2>Сопоставление столбцов</h2><div class="grid">${F.map(k=>`<label class="f">${IMP_LAB[k]}<select onchange="impMap['${k}']=this.value===''?-1:+this.value;render()"><option value="">— нет —</option>${hdr.map((c,i)=>`<option value="${i}" ${impMap[k]===i?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`).join('')}</div>
+    <div class="tw" style="max-height:340px"><table><thead><tr>${F.map(k=>`<th>${IMP_LAB[k]}</th>`).join('')}</tr></thead><tbody>${body.slice(0,30).map(r=>`<tr>${F.map(k=>`<td>${impMap[k]>=0?esc(r[impMap[k]]??''):''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="bar" style="margin-top:10px"><span>Строк: ${body.length}${body.length>30?' (показаны первые 30)':''}</span><span class="sp"></span><button onclick="impReset();render()">Отмена</button><button class="pri" onclick="doImport()">Проверить и загрузить ${body.length} строк…</button></div>`;
   }
   return h;
 }
+function impReset(){ impRows=null; impMap=null; impFile=null; impMeta={}; impNote=''; }
+/* Таблица файла → строки; для PDF/фото — только файл (распознаёт ИИ) */
+async function fileTable(f){
+  const n=f.name.toLowerCase();
+  if(/\.xls$/.test(n)) throw new Error('старый формат .xls — откройте в Excel и сохраните как .xlsx');
+  if(/\.xlsx$/.test(n)) return {rows:await readXlsx(await f.arrayBuffer())};
+  if(/\.docx$/.test(n)){ const d=await readDocx(await f.arrayBuffer()); const t=d.tables.slice().sort((a,b)=>b.length*(b[0]?.length||0)-a.length*(a[0]?.length||0))[0]; return {rows:t&&t.length>1?t:null, text:d.text}; }
+  if(/\.(csv|txt)$/.test(n)){ const t=await readText(f); return {rows:parseCSV(t), text:t}; }
+  return {rows:null};
+}
+function impSetRows(rows){
+  let hi=rows.findIndex(r=>r.filter(c=>String(c??'').trim()).length>=2); if(hi<0) throw new Error('в таблице нет данных');
+  const w=Math.max(...rows.map(x=>x.length)); impRows=rows.slice(hi).map(r=>Array.from({length:w},(_,i)=>r[i]??''));
+  impMap={}; const hdr=impRows[0].map(c=>String(c).trim().toLowerCase().replace(/ё/g,'е'));
+  for(const [k,alts] of Object.entries(IMP[impKind].map)){ impMap[k]=-1; for(const a of alts){ const i=hdr.findIndex(c=>c===a.replace(/ё/g,'е')); if(i>=0){impMap[k]=i;break;} }
+    if(impMap[k]<0) for(const a of alts){ const i=hdr.findIndex(c=>c.startsWith(a.replace(/ё/g,'е'))); if(i>=0&&!Object.values(impMap).includes(i)){impMap[k]=i;break;} } }
+}
 async function readImport(f){
-  if(!f) return;
-  try{
-    const rows = /\.xlsx$/i.test(f.name) ? await readXlsx(await f.arrayBuffer()) : parseCSV(await readText(f));
-    let hi=rows.findIndex(r=>r.filter(c=>String(c??'').trim()).length>=2); if(hi<0) throw new Error('Пустой файл');
-    impRows=rows.slice(hi).map(r=>Array.from({length:Math.max(...rows.map(x=>x.length))},(_,i)=>r[i]??''));
-    impMap={}; const hdr=impRows[0].map(c=>String(c).trim().toLowerCase().replace(/ё/g,'е'));
-    for(const [k,alts] of Object.entries(IMP[impKind].map)){ impMap[k]=-1; for(const a of alts){ const i=hdr.findIndex(c=>c===a.replace(/ё/g,'е')); if(i>=0){impMap[k]=i;break;} }
-      if(impMap[k]<0) for(const a of alts){ const i=hdr.findIndex(c=>c.startsWith(a.replace(/ё/g,'е'))); if(i>=0){impMap[k]=i;break;} } }
+  if(!f) return; impReset(); impFile=f;
+  try{ const t=await fileTable(f);
+    if(t.rows) impSetRows(t.rows);
+    else impNote=/\.(pdf|jpe?g|png|webp)$/i.test(f.name)?'PDF и фото распознаёт ИИ — нажмите кнопку слева.':'Таблицы в файле нет — нажмите «Распознать с помощью ИИ».';
     render();
-  }catch(e){ toast('Не удалось прочитать файл: '+e.message,1); }
+  }catch(e){ impFile=null; toast('Не удалось прочитать файл: '+e.message,1); render(); }
 }
 async function readText(f){ const buf=await f.arrayBuffer(); let t=new TextDecoder('utf-8').decode(buf); if(t.includes('�')) t=new TextDecoder('windows-1251').decode(buf); return t.replace(/^﻿/,''); }
 function parseCSV(t){
@@ -1014,18 +1062,24 @@ function parseCSV(t){
   if(cell||row.length){ row.push(cell); rows.push(row); }
   return rows;
 }
-async function readXlsx(buf){
+/* zip-архив (xlsx, docx) без библиотек */
+function zipOpen(buf){
   const dv=new DataView(buf); let eocd=-1; for(let i=buf.byteLength-22;i>=0;i--) if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}
-  if(eocd<0) throw new Error('это не .xlsx');
+  if(eocd<0) throw new Error('файл повреждён или это не Office 2007+');
   const n=dv.getUint16(eocd+10,true); let p=dv.getUint32(eocd+16,true); const files={};
   for(let k=0;k<n;k++){ const method=dv.getUint16(p+10,true), csize=dv.getUint32(p+20,true), nl=dv.getUint16(p+28,true), el=dv.getUint16(p+30,true), cl=dv.getUint16(p+32,true), lho=dv.getUint32(p+42,true);
     files[new TextDecoder().decode(new Uint8Array(buf,p+46,nl))]={method,csize,lho}; p+=46+nl+el+cl; }
   const get=async name=>{ const f=files[name]; if(!f) return null; const nl=dv.getUint16(f.lho+26,true), el=dv.getUint16(f.lho+28,true); const data=new Uint8Array(buf,f.lho+30+nl+el,f.csize);
     if(f.method===0) return new TextDecoder().decode(data);
     const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); return new TextDecoder().decode(out); };
+  return {names:Object.keys(files), get};
+}
+async function readXlsx(buf){
+  const z=zipOpen(buf), get=z.get;
   const strings=[]; const ss=await get('xl/sharedStrings.xml');
   if(ss){ const x=new DOMParser().parseFromString(ss,'application/xml'); for(const si of x.getElementsByTagName('si')) strings.push([...si.getElementsByTagName('t')].map(t=>t.textContent).join('')); }
-  const sheet=Object.keys(files).filter(f=>/^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)))[0];
+  const sheet=z.names.filter(f=>/^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)))[0];
+  if(!sheet) throw new Error('это не .xlsx');
   const sx=new DOMParser().parseFromString(await get(sheet),'application/xml'); const rows=[];
   const colIdx=ref=>{ let c=0; for(const ch of ref.replace(/\d+/g,'')) c=c*26+(ch.charCodeAt(0)-64); return c-1; };
   for(const r of sx.getElementsByTagName('row')){ const ri=(+r.getAttribute('r')||rows.length+1)-1; const row=[];
@@ -1035,23 +1089,126 @@ async function readXlsx(buf){
     rows[ri]=row; }
   return Array.from(rows,r=>r||[]);
 }
-function doImport(){
-  const body=impRows.slice(1).filter(r=>r.some(c=>String(c??'').trim())); const g=(r,k)=> impMap[k]>=0? String(r[impMap[k]]??'').trim() : '';
-  let add=0, upd=0, skip=0; const date=today();
-  const upsert=(coll,o)=>{ const ex=S[coll].find(x=>x.name.toLowerCase()===o.name.toLowerCase()); if(ex){ for(const k in o) if(o[k]!==''&&o[k]!==undefined) ex[k]=o[k]; upd++; return ex; } const n={id:uid(),...o}; S[coll].push(n); add++; return n; };
-  if(['items','customers','suppliers','services'].includes(impKind)){
-    body.forEach(r=>{ const name=g(r,'name'); if(!name){skip++;return;} const o={name};
-      Object.keys(IMP[impKind].map).forEach(k=>{ if(k==='name'||impMap[k]<0) return; const v=g(r,k); o[k]= ['priceCash','priceBank','salePrice','price'].includes(k)? num(v) : v; });
-      if(impKind==='items'&&!o.unit) o.unit='шт'; if(impKind==='customers'&&!o.kind) o.kind='budget'; upsert(impKind,o); });
-  } else if(impKind==='stock'){
-    const lines=[]; body.forEach(r=>{ const name=g(r,'name'), q=num(g(r,'qty')); if(!name||!(q>0)){skip++;return;} const it=upsert('items',{name, unit:g(r,'unit')||undefined}); lines.push({itemId:it.id,qty:q,price:num(g(r,'price'))}); });
-    if(lines.length) S.docs.push({id:uid(),created:Date.now(),type:'stockopen',number:nextNum('stockopen'),date,whId:impWh||S.warehouses[0].id,lines,vatMode:'none',vatRate:0,comment:'Импорт из файла',authorId:curUser()});
-  } else {
-    const coll= impKind==='cdebt'?'customers':'suppliers', type= impKind==='cdebt'?'copening':'opening';
-    body.forEach(r=>{ const name=g(r,'name'), a=num(g(r,'amount')); if(!name||!a){skip++;return;} const p=upsert(coll,{name});
-      S.docs.push({id:uid(),created:Date.now()+add+upd,type,number:nextNum(type),date,[coll==='customers'?'customerId':'supplierId']:p.id,amount:Math.abs(a),dir:a<0?'advance':'debt',comment:'Импорт из файла',authorId:curUser()}); });
+/* Word .docx: весь текст и таблицы */
+async function readDocx(buf){
+  const xml=await zipOpen(buf).get('word/document.xml'); if(!xml) throw new Error('это не .docx');
+  const doc=new DOMParser().parseFromString(xml,'application/xml'); const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const ptext=p=>{ let s=''; for(const n of p.getElementsByTagNameNS(W,'*')){ if(n.localName==='t') s+=n.textContent; else if(n.localName==='tab') s+='\t'; else if(n.localName==='br') s+='\n'; } return s; };
+  const tables=[], lines=[]; const body=doc.getElementsByTagNameNS(W,'body')[0]; if(!body) return {text:'',tables};
+  for(const el of body.children){
+    if(el.localName==='p') lines.push(ptext(el));
+    else if(el.localName==='tbl'){ const t=[...el.children].filter(r=>r.localName==='tr').map(tr=>[...tr.children].filter(c=>c.localName==='tc').map(tc=>[...tc.getElementsByTagNameNS(W,'p')].map(ptext).join(' ').trim()));
+      tables.push(t); lines.push(t.map(r=>r.join('\t')).join('\n')); }
   }
-  save(); impRows=null; render(); toast(`Готово: добавлено ${add}, обновлено ${upd}${skip?', пропущено '+skip:''}`);
+  return {text:lines.join('\n').replace(/\n{3,}/g,'\n\n'), tables};
+}
+const b64of = buf => { const u=new Uint8Array(buf); let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); };
+const IMG_MIME = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'};
+/* Файл → блоки сообщения для Claude (PDF и фото — как есть, таблицы и Word — текстом) */
+async function fileBlocks(f){
+  const ext=(f.name.split('.').pop()||'').toLowerCase();
+  if(ext==='pdf'){ if(f.size>20e6) throw new Error('PDF больше 20 МБ'); return [{type:'document',source:{type:'base64',media_type:'application/pdf',data:b64of(await f.arrayBuffer())},title:f.name}]; }
+  if(IMG_MIME[ext]){ if(f.size>5e6) throw new Error('фото больше 5 МБ — уменьшите'); return [{type:'image',source:{type:'base64',media_type:IMG_MIME[ext],data:b64of(await f.arrayBuffer())}}]; }
+  const t=await fileTable(f); let txt;
+  if(ext==='docx') txt=t.text; else if(t.rows) txt=t.rows.filter(r=>r&&r.some(c=>String(c??'').trim())).map(r=>Array.from(r,c=>String(c??'').replace(/\s+/g,' ').trim()).join('\t')).join('\n');
+  else throw new Error('этот формат не поддерживается (нужен PDF, Excel, Word, CSV или фото)');
+  if(txt.length>120000) txt=txt.slice(0,120000)+'\n…(файл обрезан)';
+  return [{type:'text',text:`Содержимое файла «${f.name}»${ext==='docx'?'':' (таблица, столбцы через табуляцию)'}:\n${txt}`}];
+}
+/* Распознать файл ИИ в строки выбранного вида */
+async function impAI(){
+  if(Store.mode!=='server') return toast('ИИ работает в сетевом режиме (через сервер)',1);
+  if(!impFile||impBusy) return; impBusy=true; impNote=''; render();
+  try{ const r=await aiExtract(impKind, await fileBlocks(impFile));
+    if(!r.rows.length) throw new Error('ИИ не нашёл подходящих строк'+(r.note?': '+r.note:''));
+    const F=Object.keys(IMP[impKind].map); impRows=[F.map(k=>IMP_LAB[k].toLowerCase()), ...r.rows.map(o=>F.map(k=>o[k]??''))]; impMap={}; F.forEach((k,i)=>impMap[k]=i);
+    if(r.meta){ impMeta.supplier=r.meta.supplier||''; const sp=r.meta.supplier&&findSup(r.meta.supplier); if(sp) impMeta.supplierId=sp.id; if(r.meta.date) impMeta.date=normDate(r.meta.date); if(r.meta.number) impMeta.number=r.meta.number; }
+    impNote='Распознано ИИ: '+r.rows.length+' строк. Проверьте перед загрузкой.'+(r.note?' '+r.note:'');
+  }catch(e){ toast('ИИ: '+e.message,1); }
+  impBusy=false; render();
+}
+async function aiExtract(kind, blocks){
+  const F=Object.keys(IMP[kind].map), props={}; F.forEach(k=>props[k]={type:IMP_NUM.includes(k)?'number':'string',description:IMP_LAB[k]});
+  const tool={name:'rows',description:'Записать найденные строки',input_schema:{type:'object',properties:{rows:{type:'array',items:{type:'object',properties:props}},
+    meta:{type:'object',description:'Шапка документа, если есть',properties:{supplier:{type:'string'},date:{type:'string',description:'ГГГГ-ММ-ДД'},number:{type:'string'}}},note:{type:'string',description:'Что не удалось прочитать'}},required:['rows']}};
+  const resp=await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:`Ты извлекаешь данные из документов для программы учёта (Узбекистан). Нужно: «${IMP[kind].t}». Поля: ${F.map(k=>k+' — '+IMP_LAB[k]).join('; ')}.
+Бери только то, что есть в документе, ничего не придумывай. Суммы — числом без пробелов, даты — ГГГГ-ММ-ДД. Итоговые строки («Итого», «Всего») не включай. Ответь вызовом инструмента rows.`,
+    tools:[tool],messages:[{role:'user',content:[...blocks,{type:'text',text:'Извлеки строки.'}]}]})});
+  if(resp.status===401){ authLost(); throw new Error('нужно войти заново'); }
+  const r=await resp.json().catch(()=>({error:'непонятный ответ сервера'})); if(!resp.ok) throw new Error(r.error||'ошибка');
+  const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u) throw new Error('ИИ не вернул данные');
+  return {rows:(u.input.rows||[]).filter(o=>o&&Object.values(o).some(v=>String(v??'').trim())), meta:u.input.meta, note:u.input.note};
+}
+function normDate(v){ v=String(v??'').trim(); if(!v) return '';
+  if(/^\d{4,5}(\.\d+)?$/.test(v)&&+v>20000&&+v<80000){ const d=new Date(Date.UTC(1899,11,30)+Math.floor(+v)*864e5); return d.toISOString().slice(0,10); }
+  let m=v.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/); if(m){ const y=m[3].length===2?'20'+m[3]:m[3]; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; }
+  m=v.match(/^(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:''; }
+const normPay = v => /безнал|перечисл|банк|bank|р\/с/i.test(String(v||''))?'bank': /нал|касс|cash/i.test(String(v||''))?'cash':'bank';
+/* Строки страницы импорта → записи */
+function impRecords(){ const F=Object.keys(IMP[impKind].map);
+  return impRows.slice(1).filter(r=>r.some(c=>String(c??'').trim())).map(r=>{ const o={}; F.forEach(k=>{ if(impMap[k]>=0) o[k]=String(r[impMap[k]]??'').trim(); }); return o; }); }
+function doImport(){
+  const o={...impMeta, whId:impWh||S.warehouses[0].id};
+  if(impKind==='receipt'&&!o.supplierId&&!o.supplier) return toast('Выберите поставщика',1);
+  impConfirm(impKind, impRecords(), o, 'Импорт из файла'+(impFile?' «'+impFile.name+'»':'')).then(r=>{ if(r){ impReset(); render(); } });
+}
+/* Что получится: для предпросмотра и проверки */
+const impPartyFind = (coll,name) => { const q=String(name||'').trim().toLowerCase(); if(!q) return null; return S[coll].find(x=>x.name.toLowerCase()===q) || (q.length>=4?S[coll].find(x=>x.name.toLowerCase().includes(q)||q.includes(x.name.toLowerCase())&&x.name.length>=4):null) || null; };
+function impCheck(kind, r){
+  const name=String(r.name||'').trim(); if(!name) return {bad:'нет наименования'};
+  if(/^(итого|всего|итог|total)(?![а-яёa-z])/i.test(name)) return {bad:'строка итогов'};
+  if(['cdebt','sdebt','cpay'].includes(kind)&&!num(r.amount)) return {bad:'нет суммы'};
+  if(['stock','receipt'].includes(kind)&&!(num(r.qty)>0)) return {bad:'нет количества'};
+  const coll={cdebt:'customers',cpay:'customers',customers:'customers',suppliers:'suppliers',sdebt:'suppliers',items:'items',stock:'items',receipt:'items',services:'services'}[kind];
+  const ex=impPartyFind(coll,name); return {ok:ex?(ex.name.toLowerCase()===name.toLowerCase()?'есть в базе':'→ '+ex.name):'новый', ex};
+}
+let IMPC=null;
+function impConfirm(kind, recs, o={}, by='ИИ-агент'){
+  recs=(recs||[]).map(r=>{ const x={}; for(const k in r) x[k]=IMP_NUM.includes(k)?num(r[k]):String(r[k]??'').trim(); return x; });
+  return new Promise(res=>{
+    IMPC={kind,recs,o,sel:recs.map(r=>!impCheck(kind,r).bad),res};
+    const F=Object.keys(IMP[kind].map).filter(k=>recs.some(r=>String(r[k]??'').trim()&&r[k]!==0));
+    const sup=kind==='receipt'?(o.supplierId?sup_(o.supplierId):null):null;
+    const okR=recs.filter(r=>!impCheck(kind,r).bad), tot=['cdebt','sdebt','cpay'].includes(kind)?okR.reduce((s,r)=>s+num(r.amount),0):kind==='receipt'?okR.reduce((s,r)=>s+num(r.qty)*num(r.price),0):0;
+    openDlg(`${by}: ${IMP[kind].t}`,`${kind==='receipt'?`<p>Поставщик: <b>${esc(sup?.name||o.supplier||'—')}</b>${!sup&&o.supplier?' (новый)':''} · склад: ${esc(wh(o.whId)?.name||'')} · ${PAY[o.pay||'bank']} · дата ${fd(normDate(o.date)||today())}${o.number?' · накладная № '+esc(o.number):''}</p>`:''}
+      <p class="hint">Отметьте строки, которые нужно добавить. Строки с ошибкой не загружаются.</p>
+      <div class="tw" style="max-height:55vh"><table><thead><tr><th><input type="checkbox" checked onchange="IMPC.sel=IMPC.sel.map((v,i)=>this.checked&&!impCheck(IMPC.kind,IMPC.recs[i]).bad);document.querySelectorAll('.impck').forEach((c,i)=>c.checked=IMPC.sel[i]);impConfirmCnt()"></th>${F.map(k=>`<th>${IMP_LAB[k]}</th>`).join('')}<th>В базе</th></tr></thead>
+      <tbody>${recs.map((r,i)=>{ const c=impCheck(kind,r); return `<tr${c.bad?' style="opacity:.55"':''}><td><input type="checkbox" class="impck" ${IMPC.sel[i]?'checked':''} ${c.bad?'disabled':''} onchange="IMPC.sel[${i}]=this.checked;impConfirmCnt()"></td>${F.map(k=>`<td${IMP_NUM.includes(k)?' class="num"':''}>${IMP_NUM.includes(k)?fmt(r[k],k==='qty'?0:2):k==='date'?fd(normDate(r[k])):k==='pay'?PAY[normPay(r[k])]:esc(r[k]??'')}</td>`).join('')}<td>${c.bad?`<span class="neg">${c.bad}</span>`:c.ok==='новый'?'<span class="pos">+ новый</span>':esc(c.ok)}</td></tr>`; }).join('')}</tbody></table></div>
+      ${tot?`<p>Итого (без строк с ошибкой): <b>${fmt(tot)}</b></p>`:''}`,
+      `<button onclick="closeDlg()">Отмена</button><button class="pri" id="impOk" onclick="impConfirmOk()">Загрузить</button>`);
+    impConfirmCnt();
+    const dlg=$('#dlg'); const onClose=()=>{ dlg.removeEventListener('close',onClose); if(IMPC&&IMPC.res===res){ IMPC=null; res(null); } }; dlg.addEventListener('close',onClose);
+  });
+}
+const sup_ = id => S.suppliers.find(x=>x.id===id);
+function impConfirmCnt(){ const n=IMPC.sel.filter(Boolean).length; const b=$('#impOk'); if(b){ b.textContent=`Загрузить ${n} ${n===1?'строку':n>=2&&n<=4?'строки':'строк'}`; b.disabled=!n; } }
+function impConfirmOk(){ const c=IMPC; if(!c) return; IMPC=null; const r=impApply(c.kind, c.recs.filter((_,i)=>c.sel[i]), c.o); closeDlg(); toast(r.msg); c.res(r); }
+/* Создание записей */
+function impApply(kind, recs, o={}){
+  let add=0, upd=0, skip=0, docs=0; const date0=normDate(o.date)||today(), made=[];
+  const upsert=(coll,obj)=>{ const ex=impPartyFind(coll,obj.name); if(ex){ for(const k in obj) if(k!=='name'&&obj[k]!==''&&obj[k]!==undefined&&obj[k]!==0) ex[k]=obj[k]; upd++; return ex; }
+    const n={id:uid(),...obj}; if(coll==='customers'&&!n.kind) n.kind='budget'; if(coll==='items'&&!n.unit) n.unit='шт'; S[coll].push(n); add++; return n; };
+  const pick=(r,keys)=>{ const x={}; keys.forEach(k=>{ if(r[k]!==undefined&&r[k]!=='') x[k]=r[k]; }); return x; };
+  const newDoc=(type,extra)=>{ const d={id:uid(),created:Date.now()+docs,type,number:nextNum(type),date:date0,comment:'',authorId:curUser(),...extra}; S.docs.push(d); docs++; made.push(d.number); return d; };
+  if(['items','customers','suppliers','services'].includes(kind)){
+    recs.forEach(r=>{ if(!r.name){skip++;return;} const x={name:r.name,...pick(r,Object.keys(IMP[kind].map).filter(k=>k!=='name'))}; upsert(kind,x); });
+  } else if(kind==='stock'||kind==='receipt'){
+    const lines=[]; recs.forEach(r=>{ if(!r.name||!(num(r.qty)>0)){skip++;return;} const it=upsert('items',{name:r.name,unit:r.unit||undefined,sku:r.sku||undefined}); lines.push({itemId:it.id,qty:num(r.qty),price:num(r.price)}); });
+    if(lines.length){
+      if(kind==='stock') newDoc('stockopen',{whId:o.whId||S.warehouses[0].id,lines,vatMode:'none',vatRate:0,comment:'Импорт из файла'});
+      else { let sp=o.supplierId?sup_(o.supplierId):null; if(!sp&&o.supplier) sp=upsert('suppliers',{name:o.supplier});
+        newDoc('receipt',{supplierId:sp?.id||'',whId:o.whId||S.warehouses[0].id,pay:o.pay||'bank',vatMode:o.vatMode||'incl',vatRate:num(S.settings.vat),curId:'',rate:1,lines,comment:(o.number?'Накладная поставщика № '+o.number:'Импорт из файла')}); }
+    }
+  } else if(kind==='cpay'){
+    recs.forEach(r=>{ const a=num(r.amount); if(!r.name||!a){skip++;return;} const c=upsert('customers',{name:r.name});
+      newDoc('cpay',{date:normDate(r.date)||date0,customerId:c.id,amount:Math.abs(a),pay:r.pay?normPay(r.pay):(o.pay||'bank'),curId:'',rate:1,comment:r.comment||'Импорт из файла'}); });
+  } else {
+    const coll=kind==='cdebt'?'customers':'suppliers', type=kind==='cdebt'?'copening':'opening';
+    recs.forEach(r=>{ const a=num(r.amount); if(!r.name||!a){skip++;return;} const p=upsert(coll,{name:r.name,...pick(r,['inn','phone'])});
+      newDoc(type,{date:normDate(r.date)||date0,[coll==='customers'?'customerId':'supplierId']:p.id,amount:Math.abs(a),dir:a<0?'advance':'debt',comment:r.comment||'Импорт из файла'}); });
+  }
+  save(); render();
+  return {added:add, updated:upd, skipped:skip, documents:made, msg:`Готово: новых ${add}, обновлено ${upd}${docs?', документов '+docs:''}${skip?', пропущено '+skip:''}`};
 }
 
 /* ============================================================
@@ -1920,8 +2077,8 @@ const PERM_GROUPS = [
   ['Документы — удаление', Object.entries(TYPES).map(([k,t])=>['del:'+k,t.name])],
   ['Коммерческие предложения', [['kp:edit','Создание и изменение КП'],['kp:del','Удаление КП']]],
   ['Деньги и настройки', [['see:money','Видит долги, взаиморасчёты и себестоимость'],['set:prices','Наценка, курс, цены услуг и типовых работ'],['set:company','Реквизиты, логотип, печать, подпись, QR'],
-    ['set:server','Автосохранение, папка прайсов, курсы, ключ помощника'],['backup','Сохранение копии базы в файл'],['restore','Восстановление из копии и очистка базы']]],
-  ['Помощник', [['ai:use','Пользуется помощником'],['ai:act','Помощник создаёт документы по его просьбе']]],
+    ['set:server','Автосохранение, папка прайсов, курсы, ключ ИИ-агента, Telegram-бот'],['backup','Сохранение копии базы в файл'],['restore','Восстановление из копии и очистка базы']]],
+  ['ИИ-агент', [['ai:use','Пользуется ИИ-агентом'],['ai:act','ИИ-агент создаёт документы и добавляет данные из файлов']]],
 ];
 const ALL_PERMS = PERM_GROUPS.flatMap(([,l])=>l.map(([k])=>k));
 const STOCK_DOCS = ['receipt','return','defect','writeoff','transfer','stockopen'];
@@ -1943,7 +2100,7 @@ let ME = null, authWait = null, lastAct = Date.now();
 const isAdmin = () => ME?.role==='admin';
 function permsOf(role){ return role==='admin' ? new Set(ALL_PERMS) : new Set(ROLES[role]?.perms||[]); }
 const can = p => !!ME && (ME.role==='admin' || !!ME.perms?.has(p));
-function canView(v){ if(!ME) return false; if(isAdmin()||v==='account') return true;
+function canView(v){ if(!ME) return false; if(v==='ai') return can('ai:use'); if(isAdmin()||v==='account') return true;
   if(v==='users') return false;
   if(v==='chat') return true;
   if(v==='rep:batches') return can('view:rep:stock');
@@ -2095,7 +2252,7 @@ function normalizeRoles(saved){ const d=defaultRoles(), out={...d};
 const setRoles = j => { if(j&&j.roles) ROLES=normalizeRoles(j.roles); return j.user; };
 function vAccount(){ return `<h1>Мой профиль</h1><div class="card" style="max-width:520px"><p><b>${esc(ME.name)}</b> (${esc(ME.login)}) — ${esc(roleName(ME.role))}</p><p class="hint">${esc(roleDesc(ME.role))}</p>
   <div class="sec">Сменить пароль</div><label class="f">Текущий пароль<input type="password" id="pw_old" autocomplete="current-password"></label><label class="f">Новый пароль<input type="password" id="pw_new" autocomplete="new-password"></label><label class="f">Новый пароль ещё раз<input type="password" id="pw_new2" autocomplete="new-password"></label>
-  <div class="bar" style="margin-top:10px"><button class="pri" onclick="pwChange()">Сменить пароль</button><span class="sp"></span><button onclick="authLogout()">Выйти</button></div>${pkAccount()}</div>`; }
+  <div class="bar" style="margin-top:10px"><button class="pri" onclick="pwChange()">Сменить пароль</button><span class="sp"></span><button onclick="authLogout()">Выйти</button></div>${pkAccount()}${Store.mode==='server'?'<div class="sec">Telegram</div><div id="tgMe" class="mut">Загрузка…</div>':''}</div>`+(Store.mode==='server'?(setTimeout(tgLoad),''):''); }
 async function usrSave(id){
   const u={id:id||undefined, login:$('#us_login').value.trim(), name:$('#us_name').value.trim(), role:$('#us_role').value, empId:$('#us_emp').value, password:$('#us_pw').value, active:$('#us_act').checked};
   if(!/^[\w.\-@]{2,40}$/.test(u.login)) return toast('Логин: 2–40 символов — латинские буквы, цифры, точка, дефис',1);
@@ -2162,11 +2319,11 @@ const asBanner = () => Store.mode==='local' && AutoSave.state==='need' ? `<div c
 
 /* --- настройки: автосохранение, обновления, помощник --- */
 let srvStat=null;
-async function srvStatus(){ if(Store.mode!=='server'||!can('set:server')) return; try{ const r=await fetch('api/status',{cache:'no-store'}); if(r.ok){ srvStat=await r.json(); const e=$('#srvStat'); if(e&&view==='settings') e.innerHTML=autoSettingsBody(); } }catch(e){} }
+async function srvStatus(){ if(Store.mode!=='server'||!can('set:server')) return; try{ const r=await fetch('api/status',{cache:'no-store'}); if(r.ok){ srvStat=await r.json(); const e=$('#srvStat'); if(e&&view==='settings'){ e.innerHTML=autoSettingsBody(); tgDraw(); tgLoad(); } } }catch(e){} }
 async function srvPost(url,body,okMsg){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); const j=await r.json().catch(()=>({}));
   if(!r.ok) { toast(j.error||'Ошибка',1); return false; } if(okMsg) toast(okMsg); await srvStatus(); return j; }
 const fdt = s => s ? new Date(s).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
-function autoSettings(){ if(Store.mode==='server' ? !can('set:server') : !can('backup')) return ''; if(Store.mode==='server') setTimeout(srvStatus); return `<h2>Автосохранение, обновления и помощник</h2><div class="card" id="srvStat">${autoSettingsBody()}</div>`; }
+function autoSettings(){ if(Store.mode==='server' ? !can('set:server') : !can('backup')) return ''; if(Store.mode==='server') setTimeout(srvStatus); return `<h2>Автосохранение, обновления, ИИ-агент и Telegram</h2><div class="card" id="srvStat">${autoSettingsBody()}</div>`; }
 function autoSettingsBody(){
   const st=S.settings, f=(k,l,ph='',cls='')=>`<label class="f" ${/Dir$/.test(k)?'style="grid-column:1/-1"':''}>${l}<input class="${cls}" value="${esc(st[k]??'')}" placeholder="${esc(ph)}" onchange="S.settings['${k}']=${cls==='num'?'num(this.value)':'this.value.trim()'};save()"></label>`;
   if(Store.mode!=='server'){
@@ -2177,7 +2334,7 @@ function autoSettingsBody(){
      <div class="grid" style="max-width:420px">${f('backupKeep','Хранить ежедневные копии, дней','30','num')}</div>
      <p class="hint">Выберите папку на другом диске, флешке или в папке облака (Google Диск, OneDrive, Яндекс Диск) — копия будет уходить туда сама. Браузер не даёт программе писать по произвольному пути, поэтому папку выбирают кнопкой.</p>`
      :`<p class="warnbox">Этот браузер не умеет сохранять в папку. Откройте программу в Google Chrome или Microsoft Edge, либо работайте в сетевом режиме — там копии сохраняет сервер.</p>`}
-     <div class="sec">Чат-помощник</div><p class="hint">Помощник работает в сетевом режиме: ключ Claude API хранится на сервере, а не в браузере. Запустите сервер (MobilineUchet-Server-Setup.exe) и откройте программу по его адресу.</p>`;
+     <div class="sec">ИИ-агент</div><p class="hint">Помощник работает в сетевом режиме: ключ Claude API хранится на сервере, а не в браузере. Запустите сервер (MobilineUchet-Server-Setup.exe) и откройте программу по его адресу.</p>`;
   }
   const S2=srvStat||{}, b=S2.backup||{}, r=S2.rates||{}, c=S2.catalog||{}, ai=S2.ai||{};
   return `<div class="sec" style="margin-top:0">Автосохранение базы (делает сервер)</div>
@@ -2193,13 +2350,14 @@ function autoSettingsBody(){
    <div class="sec">Курсы валют</div>${rateSrcBox()}
    <label class="chk"><input type="checkbox" ${st.rateAuto!==false?'checked':''} onchange="S.settings.rateAuto=this.checked;save()"> Обновлять курс USD для каталога и справочник «Валюты» автоматически (каждые 6 часов)</label>
    <p class="mut">${r.at?(r.ok?`Курсы на ${esc(r.date)}: USD ${fmt(r.USD,2)}, EUR ${fmt(r.EUR,2)}, RUB ${fmt(r.RUB,2)} (получены ${fdt(r.at)}${r.src?', источник: '+esc(r.src):''})`:`<span class="neg">Не получены ${fdt(r.at)}: ${esc(r.error)}</span>`):'Ещё не запрашивались.'} <button class="sm" onclick="srvPost('api/rates/update',{},'Курсы обновлены').then(()=>render())">Обновить сейчас</button></p>
-   <div class="sec">Чат-помощник (Claude)</div>
+   <div class="sec">ИИ-агент (Claude)</div>
    <p>${!ai.sdk?'<span class="neg">На сервере не установлена библиотека anthropic — запустите MobilineUchet-Server-Setup.exe ещё раз или выполните <b>pip install anthropic</b>.</span>':ai.hasKey?'<span class="pos">Ключ задан.</span>':'<span class="neg">Ключ не задан.</span>'} Модель: <b>${esc(ai.model||'claude-opus-5-5')}</b>.</p>
    <div class="grid"><label class="f">Ключ Claude API<input type="password" id="aiKey" placeholder="${ai.hasKey?'•••••• (задан — введите новый, чтобы заменить)':'sk-ant-…'}" autocomplete="off"></label>
     <label class="f">Модель<select id="aiModel">${[['claude-opus-5-5','Claude Opus 5.5 — точнее (по умолчанию)'],['claude-sonnet-5-5','Claude Sonnet 5.5 — дешевле'],['claude-haiku-5-5','Claude Haiku 5.5 — самый дешёвый']].map(([v,n])=>`<option value="${v}" ${(ai.model||'claude-opus-5-5')===v?'selected':''}>${n}</option>`).join('')}</select></label>
-    <label class="chk" style="align-self:end"><input type="checkbox" id="aiOn" ${ai.enabled!==false?'checked':''}> Помощник включён</label></div>
-   <div class="bar"><button class="pri" onclick="srvPost('api/ai/config',{key:$('#aiKey').value,model:$('#aiModel').value,enabled:$('#aiOn').checked},'Настройки помощника сохранены').then(()=>AI.status=null)">Сохранить</button>${ai.hasKey?`<button class="del" onclick="srvPost('api/ai/config',{removeKey:true},'Ключ удалён')">Удалить ключ</button>`:''}</div>
-   <p class="hint">Ключ создаётся на platform.claude.com (раздел API Keys) и хранится только на сервере. Оплата — по использованию: ориентировочно несколько центов за вопрос (Opus 5.5 — $4 за 1 млн токенов на входе и $20 на выходе; Sonnet 5.5 — $2/$10). Помощник видит данные только через инструменты программы и с правами вошедшего пользователя; при отправке вопросов нужные сведения из базы уходят в Claude.</p>`;
+    <label class="chk" style="align-self:end"><input type="checkbox" id="aiOn" ${ai.enabled!==false?'checked':''}> ИИ-агент включён</label></div>
+   <div class="bar"><button class="pri" onclick="srvPost('api/ai/config',{key:$('#aiKey').value,model:$('#aiModel').value,enabled:$('#aiOn').checked},'Настройки ИИ-агента сохранены').then(()=>AI.status=null)">Сохранить</button>${ai.hasKey?`<button class="del" onclick="srvPost('api/ai/config',{removeKey:true},'Ключ удалён')">Удалить ключ</button>`:''}</div>
+   <p class="hint">Ключ создаётся на platform.claude.com (раздел API Keys) и хранится только на сервере. Оплата — по использованию: ориентировочно несколько центов за вопрос (Opus 5.5 — $4 за 1 млн токенов на входе и $20 на выходе; Sonnet 5.5 — $2/$10). Помощник видит данные только через инструменты программы и с правами вошедшего пользователя; при отправке вопросов нужные сведения из базы уходят в Claude.</p>
+   <div class="sec">Telegram-бот</div><div id="tgAdm" class="mut">Загрузка…</div>`;
 }
 
 /* ============================================================
@@ -2210,7 +2368,8 @@ function autoSettingsBody(){
 const AI = {open:false, msgs:[], view:[], busy:false, status:null};
 const aiKey = () => 'vzr_ai_'+(ME?.id||'');
 function aiLoad(){ try{ const o=JSON.parse(sessionStorage.getItem(aiKey())||'null'); if(o){ AI.msgs=o.msgs||[]; AI.view=o.view||[]; } }catch(e){} }
-function aiStore(){ try{ sessionStorage.setItem(aiKey(),JSON.stringify({msgs:AI.msgs,view:AI.view})); }catch(e){} }
+function aiStore(){ const lite=AI.msgs.map(m=>Array.isArray(m.content)&&m.role==='user'?{...m,content:m.content.map(b=>b.type==='document'||b.type==='image'?{type:'text',text:'[Был приложен файл '+(b.title||'')+' — после перезагрузки его содержимого нет; попросите приложить снова]'}:b.type==='text'&&b.text.length>20000?{type:'text',text:b.text.slice(0,20000)+'…'}:b)}:m);
+  try{ sessionStorage.setItem(aiKey(),JSON.stringify({msgs:lite,view:AI.view})); }catch(e){} }
 const mgr = () => can('see:money');
 const lim = (v,d,max) => Math.max(1,Math.min(max,Math.round(num(v)||d)));
 const findCus = n => { const q=String(n||'').trim().toLowerCase(); if(!q) return null; return S.customers.find(c=>c.name.toLowerCase()===q) || S.customers.find(c=>c.name.toLowerCase().includes(q)) || null; };
@@ -2233,18 +2392,23 @@ function aiTools(){
    {name:'create_job', act:1, desc:'Создаёт заказ-наряд (работы для организации: заправка, ремонт картриджей и т.п.). Пользователь увидит итог и подтвердит.', props:{customer:{type:'string',description:'Название организации из справочника'},works:{type:'array',items:{type:'object',properties:{service:{type:'string',description:'Название услуги из справочника'},device:{type:'string',description:'Устройство: модель, инв. №'},qty:{type:'number'},price:{type:'number',description:'Цена; если не указана — из справочника'}},required:['service']}},status:{type:'string',enum:['accepted','work','done'],description:'accepted — принят, work — в работе, done — выполнен (начисляет долг)'},comment:{type:'string'}}, req:['customer','works']},
    {name:'create_quote', act:1, desc:'Создаёт коммерческое предложение: подбирает позиции из каталога по описанию, ставит количества и цены. Пользователь подтвердит, затем КП можно открыть и поправить.', props:{customer:{type:'string'},title:{type:'string'},direction:{type:'string',enum:Object.keys(KP_DIRS)},items:{type:'array',items:{type:'object',properties:{query:{type:'string',description:'Модель или описание для поиска в каталоге'},qty:{type:'number'},price:{type:'number',description:'Своя цена в сумах (необязательно)'}},required:['query','qty']}},works:{type:'array',items:{type:'object',properties:{name:{type:'string'},qty:{type:'number'},unit:{type:'string'},price:{type:'number'}},required:['name','qty']}}}, req:['customer','items']},
    {name:'add_customer', act:1, desc:'Добавляет клиента. Тип: budget — бюджетная организация, gov — гос. предприятие (оба — государственные), company — ООО/АО, ip — ИП, person — физлицо (частные). Пользователь подтвердит.', props:{name:{type:'string'},kind:{type:'string',enum:Object.keys(KIND)},director:{type:'string'},treasury:{type:'string',description:'Лицевой счёт казначейства (для государственных)'},inn:{type:'string'},phone:{type:'string'},contact:{type:'string'},address:{type:'string'}}, req:['name']},
+   {name:'add_records', act:1, desc:'Пакетно добавляет записи — обычно из приложенного файла (Excel, Word, PDF, фото накладной/выписки) или из списка в сообщении. Пользователь увидит таблицу предпросмотра, отметит строки и подтвердит. Виды (kind) и поля строк: '+Object.entries(IMP).map(([k,v])=>k+' — '+v.t+' ('+Object.keys(v.map).join(', ')+')').join('; ')+'. Для cdebt/sdebt amount<0 — аванс. Для receipt укажи supplier, date, doc_number из шапки накладной; price — цена за единицу как в документе, vat_mode — incl если цены с НДС.',
+     props:{kind:{type:'string',enum:Object.keys(IMP)},rows:{type:'array',items:{type:'object'},description:'Строки: объекты с полями вида'},supplier:{type:'string',description:'Для receipt: поставщик'},date:{type:'string',description:'ГГГГ-ММ-ДД для всех строк без своей даты'},doc_number:{type:'string'},pay:{type:'string',enum:['bank','cash']},vat_mode:{type:'string',enum:['incl','excl','none']}}, req:['kind','rows']},
    {name:'open_section', desc:'Открывает раздел программы на экране пользователя или конкретное КП по номеру.', props:{section:{type:'string',enum:['home','jobs','debtors','journal','catalog','kp','rep:stock','rep:settle','rep:sales','act:cus','ref:customers','ref:items']},quote_number:{type:'string'}}, req:[]},
   ];
   return T.filter(t=>(!t.mgr||mgr())&&(!t.act||can('ai:act'))).map(t=>({name:t.name, description:t.desc, input_schema:{type:'object',properties:t.props,required:t.req}}));
 }
 function aiSystem(){
   const s=S.settings;
-  return `Ты — помощник в программе учёта фирмы «${s.company}» (Узбекистан): системы видеонаблюдения, СКС, СКУД, компьютерная техника; заправка и ремонт картриджей для бюджетных организаций (работаем без предоплаты, долги ведутся по заказ-нарядам).
+  return `Ты — ИИ-агент в программе учёта фирмы «${s.company}» (Узбекистан): системы видеонаблюдения, СКС, СКУД, компьютерная техника; заправка и ремонт картриджей для бюджетных организаций (работаем без предоплаты, долги ведутся по заказ-нарядам).
 Пользователь: ${ME.name}, роль — ${roleName(ME.role)}. Сегодня ${fd(today())} (${today()}). Валюта — ${s.currency||'сум'}, НДС ${s.vat||12}%.
 Отвечай на языке вопроса (русский или узбекский), коротко и по делу; суммы пиши с пробелами между тысячами.
 Цифры и факты бери только из инструментов; если данных нет — так и скажи, не придумывай. Перед ответом о долгах, остатках, ценах — вызови нужный инструмент.
 Создавать документы можно только инструментами create_*: программа покажет пользователю подтверждение. Если не хватает данных (организация, услуга, количество) — спроси.
-Для подбора оборудования в КП сначала поищи в каталоге, выбери подходящие модели и объясни выбор в одном-двух предложениях.`;
+Для подбора оборудования в КП сначала поищи в каталоге, выбери подходящие модели и объясни выбор в одном-двух предложениях.
+Ты — ИИ-агент: доводишь задачу до конца сам, вызывая инструменты несколько раз подряд. Для задачи из нескольких шагов сначала коротко (1–3 пункта) напиши план, затем выполняй.
+Если пользователь приложил файл (Excel, Word, PDF, фото) — прочитай его, определи, что это (список должников, выписка банка с оплатами, накладная/счёт поставщика, прайс, список клиентов) и предложи добавить данные инструментом add_records — пользователь увидит предпросмотр и подтвердит. Не выдумывай строк, которых нет в файле. Если вид данных неясен — спроси.
+После добавления кратко скажи, что создано.`;
 }
 
 /* --- выполнение инструментов --- */
@@ -2310,20 +2474,33 @@ const AI_RUN = {
   add_customer(a){ if(!canRef('customers')) return {error:'Нет прав'}; if(S.customers.some(c=>c.name.toLowerCase()===String(a.name).trim().toLowerCase())) return {error:'Такой покупатель уже есть'};
     if(!confirm(`Помощник добавляет клиента (${SECTOR[sectorOfKind(KIND[a.kind]?a.kind:'budget')]}, ${KIND[KIND[a.kind]?a.kind:'budget']}):\n${a.name}${a.inn?'\nИНН '+a.inn:''}${a.phone?'\nТел. '+a.phone:''}\n\nДобавить?`)) return {cancelled:true};
     const c={id:uid(),name:String(a.name).trim(),kind:KIND[a.kind]?a.kind:'budget',inn:a.inn||'',phone:a.phone||'',contact:a.contact||'',address:a.address||'',director:a.director||'',treasury:a.treasury||''}; S.customers.push(c); save(); render(); return {added:c.name}; },
+  async add_records(a){
+    const k=IMP[a.kind]?a.kind:null; if(!k) return {error:'Неизвестный вид: '+a.kind};
+    const docT={cdebt:'copening',sdebt:'opening',cpay:'cpay',receipt:'receipt',stock:'stockopen'}[k], refC={customers:'customers',suppliers:'suppliers',items:'items',services:'services'}[k];
+    if(docT&&!canDoc(docT)) return {error:'Нет прав на документы «'+TYPES[docT].name+'»'}; if(refC&&!canRef(refC)) return {error:'Нет прав на справочник'};
+    if(!Array.isArray(a.rows)||!a.rows.length) return {error:'Нет строк'};
+    if(a.rows.length>500) return {error:'Слишком много строк за раз (больше 500) — разбейте на части'};
+    const sp=a.supplier?findSup(a.supplier):null;
+    const r=await impConfirm(k, a.rows, {supplier:a.supplier||'', supplierId:sp?.id||'', whId:S.warehouses[0]?.id||'wh_main', pay:a.pay||'bank', vatMode:a.vat_mode||'incl', date:a.date||'', number:a.doc_number||''}, 'ИИ-агент');
+    if(!r) return {cancelled:true, message:'Пользователь отменил добавление'};
+    return {added_new:r.added, updated_existing:r.updated, skipped:r.skipped, documents_created:r.documents}; },
   open_section(a){ if(a.quote_number){ const q=S.quotes.find(x=>x.number===a.quote_number); if(!q) return {error:'КП не найдено'}; kpOpen(q.id); return {opened:'КП '+q.number}; }
     if(!canView(a.section)) return {error:'Этот раздел недоступен для вашей роли'}; nav(a.section); return {opened:a.section}; },
 };
-const AI_LABEL = {search_catalog:'Ищу в каталоге',find_customers:'Ищу покупателя',debtors:'Смотрю должников',customer_statement:'Сверяю расчёты',supplier_balances:'Смотрю расчёты с поставщиками',stock:'Смотрю остатки',find_documents:'Ищу документы',sales_report:'Считаю сводку',list_quotes:'Смотрю КП',list_services:'Смотрю услуги',create_job:'Готовлю заказ-наряд',create_quote:'Готовлю КП',add_customer:'Добавляю покупателя',open_section:'Открываю раздел'};
+const AI_LABEL = {add_records:'Готовлю записи — проверьте и подтвердите',search_catalog:'Ищу в каталоге',find_customers:'Ищу покупателя',debtors:'Смотрю должников',customer_statement:'Сверяю расчёты',supplier_balances:'Смотрю расчёты с поставщиками',stock:'Смотрю остатки',find_documents:'Ищу документы',sales_report:'Считаю сводку',list_quotes:'Смотрю КП',list_services:'Смотрю услуги',create_job:'Готовлю заказ-наряд',create_quote:'Готовлю КП',add_customer:'Добавляю покупателя',open_section:'Открываю раздел'};
 
 /* --- диалог --- */
 // после сбоя убираем незавершённый обмен, чтобы история снова кончалась ответом помощника
 function aiTrim(){ const ok=m=>m.role==='assistant'&&Array.isArray(m.content)&&!m.content.some(b=>b.type==='tool_use'); while(AI.msgs.length&&!ok(AI.msgs.at(-1))) AI.msgs.pop(); }
 async function aiAsk(text){
-  text=String(text||'').trim(); if(!text||AI.busy) return;
-  AI.busy=true; AI.msgs.push({role:'user',content:text}); AI.view.push({who:'me',text}); aiDraw();
+  text=String(text||'').trim(); const att=AI.att||[]; if((!text&&!att.length)||AI.busy) return;
+  if(!text) text='Посмотри приложенный файл и предложи, что с ним сделать.';
+  AI.busy=true; AI.att=[];
+  AI.msgs.push({role:'user',content:att.length?[...att.flatMap(x=>x.blocks),{type:'text',text}]:text});
+  AI.view.push({who:'me',text,files:att.map(x=>x.name)}); aiDraw();
   const allowed=new Set(aiTools().map(t=>t.name));
   try{
-    for(let step=0; step<10; step++){
+    for(let step=0; step<25; step++){
       const resp=await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:aiSystem(),tools:aiTools(),messages:AI.msgs})});
       if(resp.status===401){ authLost(); break; }
       const r=await resp.json().catch(()=>({error:'Сервер вернул непонятный ответ'}));
@@ -2331,16 +2508,17 @@ async function aiAsk(text){
       AI.msgs.push({role:'assistant',content:r.content});        // как есть, вместе со служебными блоками
       const said=r.content.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
       if(said) AI.view.push({who:'ai',text:said});
-      if(r.stop_reason==='refusal'){ AI.view.push({who:'err',text:'Помощник не может ответить на этот запрос.'}); break; }
+      if(r.stop_reason==='refusal'){ AI.view.push({who:'err',text:'Агент не может ответить на этот запрос.'}); break; }
       if(r.stop_reason==='max_tokens'){ AI.view.push({who:'err',text:'Ответ получился слишком длинным и обрезан. Уточните вопрос.'}); break; }
       const calls=r.content.filter(b=>b.type==='tool_use');
       if(r.stop_reason!=='tool_use'||!calls.length) break;
       const results=[];
       for(const c of calls){
-        AI.view.push({who:'tool',text:(AI_LABEL[c.name]||c.name)+'…'}); aiDraw();
+        const v={who:'tool',text:(AI_LABEL[c.name]||c.name)+'…'}; AI.view.push(v); aiDraw();
         let out, err=false;
         try{ if(!allowed.has(c.name)||!AI_RUN[c.name]) throw new Error('Инструмент недоступен'); out=await AI_RUN[c.name](c.input||{}); if(out&&out.error) err=true; }
         catch(e){ out={error:e.message}; err=true; }
+        v.text=(err?'⚠ ':out?.cancelled?'✕ ':'✓ ')+(AI_LABEL[c.name]||c.name)+(err?' — '+(out.error||'ошибка'):out?.cancelled?' — отменено':'');
         results.push({type:'tool_result',tool_use_id:c.id,content:JSON.stringify(out??null).slice(0,60000),...(err?{is_error:true}:{})});
       }
       AI.msgs.push({role:'user',content:results});
@@ -2349,31 +2527,38 @@ async function aiAsk(text){
   }catch(e){ AI.view.push({who:'err',text:'Нет связи с сервером: '+e.message}); aiTrim(); }
   AI.busy=false; aiStore(); aiDraw();
 }
+async function aiAttach(files){
+  for(const f of files){ try{ const blocks=await fileBlocks(f); (AI.att=AI.att||[]).push({name:f.name,blocks}); }catch(e){ toast(f.name+': '+e.message,1); } }
+  aiDraw(); $('#aiIn')?.focus();
+}
+function aiPick(){ const i=document.createElement('input'); i.type='file'; i.multiple=true; i.accept='.pdf,.xlsx,.csv,.txt,.docx,.jpg,.jpeg,.png,.webp'; i.onchange=()=>aiAttach([...i.files]); i.click(); }
 function aiMd(t){ let h=esc(t);
   h=h.replace(/((?:^\|.*\|\s*$\n?)+)/gm, blk=>{ const rows=blk.trim().split('\n').filter(r=>!/^\|\s*:?-{2,}/.test(r)); return '<table class="aitbl">'+rows.map((r,i)=>'<tr>'+r.replace(/^\||\|$/g,'').split('|').map(c=>i?`<td>${c.trim()}</td>`:`<th>${c.trim()}</th>`).join('')+'</tr>').join('')+'</table>'; });
   h=h.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/^#{1,4} (.+)$/gm,'<b>$1</b>');
   h=h.replace(/^(?:[-•*]) (.+)$/gm,'<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g,m=>'<ul>'+m.replace(/\n/g,'')+'</ul>');
   return h.replace(/\n/g,'<br>').replace(/<\/(table|ul)><br>/g,'</$1>'); }
-const AI_HINTS = () => mgr() ? ['Кто должен больше всех и с какого числа?','Найди купольную IP-камеру 4 Мп до 700 000','Сколько осталось тонера?','Сводка продаж за этот месяц','Сделай КП для Школы №5: 8 камер, регистратор, диск 4 ТБ']
+const AI_HINTS = () => mgr() ? ['Добавь должников из файла (приложу Excel/PDF)','Разнеси оплаты из выписки банка','Кто должен больше всех и с какого числа?','Найди купольную IP-камеру 4 Мп до 700 000','Сколько осталось тонера?','Сводка продаж за этот месяц','Сделай КП для Школы №5: 8 камер, регистратор, диск 4 ТБ']
   : ['Найди купольную IP-камеру 4 Мп','Покажи открытые заказ-наряды','Создай заказ-наряд: заправка 2 картриджей HP 85A для БПИ'];
 function aiDraw(){
   const p=$('#aiPanel'); if(!p) return;
   if(!AI.open){ p.classList.remove('on'); return; } p.classList.add('on');
   const off=Store.mode!=='server';
   const st=AI.status, warn=off?'Помощник работает в сетевом режиме: ключ Claude API хранится на сервере. Запустите сервер (MobilineUchet-Server-Setup.exe) и откройте программу по его адресу.'
-    : st&&!st.sdk?'На сервере не установлена библиотека anthropic.' : st&&!st.hasKey?(can('set:server')?'Введите ключ Claude API: Настройки → «Чат-помощник».':'Администратор ещё не подключил помощника (нет ключа API).') : st&&!st.enabled?'Помощник отключён администратором.':'';
-  $('#aiBody').innerHTML = (AI.view.length?AI.view.map(m=>`<div class="aim ${m.who}">${m.who==='ai'?aiMd(m.text):esc(m.text)}</div>`).join(''):
-    `<div class="aihello"><b>Здравствуйте, ${esc(ME?.name||'')}!</b><br>Спросите про долги, остатки, документы, цены в каталоге — или попросите создать заказ-наряд, КП, покупателя (я покажу итог и попрошу подтвердить).</div>
+    : st&&!st.sdk?'На сервере не установлена библиотека anthropic.' : st&&!st.hasKey?(can('set:server')?'Введите ключ Claude API: Настройки → «ИИ-агент».':'Администратор ещё не подключил помощника (нет ключа API).') : st&&!st.enabled?'Помощник отключён администратором.':'';
+  $('#aiBody').innerHTML = (AI.view.length?AI.view.map(m=>`<div class="aim ${m.who}">${m.files?.length?`<div class="aifiles">${m.files.map(f=>'📎 '+esc(f)).join('<br>')}</div>`:''}${m.who==='ai'?aiMd(m.text):esc(m.text)}</div>`).join(''):
+    `<div class="aihello"><b>Здравствуйте, ${esc(ME?.name||'')}!</b><br>Я ИИ-агент: отвечаю про долги, остатки, документы и цены, а ещё сам выполняю задачи — создаю заказ-наряды, КП, клиентов.
+     <br>📎 Приложите Excel, Word, PDF или фото (накладная, выписка банка, список должников) — я прочитаю и предложу добавить данные, вы проверите и подтвердите.</div>
      <div class="aichips">${AI_HINTS().map(h=>`<button class="sm" onclick="aiAsk(this.textContent)">${esc(h)}</button>`).join('')}</div>`)
     + (AI.busy?'<div class="aim tool">Думаю…</div>':'') + (warn?`<div class="warnbox">${warn}</div>`:'');
-  $('#aiBody').scrollTop=1e9; $('#aiSend').disabled=AI.busy||!!warn; $('#aiIn').disabled=!!warn;
+  const at=$('#aiAtt'); if(at) at.innerHTML=(AI.att||[]).map((x,i)=>`<span class="aichip">📎 ${esc(x.name)} <a onclick="AI.att.splice(${i},1);aiDraw()" title="Убрать">✕</a></span>`).join('');
+  $('#aiBody').scrollTop=1e9; $('#aiSend').disabled=AI.busy||!!warn; $('#aiIn').disabled=!!warn; const cl=$('#aiClip'); if(cl) cl.disabled=AI.busy||!!warn;
 }
 async function aiToggle(){ AI.open=!AI.open; if(AI.open){ $('#aiPanel')?.classList.remove('min'); aiDragInit(); if(!AI.view.length) aiLoad(); if(Store.mode==='server'&&!AI.status){ try{ AI.status=await (await fetch('api/ai/status',{cache:'no-store'})).json(); }catch(e){} } } aiDraw(); if(AI.open) setTimeout(()=>$('#aiIn')?.focus(),50); }
 function aiClear(){ AI.msgs=[]; AI.view=[]; aiStore(); aiDraw(); }
 function aiMount(){ const b=$('#aiBtn'); if(b){ b.style.display=can('ai:use')?'':'none'; if(!can('ai:use')){ AI.open=false; aiDraw(); } return; } if(!can('ai:use')) return;
-  document.body.insertAdjacentHTML('beforeend',`<button id="aiBtn" class="noprint" onclick="aiToggle()" title="Чат-помощник (F2)">💬 Помощник</button>
-  <div id="aiPanel" class="noprint"><div class="aih"><b>Помощник</b><span class="mut" style="font-size:12px">Claude</span><span style="flex:1"></span><button class="sm" onclick="aiClear()" title="Начать заново">Очистить</button><button class="sm" onclick="aiMin()" title="Свернуть">—</button><button class="sm" onclick="aiToggle()" title="Закрыть (F2)">✕</button></div>
-   <div id="aiBody"></div><form class="aif" onsubmit="event.preventDefault();const t=$('#aiIn').value;$('#aiIn').value='';aiAsk(t)"><textarea id="aiIn" rows="2" placeholder="Спросите или поручите…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="pri" id="aiSend">➤</button></form></div>`); }
+  document.body.insertAdjacentHTML('beforeend',`<button id="aiBtn" class="noprint" onclick="aiToggle()" title="ИИ-агент (F2)">🤖 ИИ-агент</button>
+  <div id="aiPanel" class="noprint"><div class="aih"><b>🤖 ИИ-агент</b><span class="mut" style="font-size:12px">Claude</span><span style="flex:1"></span><button class="sm" onclick="aiClear()" title="Начать заново">Очистить</button><button class="sm" onclick="aiMin()" title="Свернуть">—</button><button class="sm" onclick="aiToggle()" title="Закрыть (F2)">✕</button></div>
+   <div id="aiBody" ondragover="event.preventDefault()" ondrop="event.preventDefault();aiAttach([...event.dataTransfer.files])"></div><div id="aiAtt"></div><form class="aif" onsubmit="event.preventDefault();const t=$('#aiIn').value;$('#aiIn').value='';aiAsk(t)"><button type="button" id="aiClip" onclick="aiPick()" title="Приложить файл: Excel, Word, PDF, фото">📎</button><textarea id="aiIn" rows="2" placeholder="Спросите или поручите… (можно приложить файл 📎)" onpaste="const f=[...(event.clipboardData?.files||[])];if(f.length){event.preventDefault();aiAttach(f)}" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="pri" id="aiSend">➤</button></form></div>`); }
 
 /* ============================================================
    КАТАЛОГ УСЛУГ (справочник «Услуги и работы» с категориями)
@@ -2455,7 +2640,7 @@ function briefPop(force){
   window._brief=L;
   const hr=new Date().getHours(), hi=hr<5?'Доброй ночи':hr<12?'Доброе утро':hr<18?'Добрый день':'Добрый вечер';
   popShow(`<b>${hi}, ${esc(ME.name.split(' ')[0])}! Сводка на ${fd(today())}</b><ul>${L.map((x,i)=>`<li><a href="#" onclick="briefGo(${i});return false">${x.ic} ${esc(x.t)}</a></li>`).join('')}</ul>
-    ${can('ai:use')?'<button class="sm pri" onclick="this.closest(\'.pop\').remove();briefAsk()">Разобрать с помощником</button>':''}`, 25000);
+    ${can('ai:use')?'<button class="sm pri" onclick="this.closest(\'.pop\').remove();briefAsk()">Разобрать с ИИ-агентом</button>':''}`, 25000);
 }
 function briefGo(i){ const x=window._brief?.[i]; if(!x) return; if(x.act) return x.act(); if(can('ai:use')&&x.ask&&Store.mode==='server'){ if(!AI.open) aiToggle(); aiAsk(x.ask); } else nav(x.go); }
 function briefAsk(){ if(!AI.open) aiToggle(); const L=window._brief||dailyBrief(); AI.view.push({who:'ai',text:'**Сводка на сегодня**\n'+L.map(x=>'- '+x.ic+' '+x.t).join('\n')+'\n\nВыберите, с чего начать, или спросите своё.'}); aiDraw();
@@ -3393,6 +3578,30 @@ function exchEditSave(){
 document.head.insertAdjacentHTML('beforeend',`<style>.exgrid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}.exs .exh{display:flex;gap:8px;align-items:baseline;justify-content:space-between}.exon{color:#15803d;font-size:12px;white-space:nowrap}</style>`);
 window.addEventListener('focus',()=>{ if(typeof view!=='undefined'&&view==='exch') render(); });
 
+
+/* ============================================================
+   TELEGRAM-БОТ: настройка (администратор) и привязка (профиль)
+   ============================================================ */
+let TGS=null, TGL=null;
+async function tgLoad(){ try{ const r=await fetch('api/tg/status',{cache:'no-store'}); if(r.ok) TGS=await r.json(); }catch(e){} tgDraw(); }
+function tgDraw(){
+  const me=$('#tgMe'), adm=$('#tgAdm'), t=TGS;
+  if(me){ me.className=''; me.innerHTML=!t?'<span class="neg">Сервер недоступен</span>':!t.configured?'<p class="mut">Администратор ещё не подключил Telegram-бота.</p>'
+    : t.linked?`<p><span class="pos">✓ Привязан</span>${t.tgName?' к '+esc(t.tgName):''} — бот <a href="https://t.me/${esc(t.bot)}" target="_blank" rel="noopener">@${esc(t.bot)}</a>. Спрашивайте про долги, остатки, документы.</p>
+       <label class="chk"><input type="checkbox" ${t.notify?'checked':''} onchange="srvPost('api/tg/notify',{on:this.checked},'Сохранено').then(tgLoad)"> Присылать сводку каждое утро в 9:00</label>
+       <div class="bar" style="margin-top:8px"><button class="del" onclick="if(confirm('Отвязать Telegram?'))srvPost('api/tg/unlink',{},'Telegram отвязан').then(()=>{TGL=null;tgLoad()})">Отвязать</button></div>`
+    : TGL?`<p>Откройте бота и отправьте код — он действует 10 минут:</p><p style="font-size:26px;letter-spacing:4px;font-weight:700;margin:6px 0">${esc(TGL.code)}</p>
+       <div class="bar"><a class="btn pri" href="${esc(TGL.url)}" target="_blank" rel="noopener" style="text-decoration:none;padding:6px 12px;border-radius:6px;background:var(--acc);color:#fff">Открыть @${esc(TGL.bot)}</a><button onclick="tgLoad()">Я отправил код — проверить</button></div>
+       <p class="hint">Или найдите в Telegram <b>@${esc(TGL.bot)}</b> и напишите: /start ${esc(TGL.code)}</p>`
+    : `<p class="mut">Свяжите Telegram с программой — бот @${esc(t.bot)} будет отвечать на вопросы про долги, остатки и документы с вашими правами и присылать утреннюю сводку.</p><div class="bar"><button class="pri" onclick="srvPost('api/tg/link',{}).then(j=>{if(j){TGL=j;tgDraw()}})">Привязать Telegram</button></div>`; }
+  if(adm){ adm.className=''; adm.innerHTML=!t?'<span class="neg">Нет связи с сервером</span>':`
+    <p>${t.configured?(t.online?`<span class="pos">● Бот @${esc(t.bot)} работает</span>`:t.enabled?`<span class="neg">● ${esc(t.error||'Подключается…')}</span>`:'<span class="mut">● Бот выключен</span>'):'<span class="neg">Токен бота не задан.</span>'}${t.configured?` · привязано сотрудников: ${t.linkedCount||0}`:''}</p>
+    <div class="grid"><label class="f">Токен бота от @BotFather<input type="password" id="tgTok" autocomplete="off" placeholder="${t.configured?'•••••• (задан — введите новый, чтобы заменить)':'123456789:AA…'}"></label>
+     <label class="chk" style="align-self:end"><input type="checkbox" id="tgOn" ${t.enabled!==false?'checked':''}> Бот включён</label></div>
+    <div class="bar"><button class="pri" onclick="srvPost('api/tg/config',{token:$('#tgTok').value,enabled:$('#tgOn').checked},'Настройки бота сохранены').then(j=>j&&setTimeout(tgLoad,2500))">Сохранить</button>${t.configured?`<button class="del" onclick="if(confirm('Удалить токен бота?'))srvPost('api/tg/config',{removeToken:true},'Токен удалён').then(tgLoad)">Удалить токен</button>`:''}<button onclick="tgLoad()">Обновить</button></div>
+    <p class="hint">Токен бота @${esc(t.bot||'MobilineWestAI_bot')}: в Telegram откройте @BotFather → /mybots → бот → API Token. Вставьте его только сюда — он хранится на сервере и никому не показывается; не пересылайте его в чатах. Серверу нужен выход в интернет к api.telegram.org.
+    Сотрудники привязывают свой Telegram в «Моём профиле» одноразовым кодом; бот отвечает с правами сотрудника (суммы — только тем, кому разрешено видеть деньги). Ответы на свободные вопросы даёт ИИ-агент (нужен ключ Claude API выше).</p>`; }
+}
 /* ============================================================
    СТАРТ
    ============================================================ */
