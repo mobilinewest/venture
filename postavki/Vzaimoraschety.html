@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2026.12.30', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2026.12.31', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -4446,9 +4446,9 @@ function smSheetRes(e,F){ const hd=smFormHead(e,'ЛОКАЛЬНЫЙ РЕСУРС
   rows.push([{v:'ИТОГО ПО ЛОКАЛЬНОМУ РЕСУРСНОМУ РАСЧЁТУ, СОСТАВЛЕННОМУ НА ОСНОВАНИИ ЛОКАЛЬНОЙ РЕСУРСНОЙ ВЕДОМОСТИ',s:5},...Array.from({length:6},()=>({v:'',s:5}))]); merges.push(`A${rows.length}:G${rows.length}`);
   let n=0; const grp=(title,list,totLabel,pct)=>{ if(!list.length) return; rows.push([{v:'',s:4},{v:'',s:4},{v:title,s:5},{v:'',s:4},{v:'',s:4},{v:'',s:4},{v:'',s:4}]); const a=rows.length+1;
     list.forEach(x=>{ const r=rows.length+1; rows.push([cc(String(++n)),cc(x.code),{v:x.name,s:4},cc(x.unit),{v:r2(x.q*1e4)/1e4,s:7},{v:x.p,s:8},{v:Math.round(x.c),f:x.f?x.f(r):`ROUND(E${r}*F${r},0)`,s:9}]); });
-    const b=rows.length, s=list.reduce((t,x)=>t+Math.round(x.c),0); rows.push([{v:'',s:4},{v:totLabel,s:5},{v:'',s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:s,f:`SUM(G${a}:G${b})`,s:10}]); const tr=rows.length;
-    if(pct!=null){ rows.push([{v:'',s:4},{v:`ТРАНСПОРТНЫЕ РАСХОДЫ ${String(pct).replace('.',',')}%`,s:4},{v:'',s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:Math.round(s*pct/100),f:`ROUND(G${tr}*${pct/100},0)`,s:9}]);
-      rows.push([{v:'',s:4},{v:'ВСЕГО',s:5},{v:'',s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:s+Math.round(s*pct/100),f:`G${tr}+G${tr+1}`,s:10}]); } };
+    const b=rows.length, s=list.reduce((t,x)=>t+Math.round(x.c),0); rows.push([{v:'',s:4},{v:'',s:4},{v:totLabel,s:5},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:s,f:`SUM(G${a}:G${b})`,s:10}]); const tr=rows.length;
+    if(pct!=null){ rows.push([{v:'',s:4},{v:'',s:4},{v:`ТРАНСПОРТНЫЕ РАСХОДЫ ${String(pct).replace('.',',')}%`,s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:Math.round(s*pct/100),f:`ROUND(G${tr}*${pct/100},0)`,s:9}]);
+      rows.push([{v:'',s:4},{v:'',s:4},{v:'ВСЕГО',s:5},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:s+Math.round(s*pct/100),f:`G${tr}+G${tr+1}`,s:10}]); } };
   const labList=[]; if(R.lab.q) labList.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', q:R.lab.q, p:F.rl, c:R.lab.c-(R.labOther||0)});
   if(R.labOther) labList.push({code:'ДОГОВОР', name:'РАБОТЫ ПО ДОГОВОРНЫМ ЦЕНАМ (БЕЗ НОРМ ШНК)', unit:'СУМ', q:1, p:R.labOther, c:R.labOther});
   const by=G=>Object.values(G).sort((a,b)=>String(a.code).localeCompare(String(b.code),'ru',{numeric:true}));
@@ -4459,8 +4459,12 @@ function smSheetRes(e,F){ const hd=smFormHead(e,'ЛОКАЛЬНЫЙ РЕСУРС
   grp('ОБОРУДОВАНИЕ',by(R.eq),'ИТОГО ОБОРУДОВАНИЕ:',C.trEq);
   rows.push([]); rows.push([null,'Составил',(ME?.name||'')+' ____________']);
   return {name:'Ресурсный расчёт', cols:[6,15.5,64,11,13,14,16], rows, merges, titles:`${r1}:${r1+2}`, portrait:true}; }
-function smXlsx(){ const e=SE, F=smForm(e); if(!F.secs.length) return toast('Смета пустая — сначала рассчитайте её',1);
-  const blob=xlsxBuild([smSheetLS(e,F),smSheetVed(e,F),smSheetRes(e,F)]); download(blob,`Smeta_${e.number}.xlsx`,blob.type); closeDlg(); }
+/* три отдельных файла, как в образцах (ЛСа, ведомость Ф.5, ресурсный расчёт), или одна книга из трёх листов */
+function smXlsx(one){ const e=SE, F=smForm(e); if(!F.secs.length) return toast('Смета пустая — сначала рассчитайте её',1);
+  const L=[['Smeta_LSa',smSheetLS(e,F)],['Vedomost_F5',smSheetVed(e,F)],['Resursny_raschet',smSheetRes(e,F)]];
+  if(one){ const b=xlsxBuild(L.map(x=>x[1])); download(b,`Smeta_${e.number}.xlsx`,b.type); }
+  else L.forEach(([n,sh],i)=>setTimeout(()=>{ const b=xlsxBuild([sh]); download(b,`${n}_${e.number}.xlsx`,b.type); },i*700));
+  closeDlg(); toast(one?'Скачан файл Excel из трёх листов':'Скачиваются 3 файла Excel: смета ЛСа, ведомость Ф.5, ресурсный расчёт. Если браузер спросит — разрешите загрузку нескольких файлов'); }
 /* --- окно выгрузки: начисления по форме и итог --- */
 function smFormDlg(){ const e=SE, F=smForm(e), C=F.C, T=F.T, ed=canSet(), fl=(k,t)=>`<label class="f">${t}<input type="number" step="0.01" value="${C[k]}" ${ed?'':'disabled'} onchange="smCoefSet('${k}',this.value)"></label>`;
   const tr=(t,v,b)=>`<tr><td>${b?'<b>'+t+'</b>':t}</td><td class="n">${b?'<b>'+fmt(v,0)+'</b>':fmt(v,0)}</td></tr>`;
@@ -4472,7 +4476,7 @@ function smFormDlg(){ const e=SE, F=smForm(e), C=F.C, T=F.T, ed=canSet(), fl=(k,
    <table style="max-width:520px;margin-top:8px"><tbody>${tr('Зарплата (гр. 9)',T.lab)}${tr('Социальный налог',T.soc)}${tr('Машины и механизмы (гр. 10)',T.mach)}${tr('Материалы (гр. 11)',T.mat)}${tr('Транспорт материалов',T.trMat)}${tr('Кабельная продукция (гр. 13)',T.cab)}${tr('Транспорт кабеля',T.trCab)}
     ${tr('Прямые затраты',T.direct,1)}${tr('Прочие затраты подрядчика',T.other)}${tr('Оборудование (гр. 12)',T.eq)}${tr('Транспорт оборудования',T.trEq)}${tr('Итого',T.itog,1)}${tr('Страхование рисков',T.ins)}${tr('Итого без НДС',T.noVat,1)}${F.vat?tr('НДС '+C.vat+'%',T.vat)+tr('ВСЕГО с НДС',T.tot,1):''}</tbody></table>
    ${e.params.vatMode==='none'?'<p class="hint">В смете выбрано «Без НДС» — НДС в форму не добавляется.</p>':''}`,
-   `<button onclick="closeDlg()">Закрыть</button><button onclick="smPrintLS()">🖨 Печать ЛСа</button><button class="pri" onclick="smXlsx()">📊 Скачать Excel (3 листа)</button>`); }
+   `<button onclick="closeDlg()">Закрыть</button><button onclick="smPrintLS()">🖨 Печать ЛСа</button><button onclick="smXlsx(1)">Одной книгой</button><button class="pri" onclick="smXlsx()">📊 Скачать 3 файла Excel</button>`); }
 function smCoefSet(k,v){ if(!canSet()) return; S.settings.smCoef={...(S.settings.smCoef||{}),[k]:num(v)}; save(); smFormDlg(); }
 /* --- печать локальной ресурсной сметы --- */
 function smPrintLS(){ const e=SE, F=smForm(e), T=F.T, C=F.C, c=cus(e.customerId), f=v=>v?fmt(v,0):'', cols='IJKLM'.split('');
