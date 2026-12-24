@@ -84,7 +84,7 @@ SET_FIELDS = {
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
     "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
-    "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
+    "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
 SESSION_TTL = 14 * 24 * 3600
@@ -749,6 +749,151 @@ def pdf_text(body):
         return 200, {"pages": pages}
     except Exception as e:
         return 400, {"error": "PDF не прочитан: " + str(e)[:200]}
+
+
+
+# ---------- Официальные сборники ШНК (PDF с текстовым слоем) → нормы: ресурсы на единицу ----------
+_SH_TAB = re.compile(r"Таблица\s+(\d{2})\s*[-–]\s*(\d{2})\s*[-–]\s*(\d{3})")
+_SH_FULL = re.compile(r"\b(\d{2})-(\d{2})-(\d{3})-(\d{1,2})\b")
+_SH_VAL = re.compile(r"^(?:\d+(?:[.,]\d+)?|[—–-]|\*)$")
+_SH_UNIT = re.compile(r"^(чел\.?-ч\.?|маш\.?-ч\.?|м|м2|м3|м\.?п\.?|п\.?м\.?|шт\.?|т|кг|г|л|компл\.?|км|га|кВт\.?-ч|квт-ч)$", re.I)
+_SH_ROW = re.compile(r"^\s*([СCПP]\s?\d{2,6}|\d{1,2}(?:\.\d)?)\s+(\S.*)$")
+
+
+def _sh_code(a, b, c, d):
+    return f"{a}-{b}-{c}-{int(d):02d}"
+
+
+def shnk_parse(pages, prefix=""):
+    """Разбор таблиц «Код ресурса | Наименование | Ед. | 04-01-001-1 …» официального сборника ШНК.
+    Возвращает нормы {шифр: [наименование, измеритель, [[ресурс, расход]], таблица]} и ресурсы."""
+    norms, res, tabs, warn = {}, {}, {}, 0
+    global WARNL; WARNL = []
+    tab = None
+    cols, sec, last, intro, params, state = [], "", None, [], {}, ""
+    pend = None  # первая строка шапки «04-01- 04-01-»
+    def put(rc, name, unit, kind):
+        if rc not in res:
+            res[rc] = [re.sub(r"\s+", " ", name).strip(), unit, kind]
+    for page in pages:
+        for line in page.split("\n"):
+            t = line.rstrip()
+            if not t.strip():
+                continue
+            if re.search(r"[.…]{5,}", t):          # оглавление
+                continue
+            m = _SH_TAB.search(t)
+            if m and "Код" not in t:
+                if f"{m.group(1)}-{m.group(2)}-{m.group(3)}" in tabs:
+                    tab = tabs[f"{m.group(1)}-{m.group(2)}-{m.group(3)}"]; continue
+                tab = {"code": f"{m.group(1)}-{m.group(2)}-{m.group(3)}", "title": [], "unit": "", "intro": [], "params": {}}
+                tabs[tab["code"]] = tab
+                cols, sec, last, state = [], "", None, "title"
+                continue
+            if not tab:
+                continue
+            if state == "title":
+                if re.search(r"Состав\s+работ|Измеритель", t):
+                    state = "body"
+                else:
+                    tab["title"].append(t.strip())
+                    continue
+            mu = re.search(r"Измеритель\s*:\s*(.+)", t)
+            if mu:
+                tab["unit"] = re.sub(r"\s+", " ", mu.group(1)).strip().rstrip(".")
+                state = "intro"
+                continue
+            # шапка с шифрами норм
+            heads = re.findall(r"(\d{2})-(\d{2})-\s*$|(\d{2}-\d{2}-)", t)
+            if ("Код" in t or "ресурса" in t or pend is not None) and re.search(r"\d{2}-\d{2}-", t) or (pend is not None and re.search(r"\d{3}-\d{1,2}", t)):
+                full = _SH_FULL.findall(t)
+                if full:
+                    cols = [_sh_code(*f) for f in full]; pend = None; sec = ""; last = None; state = "rows"; continue
+                if pend is None and re.search(r"\d{2}-\d{2}-(?!\d)", t):
+                    pend = re.findall(r"(\d{2})-(\d{2})-(?!\d)", t); continue
+                if pend is not None:
+                    tails = re.findall(r"(\d{3})-(\d{1,2})\b", t)
+                    if tails and len(tails) == len(pend):
+                        cols = [_sh_code(a, b, c, d) for (a, b), (c, d) in zip(pend, tails)]
+                        state = "rows"; sec = ""; last = None
+                    pend = None
+                    continue
+            if state == "intro" or (state != "rows" and _SH_FULL.search(t)):
+                ps = re.findall(r"(\d{2}-\d{2}-\d{3}-\d{1,2})\s+(.+?)(?=\s{2,}\d{2}-\d{2}-\d{3}-\d|\s*$)", t.strip())
+                if ps:
+                    for c, txt in ps:
+                        a, b, cc, d = c.split("-")
+                        tab["params"][_sh_code(a, b, cc, d)] = re.sub(r"\s+", " ", txt).strip()
+                    state = "params"
+                elif state == "intro":
+                    tab["intro"].append(t.strip())
+                continue
+            if state != "rows" or not cols:
+                continue
+            mr = _SH_ROW.match(t)
+            toks = t.split()
+            n = len(cols)
+            vals = toks[-n:] if len(toks) >= n else []
+            hasv = len(vals) == n and all(_SH_VAL.match(v) for v in vals)
+            if mr:
+                code, rest = mr.group(1), mr.group(2)
+                if not hasv:
+                    up = rest.upper()
+                    if "МАШИН" in up: sec = "M"; last = None; continue
+                    if "МАТЕРИАЛ" in up: sec = "T"; last = None; continue
+                    if "ОБОРУДОВАН" in up: sec = "E"; last = None; continue
+                    if re.match(r"^[СCПP]", code):  # ресурс, а значения ушли в следующую строку
+                        warn += 1; WARNL.append(t.strip()[:120])
+                    continue
+                if all(v in ("*", "—", "–", "-") for v in vals):
+                    if "МАТЕРИАЛ" in rest.upper(): sec = "T"
+                    last = None; continue
+                body = rest.split()[:-n]
+                unit = ""
+                if body and _SH_UNIT.match(body[-1]):
+                    unit = body.pop()
+                name = " ".join(body)
+                cu = code.replace(" ", "").replace("C", "С").replace("P", "П")
+                low = name.lower()
+                if cu == "1" and "рабоч" in low: rc, kind = "L", "L"
+                elif cu == "2" and "машинист" in low: rc, kind = "LM", "LM"
+                elif cu[0] in "СП": rc, kind = cu, ("M" if "маш" in unit.lower() else (sec or "T"))
+                else:
+                    last = None; continue
+                fresh = rc not in res
+                put(rc, name, unit, kind)
+                for c, v in zip(cols, vals):
+                    if _SH_VAL.match(v) and v[0].isdigit():
+                        q = float(v.replace(",", "."))
+                        if q > 0:
+                            norms.setdefault(c, []).append([rc, q])
+                last = rc if fresh else None
+            elif last and last not in ("L", "LM") and not hasv and not re.match(r"^\s*\d+\s*$", t):
+                res[last][0] = (res[last][0] + " " + re.sub(r"\s+", " ", t).strip())[:300]
+    out = {}
+    for c, rr in norms.items():
+        tc = c[:9]; tb = tabs.get(tc) or {}
+        title = re.sub(r"\s+", " ", " ".join(tb.get("title", []))).strip()
+        intro = re.sub(r"\s+", " ", " ".join(tb.get("intro", []))).strip()
+        par = tb.get("params", {}).get(c, "")
+        name = (intro + " " + par).strip() if intro and par else (title + (" — " + par if par else ""))
+        seen = {}
+        for rc, q in rr:
+            seen[rc] = q
+        out[prefix + c] = [name or title or ("Таблица " + tc), tb.get("unit", ""), [[k, v] for k, v in seen.items()], "Таблица " + tc]
+    return {"norms": out, "res": res, "tables": len(tabs), "warn": warn}
+
+
+def pdf_norms(body):
+    code, r = pdf_text(body)
+    if code != 200:
+        return code, r
+    pre = str(body.get("prefix") or "")[:4]
+    d = shnk_parse(r["pages"], pre)
+    head = " ".join(p[:3000] for p in r["pages"][:3])
+    d["title"] = re.sub(r"\s+", " ", (re.search(r"(ШН[КҚ]\s*\d\.\d{2}\.\d{2}\s*-\s*\d{2})", head) or [""])[0] if re.search(r"ШН[КҚ]", head) else "").strip()
+    d["kind"] = "4.17" if re.search(r"МОНТАЖ\s+ОБОРУДОВАНИЯ|4\.17", head) else "4.02" if re.search(r"СТРОИТЕЛЬНЫЕ\s+РАБОТЫ|4\.02", head) else ("pnr" if re.search(r"ПУСКОНАЛАДОЧ", head) else "")
+    return 200, d
 
 
 def ai_call(store, user, body):
@@ -1621,6 +1766,8 @@ def make_handler(store):
                     return self.send(403, {"error": "Помощник недоступен для вашей роли"})
                 code, res = ai_call(store, me, body)
                 return self.send(code, res)
+            if path == "/api/pdfnorms":                   # официальный сборник ШНК в PDF → нормы
+                return self.send(*pdf_norms(body))
             if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
                 return self.send(*pdf_text(body))
             if path == "/api/tg/link":

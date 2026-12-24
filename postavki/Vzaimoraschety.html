@@ -4079,10 +4079,10 @@ function printAct2(){ const sp=byId('suppliers',ACT2.sup), cp=byId('customers',A
    ============================================================ */
 const NB = () => window.NORMY || {n:{}, res:{}, price:{}};
 const normUser = () => S.settings.normUser || {};
-function normGet(code){ const u=normUser()[code]; if(u) return {code, name:u[0], unit:u[1], res:u[2], user:true}; const n=NB().n[code]; return n?{code, name:n[0], unit:n[1], res:n[2], tab:n[3]}:null; }
+function normGet(code){ const u=normUser()[code]; if(u) return {code, name:u[0], unit:u[1], res:u[2], tab:u[3], user:true}; const n=NB().n[code]; return n?{code, name:n[0], unit:n[1], res:n[2], tab:n[3]}:null; }
 function resInfo(code){ return NB().res[code] || (S.settings.resUser||{})[code] || [code,'','T']; }
 /* код из ведомости «Ц1009-003-07» / «Ц802-412-3» → шифр сборника «10-09-003-07» */
-function normCanon(c){ c=String(c||'').trim().toUpperCase().replace(/\s/g,'');
+function normCanon(c){ c=String(c||'').trim().toUpperCase().replace(/\s/g,''); const pm=c.match(/^([ЕПEP])(\d{1,2})-(\d{1,2})-(\d{1,3})-(\d{1,2})$/); if(pm) return (pm[1]==='E'?'Е':pm[1]==='P'?'П':pm[1])+`${pm[2].padStart(2,'0')}-${pm[3].padStart(2,'0')}-${pm[4].padStart(3,'0')}-${pm[5].padStart(2,'0')}`;
   let m=c.match(/^Ц?(\d{2})-(\d{2})-(\d{1,3})-(\d{1,2})$/); if(m) return `${m[1]}-${m[2]}-${m[3].padStart(3,'0')}-${m[4].padStart(2,'0')}`;
   m=c.match(/^Ц(\d{3,4})-(\d{1,3})-(\d{1,2})$/); if(m){ const a=m[1].padStart(4,'0'); return `${a.slice(0,2)}-${a.slice(2)}-${m[2].padStart(3,'0')}-${m[3].padStart(2,'0')}`; }
   return c; }
@@ -4109,7 +4109,7 @@ function smNormAll(){ if(!SE) return; let n=0; SE.rows.forEach(r=>{ if(r.sec==='
 function smResTotals(e){ const T={lab:0, mlab:0, labC:0, res:{}}; e.rows.filter(r=>r.sec==='work'&&r.norm).forEach(r=>{ const c=normCost(r.norm); if(!c) return; const k=num(r.qty)/normSize(c.n.unit);
   T.lab+=c.lab*k; T.mlab+=c.mlab*k; T.labC+=c.labC*k; [...c.mach,...c.mat].forEach(x=>{ const t=T.res[x.rc]||(T.res[x.rc]={q:0,p:x.p,c:0}); t.q+=x.q*k; t.c+=x.c*k; }); }); return T; }
 /* --- выбор нормы --- */
-let NQ='', NSEL='';
+let NQ='', NSEL='', NDQ='';
 function normSearch(q,lim){ const B=NB(), ws=String(q||'').toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), out=[];
   const all=[...Object.entries(normUser()).map(([c,v])=>[c,v[0],v[1],true]),...Object.entries(B.n).map(([c,v])=>[c,v[0],v[1],false])];
   for(const [c,nm,u,us] of all){ const s=(c+' '+nm).toLowerCase().replace(/ё/g,'е'); if(ws.every(w=>s.includes(w)||normCanon(w)===c)) out.push({c,nm,u,us}); if(out.length>=(lim||80)) break; } return out; }
@@ -4126,12 +4126,24 @@ function vNormy(){ const B=NB(), cnt=Object.keys(B.n).length, uc=Object.keys(nor
    <div class="card"><div class="grid"><label class="f">Стоимость 1 чел.-ч рабочих-монтажников, сум<input type="number" value="${esc(S.settings.rateLabor||'')}" ${ed?'':'disabled'} placeholder="укажите" onchange="S.settings.rateLabor=num(this.value);save();render()"></label>
      <div class="hint" style="grid-column:span 2;align-self:end">Ставку берите из действующего каталога цен на строительные ресурсы или договора. Цены маш.-ч и материалов из базы — ориентировочные (источник и месяц указаны у цены); свою цену можно вписать в любой строке ресурса, она важнее.</div></div>
     <div class="bar"><input id="nQ" value="${esc(NQ)}" placeholder="Поиск: шифр или слова (камера, кабель в трубах, извещатель…)" style="flex:1" onkeydown="if(event.key==='Enter'){NQ=this.value;render()}"><button onclick="NQ=$('#nQ').value;render()">Найти</button>
-     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить ресурсную ведомость (Excel или PDF)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv,.pdf" onchange="normImport(this.files[0]);this.value=''">`:''}</div></div>`;
+     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить сборник ШНК (PDF) или ведомость (Excel/PDF)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv,.pdf" onchange="normImport(this.files[0]);this.value=''">`:''}</div></div>`;
+  const D=window.NORMDOCS||[], SRC=S.settings.normSrc||[], low=x=>String(x).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,'');
+  if(D.length){ const ws=String(NDQ).toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), have=new Set(SRC.map(x=>low(x.title)));
+    const L=D.filter(d=>ws.every(w=>(d[0]+' '+d[1]+' '+d[2]).toLowerCase().replace(/ё/g,'е').includes(w)));
+    let g='', rows='';
+    for(const d of L.slice(0,NDQ?400:0)){ if(d[0]!==g){ g=d[0]; rows+=`<tr><td colspan="3" class="mut"><b>${esc(g)}</b></td></tr>`; }
+      const ld=have.has(low(d[1]))||[...have].some(t=>t.includes(low(d[1])));
+      rows+=`<tr><td style="white-space:nowrap"><b>${esc(d[1])}</b></td><td>${esc(d[2])}</td><td>${ld?'✅ нормы загружены':''}</td></tr>`; }
+    h+=`<details class="card" ${NDQ?'open':''}><summary><b>Нормативные документы в строительстве РУз</b> — перечень (${D.length})</summary>
+     <p class="hint">Перечень документов с действующими редакциями. Сметные сборники (Подсистема 4: ШНК 4.02, 4.17, РСНп) можно загрузить в программу кнопкой «Загрузить сборник ШНК (PDF)» — официальный PDF с текстовым слоем.</p>
+     <div class="bar"><input value="${esc(NDQ)}" placeholder="Поиск: шифр или слова (пожарная, слаботочные, 4.17, скважины…)" style="flex:1" onkeydown="if(event.key==='Enter'){NDQ=this.value||' ';render()}"><button onclick="NDQ=this.previousElementSibling.value||' ';render()">Найти</button>${NDQ?`<button onclick="NDQ='';render()">Сбросить</button>`:''}</div>
+     ${NDQ?`<div class="tw" style="max-height:50vh;overflow:auto"><table><tbody>${rows||'<tr><td class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>`:''}</details>`; }
+  if(SRC.length) h+=`<div class="card"><h3>Загруженные сборники</h3><table><tbody>${SRC.map((x,i)=>`<tr><td><b>${esc(x.title)}</b> <span class="mut">${esc(x.file)}</span></td><td class="n">${x.n} норм</td><td>${x.prefix?'приставка '+esc(x.prefix):'без приставки'}</td><td>${fd(x.date)}</td><td>${ed?`<button class="sm" onclick="normSrcDel(${i})">Удалить</button>`:''}</td></tr>`).join('')}</tbody></table></div>`;
   const L=NQ?normSearch(NQ,150):[];
   if(NQ) h+=`<div class="tw"><table><thead><tr><th>Шифр</th><th>Работа</th><th>Ед.</th><th class="n">Чел.-ч</th><th class="n">Маш.-ч</th><th class="n">Стоимость ед.</th></tr></thead><tbody>${L.map(x=>{ const c=normCost(x.c); return `<tr class="clk" onclick="NSEL='${x.c}';render()"${NSEL===x.c?' style="background:#eef4ff"':''}><td><b>${x.c}</b></td><td>${esc(x.nm)}${x.us?' <span class="mut">(ваша)</span>':''}</td><td>${esc(x.u)}</td><td class="n">${fq(c.lab)}</td><td class="n">${fq(r2(c.mach.reduce((a,m)=>a+m.q,0)*1000)/1000)}</td><td class="n">${fmt(c.tot,0)}${c.miss.length?' <span class="mut" title="Ресурсы без цены">⚠'+c.miss.length+'</span>':''}</td></tr>`; }).join('')||'<tr><td colspan="6" class="mut">Ничего не найдено</td></tr>'}</tbody></table></div>`;
   const c=NSEL&&normCost(NSEL);
   if(c){ const pin=(rc)=>{ const pr=resPrice(rc); return `<input class="num" style="width:120px" value="${pr.own?pr.p:''}" placeholder="${pr.none?'нет цены':fmt(pr.p,0)}" ${ed?'':'disabled'} onchange="resSet('${rc}',this.value)">${pr.src&&!pr.own?`<div class="mut" style="font-size:11px">${esc(pr.src)} ${esc(pr.per||'')}</div>`:''}`; };
-    h+=`<h2>${NSEL} — ${esc(c.n.name)}</h2><p class="hint">Единица нормы: <b>${esc(c.n.unit)}</b>${c.n.tab?' · <a href="https://smeta.yechim.co.uz'+esc(c.n.tab)+'" target="_blank" rel="noopener">таблица в справочнике</a>':''}</p>
+    h+=`<h2>${NSEL} — ${esc(c.n.name)}</h2><p class="hint">Единица нормы: <b>${esc(c.n.unit)}</b>${c.n.tab?(String(c.n.tab).startsWith('/catalog')?' · <a href="https://smeta.yechim.co.uz'+esc(c.n.tab)+'" target="_blank" rel="noopener">таблица в справочнике</a>':' · источник: '+esc(c.n.tab)):''}</p>
      <div class="tw"><table><thead><tr><th>Вид</th><th>Шифр</th><th>Ресурс</th><th>Ед.</th><th class="n">Расход</th><th class="n">Цена</th><th class="n">Сумма</th></tr></thead><tbody>
      <tr><td>Труд рабочих</td><td>1</td><td>Затраты труда рабочих-монтажников</td><td>чел.-ч</td><td class="n">${fq(c.lab)}</td><td class="n">${rateLabor()?fmt(rateLabor(),0):'<span class="neg">не задана</span>'}</td><td class="n">${fmt(c.labC,0)}</td></tr>
      ${c.mlab?`<tr><td>Труд машинистов</td><td>3</td><td>Затраты труда машинистов (в цене маш.-ч)</td><td>чел.-ч</td><td class="n">${fq(c.mlab)}</td><td></td><td></td></tr>`:''}
@@ -4140,7 +4152,33 @@ function vNormy(){ const B=NB(), cnt=Object.keys(B.n).length, uc=Object.keys(nor
   return h; }
 function resSet(rc,v){ S.settings.resPrices=S.settings.resPrices||{}; if(String(v).trim()==='') delete S.settings.resPrices[rc]; else S.settings.resPrices[rc]=num(v); save(); render(); }
 /* --- загрузка своей ресурсной ведомости (формат «Форма 5»: шифр, наименование, ед., расход на ед.) --- */
+/* официальный сборник ШНК (PDF) → нормы; ведомость Форма 5 (Excel/PDF) — ниже */
+let NOFF=null;
+async function normImportOfficial(f){ if(Store.mode!=='server') return null; toast('Читаю сборник «'+f.name+'»…');
+  const r=await fetch('api/pdfnorms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:b64of(await f.arrayBuffer())})}); const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||'PDF не прочитан'); if(!Object.keys(j.norms||{}).length) return null;
+  NOFF={...j, file:f.name, prefix:j.kind==='4.02'?'Е':j.kind==='pnr'?'П':''}; normOffDlg(); return true; }
+function normOffDlg(){ const X=NOFF, ks=Object.keys(X.norms), ex=ks.filter(k=>NB().n[X.prefix+k]||normUser()[X.prefix+k]).length;
+  openDlg('Сборник: '+esc(X.title||X.file), `<p>Найдено таблиц: <b>${X.tables}</b>, норм: <b>${ks.length}</b>, ресурсов: <b>${Object.keys(X.res).length}</b>${X.warn?`. Строк, которые не удалось разобрать (значения «по проекту» или сбой распознавания): ${X.warn}`:''}.</p>
+   <label class="f">Вид сборника (приставка к шифру, чтобы шифры разных сборников не путались)<select onchange="NOFF.prefix=this.value;normOffDlg()">
+    <option value="" ${X.prefix===''?'selected':''}>ШНК 4.17 — монтаж оборудования (без приставки, как Ц1009-1-2)</option>
+    <option value="Е" ${X.prefix==='Е'?'selected':''}>ШНК 4.02 — строительные работы (Е04-01-001-01)</option>
+    <option value="П" ${X.prefix==='П'?'selected':''}>РСНп — пусконаладочные работы (П02-01-001-01)</option></select></label>
+   ${ex?`<p class="warnbox">${ex} норм с такими шифрами уже есть — они будут заменены нормами из этого файла.</p>`:''}
+   <div class="tw" style="max-height:40vh;overflow:auto"><table><thead><tr><th>Шифр</th><th>Наименование</th><th>Измеритель</th><th class="n">Чел.-ч</th><th class="n">Ресурсов</th></tr></thead><tbody>
+   ${ks.slice(0,40).map(k=>{ const n=X.norms[k], l=(n[2].find(x=>x[0]==='L')||[])[1]; return `<tr><td>${esc(X.prefix+k)}</td><td>${esc(n[0])}</td><td>${esc(n[1])}</td><td class="n">${l?fq(l):'—'}</td><td class="n">${n[2].length}</td></tr>`; }).join('')}
+   ${ks.length>40?`<tr><td colspan="5" class="mut">… и ещё ${ks.length-40}</td></tr>`:''}</tbody></table></div>
+   <p class="hint">Проверьте несколько норм по бумажному изданию: текст в PDF распознан программой (OCR) и может содержать ошибки.</p>`,
+   `<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="normOffApply()">Добавить в базу нормативов</button>`); }
+function normOffApply(){ const X=NOFF, U={...normUser()}, R={...(S.settings.resUser||{})}, src=(X.title||X.file);
+  Object.entries(X.norms).forEach(([k,n])=>{ U[X.prefix+k]=[n[0],n[1],n[2],src+', '+n[3]]; });
+  Object.entries(X.res).forEach(([rc,v])=>{ if(!NB().res[rc]) R[rc]=v; });
+  const L=S.settings.normSrc||[]; S.settings.normSrc=[...L.filter(x=>x.title!==src),{title:src,file:X.file,n:Object.keys(X.norms).length,prefix:X.prefix,date:today()}];
+  S.settings.normUser=U; S.settings.resUser=R; save(); closeDlg(); render(); toast(`Добавлено норм из «${src}»: ${Object.keys(X.norms).length}`); }
+function normSrcDel(i){ const x=(S.settings.normSrc||[])[i]; if(!x||!confirm('Удалить нормы сборника «'+x.title+'»?')) return; const U={...normUser()};
+  Object.keys(U).forEach(k=>{ if(String(U[k][3]||'').startsWith(x.title+', ')) delete U[k]; }); S.settings.normUser=U; S.settings.normSrc=S.settings.normSrc.filter((_,j)=>j!==i); save(); render(); }
 async function normImport(f){ if(!f) return; if(/\.xls$/i.test(f.name)) return toast('Старый формат .xls: откройте в Excel и сохраните как .xlsx',1);
+  if(/\.pdf$/i.test(f.name)){ try{ if(await normImportOfficial(f)) return; }catch(e){ return toast(e.message,1); } }
   let rows; try{ rows=/\.pdf$/i.test(f.name)?await pdfRows(f):(await fileTable(f)).rows; }catch(e){ return toast(e.message,1); } if(rows===null) return toast('PDF читает сервер — откройте программу в сетевом режиме',1); if(!rows) return toast('В файле нет таблицы',1);
   const U={...normUser()}, R={...(S.settings.resUser||{})}; let cur=null, add=0, skip=0;
   const kind=(rc,u)=>rc==='1'?'L':rc==='3'?'LM':rc==='9'?'E':/маш/i.test(u)?'M':'T';
