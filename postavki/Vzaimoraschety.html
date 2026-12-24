@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2026.12', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2026.12.30', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -479,7 +479,7 @@ function renderNav(){
   const b=$('#navAllB'); if(b) b.textContent=shut.size?'⇊':'⇈';
   $('#brand').innerHTML = `${esc(S.settings.company||'Моя фирма')}<small>Поставщики · Должники · Склад</small>`;
   $('#userbox').innerHTML = `${ME?`<div class="who">${esc(ME.name)}</div>${esc(roleName(ME.role))}<div class="acts"><button onclick="nav('account')">Профиль</button>${can('ai:use')?'<button onclick="aiToggle()" title="ИИ-агент (F2)">🤖</button>':''}${Store.mode==='server'?'<button id="chatBtn" onclick="nav(\'chat\')" title="Чат сотрудников">Чат</button>':''}<button onclick="briefPop(true)" title="Сводка дня">🔔</button><button onclick="authLogout()">Выйти</button></div>`:''}
-   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div><div class="mode copy"><a onclick="aboutDlg()">${APP_COPY}</a></div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
+   <div class="mode">${Store.mode==='server'?'🟢 Сетевой режим (общая база)':'💾 Офлайн (база на этом компьютере)'}</div><div class="mode copy"><a onclick="aboutDlg()">${APP_COPY} · версия ${APP_VER}</a></div>${Store.mode==='local'&&AutoSave.state!=='off'?`<div class="mode">${asInfo()}</div>`:''}`;
   const mt=$('#mtitle'); if(mt) mt.textContent=(MENU.flatMap(g=>g[1]).find(x=>x[0]===view)||[,S.settings.company||'Учёт'])[1];
   const mc=$('#mchat'); if(mc) mc.style.display=Store.mode==='server'&&ME?'':'none';
   if(Chat.on) Chat.badge();
@@ -3982,7 +3982,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
        ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
        ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
       ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
-      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smCsv()">CSV</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
+      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
   return h; }
 function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.norm){ delete r.norm; r.note='цена введена вручную'; } if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
 function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog.js не найден',1); const r=SE.rows[i];
@@ -4362,17 +4362,18 @@ const smIsCable = r => /^m_(utp|ftp|kspv|shvvp|opt|pwr)$/.test(r.key||'') || smK
 /* модель сметы: разделы → позиции (с ресурсами норм) и графы 9–13 */
 function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e), secs=[], R={lab:{q:0,c:0}, mach:{}, mat:{}, cab:{}, eq:{}}, miss=new Set();
   const add=(G,key,o,q,c)=>{ const t=G[key]||(G[key]={...o,q:0,c:0}); t.q+=q; t.c+=c; };
-  let n=0;
+  let n=0, auto=0;
   SY.forEach(sy=>{ const items=[]; const rows=e.rows.filter(r=>(r.sys||'common')===sy&&String(r.name||'').trim()&&num(r.qty)>0&&(r.sec!=='eq'||P.eqInclude));
     const ord={work:0,mat:1,eq:2}; rows.sort((a,b)=>ord[a.sec]-ord[b.sec]);
     rows.forEach(r=>{ n++; const q=num(r.qty);
-      if(r.sec==='work'&&r.norm&&normCost(r.norm)){ const c=normCost(r.norm), k=q/normSize(c.n.unit), res=[];
+      const nc=r.sec==='work'?(r.norm||smNormOf(r.key)):''; 
+      if(nc&&normCost(nc)){ if(!r.norm) auto++; const c=normCost(nc), k=q/normSize(c.n.unit), res=[];
         res.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', per:c.lab, q:c.lab*k, p:rl, col:'I'});
         R.lab.q+=c.lab*k; R.lab.c+=Math.round(c.lab*k*rl);
         [...c.mach.map(x=>({...x,col:'J'})),...c.mat.map(x=>({...x,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
           res.push({code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), per:x.q, q:x.q*k, p:x.p, col:x.col});
           add(x.col==='J'?R.mach:R.mat, x.rc, {code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), p:x.p}, x.q*k, Math.round(x.q*k*x.p)); });
-        items.push({n, code:smCodeDisp(r.norm), name:String(c.n.name).toUpperCase(), unit:smUnitDisp(c.n.unit), qty:r2(k*1e4)/1e4, res}); return; }
+        items.push({n, code:smCodeDisp(nc), name:String(c.n.name).toUpperCase(), unit:smUnitDisp(c.n.unit), qty:r2(k*1e4)/1e4, res}); return; }
       const col=r.sec==='eq'?'L':r.sec==='mat'?(smIsCable(r)?'M':'K'):'I', p=num(r.price), name=String(r.name).trim().toUpperCase(), unit=smUnitDisp(r.unit||'шт');
       if(!p) miss.add(name);
       if(r.sec==='work'){ R.lab.c+=Math.round(q*p); R.labOther=(R.labOther||0)+Math.round(q*p); }
@@ -4385,7 +4386,7 @@ function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e
   const T={lab:S9.I, mach:S9.J, mat:S9.K, eq:S9.L, cab:S9.M}; T.soc=Math.round(T.lab*C.soc/100); T.trMat=Math.round(T.mat*C.trMat/100); T.trCab=Math.round(T.cab*C.trCab/100); T.trEq=Math.round(T.eq*C.trEq/100);
   T.direct=T.lab+T.soc+T.mach+T.mat+T.trMat+T.cab+T.trCab; T.other=Math.round(T.direct*C.other/100); T.itog=T.direct+T.other+T.eq+T.trEq; T.ins=Math.round(T.itog*C.ins/100); T.noVat=T.itog+T.ins;
   T.vat=P.vatMode==='none'?0:Math.round(T.noVat*C.vat/100); T.tot=T.noVat+T.vat;
-  return {secs, R, T, C, miss:[...miss], rl, vat:P.vatMode!=='none'}; }
+  return {secs, R, T, C, miss:[...miss], rl, auto, vat:P.vatMode!=='none'}; }
 /* шапка документа */
 function smFormHead(e, title, colsN){ const c=cus(e.customerId), obj=e.object||c?.name||'';
   return {obj, rows:[[ 'Наименование стройки:', null, obj.toUpperCase() ],[],[null,null,{v:`${title} № ${e.number}`, s:2}],[null,null,{v:'на '+(e.title||''), s:3}],[null,null,{v:'составлена '+fd(e.date)+(S.settings.company?' · '+S.settings.company:''), s:3}],[]]}; }
@@ -4465,6 +4466,7 @@ function smFormDlg(){ const e=SE, F=smForm(e), C=F.C, T=F.T, ed=canSet(), fl=(k,
   const tr=(t,v,b)=>`<tr><td>${b?'<b>'+t+'</b>':t}</td><td class="n">${b?'<b>'+fmt(v,0)+'</b>':fmt(v,0)}</td></tr>`;
   openDlg('Смета по форме РУз (ЛСа, Ф.5, ресурсный расчёт)', `${!F.rl&&F.secs.some(s=>s.items.some(i=>i.res))?'<div class="warnbox">Не задана стоимость 1 чел.-ч (раздел «Нормативы РУз») — зарплата в смете будет 0.</div>':''}
    ${F.miss.length?`<div class="warnbox">Нет цены у ${F.miss.length} позиций/ресурсов — в смете они будут с нулевой суммой: ${F.miss.slice(0,6).map(x=>esc(smResDisp(x))).join(', ')}${F.miss.length>6?'…':''}. Цены ресурсов норм задаются в разделе «Нормативы РУз», цены оборудования и материалов — в строках сметы.</div>`:''}
+   ${F.auto?`<p class="hint">Работ без своей нормы: ${F.auto} — в форме они рассчитаны по типовым нормам ШНК (зарплата, машины, материалы по ресурсам), поэтому итог отличается от сметы по договорным ценам.</p>`:''}
    <p class="hint">Начисления по умолчанию взяты из вашего образца локальной ресурсной сметы. Проверьте их по договору и действующим нормативам — значения сохраняются для всех смет.</p>
    <div class="grid">${fl('soc','Социальный налог, % от зарплаты')}${fl('trMat','Транспорт материалов, %')}${fl('trCab','Транспорт кабельной продукции, %')}${fl('trEq','Транспорт оборудования, %')}${fl('other','Прочие затраты и расходы подрядчика, % от прямых')}${fl('ins','Страхование строительных рисков, % (0,8×0,004 = 0,32)')}${fl('vat','НДС, %')}</div>
    <table style="max-width:520px;margin-top:8px"><tbody>${tr('Зарплата (гр. 9)',T.lab)}${tr('Социальный налог',T.soc)}${tr('Машины и механизмы (гр. 10)',T.mach)}${tr('Материалы (гр. 11)',T.mat)}${tr('Транспорт материалов',T.trMat)}${tr('Кабельная продукция (гр. 13)',T.cab)}${tr('Транспорт кабеля',T.trCab)}
