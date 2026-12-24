@@ -3982,7 +3982,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
        ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
        ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
       ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
-      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button onclick="smCsv()">Excel</button><button onclick="smPrint()">🖨 Печать сметы</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
+      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smCsv()">CSV</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
   return h; }
 function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.norm){ delete r.norm; r.note='цена введена вручную'; } if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
 function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog.js не найден',1); const r=SE.rows[i];
@@ -4289,6 +4289,204 @@ function pdfSpecItems(rows){ let n=0, sys=''; const UN=/^(шт|м|м\.п|п\.?м
     if(k==='cable'||k==='conduit'){ if(/^(м|м\.п|п\.?м|пог)/.test(u)){ if(k==='cable') SE.spec.cables.push({name,kind:smCabType(name),meters:q,sys:sy}); else SE.spec.conduits.push({name,kind:/канал|лоток/i.test(name)?'tray':'gofra',meters:q,sys:sy}); } else SE.spec.items.push({name,qty:q,unit:u,kind:'other',sys:sy}); }
     else SE.spec.items.push({name,qty:q,unit:u,kind:k,sys:sy,ports:smPorts(name,k),how:'spec'}); n++; });
   return n; }
+
+/* ==== СМЕТА ПО ФОРМЕ РУз: локальная ресурсная смета, ведомость Ф.5, ресурсный расчёт (Excel .xlsx и печать) ==== */
+/* --- минимальная запись .xlsx (zip без сжатия) --- */
+const CRC_T=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(b){ let c=0xFFFFFFFF; for(let i=0;i<b.length;i++) c=CRC_T[(c^b[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function zipStore(files){ const enc=new TextEncoder(), parts=[], cd=[]; let off=0;
+  const u16=v=>[v&255,(v>>8)&255], u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+  for(const [name,txt] of files){ const nb=enc.encode(name), data=typeof txt==='string'?enc.encode(txt):txt, crc=crc32(data);
+    const head=[...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0)];
+    parts.push(new Uint8Array(head),nb,data);
+    cd.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nb);
+    off+=head.length+nb.length+data.length; }
+  const cdLen=cd.reduce((a,x)=>a+x.length,0);
+  return new Blob([...parts,...cd,new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),...u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); }
+const xEsc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
+const xCol=n=>{ let s=''; n++; while(n){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=(n-m-1)/26; } return s; };
+/* стили: 0 обычный, 1 жирный, 2 заголовок, 3 мелкий курсив по центру, 4 рамка текст, 5 рамка жирный, 6 рамка шапка, 7 рамка число, 8 рамка 0.00, 9 рамка #,##0, 10 рамка жирный #,##0, 11 раздел, 12 рамка по центру, 13 жирный #,##0, 14 текст с переносом, 15 #,##0, 16 жирный по центру */
+const XLSX_STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="4"><font><sz val="10"/><name val="Arial"/><charset val="204"/></font><font><b/><sz val="10"/><name val="Arial"/><charset val="204"/></font><font><b/><sz val="12"/><name val="Arial"/><charset val="204"/></font><font><i/><sz val="8"/><name val="Arial"/><charset val="204"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDEDED"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="17">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="top"/></xf>
+<xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>
+<xf numFmtId="3" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" wrapText="1"/></xf>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+/* лист: {name, cols:[ширины], rows:[[ячейка]], merges:[], titles:'8:10'}; ячейка: null | строка | число | {v, s, f} */
+function xlsxSheet(sh){ let x='';
+  sh.rows.forEach((row,ri)=>{ if(!row) return; let c='';
+    row.forEach((cell,ci)=>{ if(cell==null||cell==='') return; const o=typeof cell==='object'?cell:{v:cell}, ref=xCol(ci)+(ri+1), s=o.s!=null?` s="${o.s}"`:'';
+      if(o.f) c+=`<c r="${ref}"${s}><f>${xEsc(o.f)}</f>${typeof o.v==='number'&&isFinite(o.v)?`<v>${o.v}</v>`:''}</c>`;
+      else if(typeof o.v==='number') c+=isFinite(o.v)?`<c r="${ref}"${s}><v>${o.v}</v></c>`:'';
+      else if(o.v==null||o.v==='') c+=`<c r="${ref}"${s}/>`;
+      else c+=`<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xEsc(o.v)}</t></is></c>`; });
+    const ht=sh.heights?.[ri]; x+=`<row r="${ri+1}"${ht?` ht="${ht}" customHeight="1"`:''}>${c}</row>`; });
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`+
+    `<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${x}</sheetData>`+
+    (sh.merges?.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'')+
+    `<pageMargins left="0.4" right="0.3" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${sh.portrait?'portrait':'landscape'}" fitToWidth="1" fitToHeight="0"/></worksheet>`; }
+function xlsxBuild(sheets){ const W=sheets.map((s,i)=>({...s,name:String(s.name).replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,31),i}));
+  return zipStore([
+    ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${W.map(s=>`<Override PartName="/xl/worksheets/sheet${s.i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${W.map(s=>`<sheet name="${xEsc(s.name)}" sheetId="${s.i+1}" r:id="rId${s.i+1}"/>`).join('')}</sheets>${W.some(s=>s.titles)?`<definedNames>${W.filter(s=>s.titles).map(s=>`<definedName name="_xlnm.Print_Titles" localSheetId="${s.i}">'${xEsc(s.name)}'!$${s.titles.replace(':',':$')}</definedName>`).join('')}</definedNames>`:''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${W.map(s=>`<Relationship Id="rId${s.i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${s.i+1}.xml"/>`).join('')}<Relationship Id="rId${W.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',XLSX_STYLES],
+    ...W.map(s=>[`xl/worksheets/sheet${s.i+1}.xml`,xlsxSheet(s)]) ]); }
+
+/* --- начисления по форме (значения по умолчанию — из образца локальной ресурсной сметы; меняются в окне выгрузки) --- */
+const SM_COEF_DEF = {soc:12, trMat:3, trCab:1.5, trEq:2, other:18, ins:0.32};
+const smCoef = () => ({...SM_COEF_DEF, vat:num(S.settings.vat)||12, ...(S.settings.smCoef||{})});
+const smCodeDisp = c => { const m=String(c||'').match(/^(\d{2})(\d{2})?-?(\d{2})-(\d{3})-(\d{2})$/); return m?`Ц${m[1]}${m[3]}-${m[4]}-${m[5]}`:String(c||''); };
+const smResDisp = rc => rc==='L'?'1':rc==='LM'?'2':String(rc).replace(/^С/,'');
+const smUnitDisp = u => String(u||'').toUpperCase().replace(/^(\d+)\s+/,'$1');
+const smIsCable = r => /^m_(utp|ftp|kspv|shvvp|opt|pwr)$/.test(r.key||'') || smKind(r.name)==='cable';
+/* модель сметы: разделы → позиции (с ресурсами норм) и графы 9–13 */
+function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e), secs=[], R={lab:{q:0,c:0}, mach:{}, mat:{}, cab:{}, eq:{}}, miss=new Set();
+  const add=(G,key,o,q,c)=>{ const t=G[key]||(G[key]={...o,q:0,c:0}); t.q+=q; t.c+=c; };
+  let n=0;
+  SY.forEach(sy=>{ const items=[]; const rows=e.rows.filter(r=>(r.sys||'common')===sy&&String(r.name||'').trim()&&num(r.qty)>0&&(r.sec!=='eq'||P.eqInclude));
+    const ord={work:0,mat:1,eq:2}; rows.sort((a,b)=>ord[a.sec]-ord[b.sec]);
+    rows.forEach(r=>{ n++; const q=num(r.qty);
+      if(r.sec==='work'&&r.norm&&normCost(r.norm)){ const c=normCost(r.norm), k=q/normSize(c.n.unit), res=[];
+        res.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', per:c.lab, q:c.lab*k, p:rl, col:'I'});
+        R.lab.q+=c.lab*k; R.lab.c+=Math.round(c.lab*k*rl);
+        [...c.mach.map(x=>({...x,col:'J'})),...c.mat.map(x=>({...x,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
+          res.push({code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), per:x.q, q:x.q*k, p:x.p, col:x.col});
+          add(x.col==='J'?R.mach:R.mat, x.rc, {code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), p:x.p}, x.q*k, Math.round(x.q*k*x.p)); });
+        items.push({n, code:smCodeDisp(r.norm), name:String(c.n.name).toUpperCase(), unit:smUnitDisp(c.n.unit), qty:r2(k*1e4)/1e4, res}); return; }
+      const col=r.sec==='eq'?'L':r.sec==='mat'?(smIsCable(r)?'M':'K'):'I', p=num(r.price), name=String(r.name).trim().toUpperCase(), unit=smUnitDisp(r.unit||'шт');
+      if(!p) miss.add(name);
+      if(r.sec==='work'){ R.lab.c+=Math.round(q*p); R.labOther=(R.labOther||0)+Math.round(q*p); }
+      else add(col==='L'?R.eq:col==='M'?R.cab:R.mat, name+'|'+unit+'|'+p, {code:r.sec==='eq'?'1':'ЦЕНА', name, unit, p}, q, Math.round(q*p));
+      items.push({n, code:r.sec==='eq'?'1':r.sec==='mat'?'ЦЕНА':(r.norm?smCodeDisp(r.norm):'ДОГОВОР'), name, unit, qty:q, p, col}); });
+    if(items.length) secs.push({name:SMSYS[sy]||(sy==='common'?'Общие работы':sy), items}); });
+  /* суммы граф */
+  const S9={I:0,J:0,K:0,L:0,M:0};
+  secs.forEach(s=>s.items.forEach(it=>{ if(it.res) it.res.forEach(x=>{ S9[x.col]+=Math.round(x.q*x.p); }); else S9[it.col]+=Math.round(it.qty*it.p); }));
+  const T={lab:S9.I, mach:S9.J, mat:S9.K, eq:S9.L, cab:S9.M}; T.soc=Math.round(T.lab*C.soc/100); T.trMat=Math.round(T.mat*C.trMat/100); T.trCab=Math.round(T.cab*C.trCab/100); T.trEq=Math.round(T.eq*C.trEq/100);
+  T.direct=T.lab+T.soc+T.mach+T.mat+T.trMat+T.cab+T.trCab; T.other=Math.round(T.direct*C.other/100); T.itog=T.direct+T.other+T.eq+T.trEq; T.ins=Math.round(T.itog*C.ins/100); T.noVat=T.itog+T.ins;
+  T.vat=P.vatMode==='none'?0:Math.round(T.noVat*C.vat/100); T.tot=T.noVat+T.vat;
+  return {secs, R, T, C, miss:[...miss], rl, vat:P.vatMode!=='none'}; }
+/* шапка документа */
+function smFormHead(e, title, colsN){ const c=cus(e.customerId), obj=e.object||c?.name||'';
+  return {obj, rows:[[ 'Наименование стройки:', null, obj.toUpperCase() ],[],[null,null,{v:`${title} № ${e.number}`, s:2}],[null,null,{v:'на '+(e.title||''), s:3}],[null,null,{v:'составлена '+fd(e.date)+(S.settings.company?' · '+S.settings.company:''), s:3}],[]]}; }
+/* --- лист 1: локальная ресурсная смета --- */
+function smSheetLS(e,F){ const hd=smFormHead(e,'ЛОКАЛЬНАЯ РЕСУРСНАЯ СМЕТА'), rows=[...hd.rows], merges=[], b=v=>({v,s:4}), cc=v=>({v,s:12}), nm=(v,s=7)=>({v,s}), money=v=>({v,s:9});
+  const h0=rows.length; merges.push('C3:H3','C4:H4','C5:H5');
+  rows.push([{v:'N п.п.',s:6},{v:'Шифр номера нормативов и коды ресурсов',s:6},{v:'Наименование работ и затрат',s:6},{v:'Единица измерения',s:6},{v:'Количество',s:6},{v:'',s:6},{v:'ЦЕНА',s:6},{v:'СУММА',s:6},{v:'Зарплата',s:6},{v:'Машины и механизмы',s:6},{v:'Материалы',s:6},{v:'Оборудование',s:6},{v:'Кабельная продукция',s:6}]);
+  rows.push([{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'на ед. измерения',s:6},{v:'по проектным данным',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6}]);
+  rows.push(Array.from({length:13},(_,i)=>({v:String(i+1),s:6})));
+  const r1=h0+1; ['A','B','C','D','G','H','I','J','K','L','M'].forEach(c=>merges.push(`${c}${r1}:${c}${r1+1}`)); merges.push(`E${r1}:F${r1}`);
+  const first=rows.length+1;
+  F.secs.forEach((s,k)=>{ rows.push([{v:`РАЗДЕЛ ${k+1}. ${s.name.toUpperCase()}`,s:11},...Array.from({length:12},()=>({v:'',s:11}))]); merges.push(`A${rows.length}:M${rows.length}`);
+    s.items.forEach(it=>{ const ln=rows.length+1;
+      if(it.res){ rows.push([cc(String(it.n)),cc(it.code),{v:it.name,s:5},cc(it.unit),nm(it.qty),nm(''),nm(''),nm(''),nm(''),nm(''),nm(''),nm(''),nm('')]); merges.push(`E${ln}:F${ln}`);
+        it.res.forEach((x,j)=>{ const r=rows.length+1, sum=Math.round(x.q*x.p), cells=[cc(`${it.n}. ${j+1}`),cc(x.code),b(x.name),cc(x.unit),nm(r2(x.per*1e4)/1e4),nm(r2(x.q*1e4)/1e4),{v:x.p,s:8},{v:sum,f:`ROUND(F${r}*G${r},0)`,s:9}];
+          'IJKLM'.split('').forEach(c=>cells.push(c===x.col?{v:sum,f:`H${r}`,s:9}:nm(''))); rows.push(cells); }); }
+      else { const sum=Math.round(it.qty*it.p), cells=[cc(String(it.n)),cc(it.code),b(it.name),cc(it.unit),nm(it.qty),nm(''),{v:it.p,s:8},{v:sum,f:`ROUND(E${ln}*G${ln},0)`,s:9}];
+        'IJKLM'.split('').forEach(c=>cells.push(c===it.col?{v:sum,f:`H${ln}`,s:9}:nm(''))); rows.push(cells); merges.push(`E${ln}:F${ln}`); } }); });
+  const last=rows.length, tr=rows.length+1, T=F.T, C=F.C, t=[];
+  rows.push([nm(''),nm(''),{v:'ИТОГО ПО СМЕТЕ (графы 8–13)',s:5},nm(''),nm(''),nm(''),nm(''),...'HIJKLM'.split('').map(c=>({v:c==='H'?T.lab+T.mach+T.mat+T.eq+T.cab:{I:T.lab,J:T.mach,K:T.mat,L:T.eq,M:T.cab}[c],f:`SUM(${c}${first}:${c}${last})`,s:10}))]);
+  rows.push([]);
+  const L=(name,pct,val,f,bold)=>{ const r=rows.length+1; rows.push([null,null,{v:name,s:bold?1:0},'Сум',pct==null?null:{v:pct/100,s:0},null,{v:val,f:f(r),s:bold?13:15}]); return r; };
+  const g={}; g.lab=L('ИТОГО ЗАТРАТЫ ТРУДА РАБОЧИХ',null,T.lab,()=>`I${tr}`);
+  g.soc=L(`СОЦИАЛЬНЫЙ НАЛОГ ${C.soc}%`,C.soc,T.soc,r=>`ROUND(G${g.lab}*E${r},0)`);
+  g.mach=L('ИТОГО ЗАТРАТЫ МАШИН И МЕХАНИЗМОВ',null,T.mach,()=>`J${tr}`);
+  g.mat=L('ИТОГО ПО МАТЕРИАЛАМ',null,T.mat,()=>`K${tr}`);
+  g.trMat=L(`ТРАНСПОРТНЫЕ РАСХОДЫ ${String(C.trMat).replace('.',',')}%`,C.trMat,T.trMat,r=>`ROUND(G${g.mat}*E${r},0)`);
+  g.cab=L('ИТОГО КАБЕЛЬНАЯ ПРОДУКЦИЯ',null,T.cab,()=>`M${tr}`);
+  g.trCab=L(`ТРАНСПОРТНЫЕ РАСХОДЫ ${String(C.trCab).replace('.',',')}%`,C.trCab,T.trCab,r=>`ROUND(G${g.cab}*E${r},0)`);
+  g.dir=L('ИТОГО ПРЯМЫЕ ЗАТРАТЫ',null,T.direct,()=>`G${g.lab}+G${g.soc}+G${g.mach}+G${g.mat}+G${g.trMat}+G${g.cab}+G${g.trCab}`,1);
+  g.oth=L(`ПРОЧИЕ ЗАТРАТЫ И РАСХОДЫ ПОДРЯДЧИКА ${C.other}%`,C.other,T.other,r=>`ROUND(G${g.dir}*E${r},0)`);
+  g.eq=L('ОБОРУДОВАНИЕ',null,T.eq,()=>`L${tr}`);
+  g.trEq=L(`ТРАНСПОРТНЫЕ РАСХОДЫ ${String(C.trEq).replace('.',',')}%`,C.trEq,T.trEq,r=>`ROUND(G${g.eq}*E${r},0)`);
+  g.it=L('ИТОГО',null,T.itog,()=>`G${g.dir}+G${g.oth}+G${g.eq}+G${g.trEq}`,1);
+  g.ins=L(`СТРАХОВАНИЕ СТРОИТЕЛЬНЫХ РИСКОВ ${String(C.ins).replace('.',',')}%`,C.ins,T.ins,r=>`ROUND(G${g.it}*E${r},0)`);
+  g.nv=L('ИТОГО СТОИМОСТЬ СТРОИТЕЛЬСТВА В ТЕКУЩИХ ЦЕНАХ БЕЗ НДС',null,T.noVat,()=>`G${g.it}+G${g.ins}`,1);
+  if(F.vat){ g.vat=L(`НДС ${C.vat}%`,C.vat,T.vat,r=>`ROUND(G${g.nv}*E${r},0)`); L('ВСЕГО С НДС',null,T.tot,()=>`G${g.nv}+G${g.vat}`,1); }
+  rows.push([]); rows.push([null,'Составил',(ME?.name||'')+' ____________']);
+  return {name:'Смета ЛСа', cols:[6.5,15.5,62,10,11,12,13,15,13,12,13,14,13], rows, merges, titles:`${r1}:${r1+2}`}; }
+/* --- лист 2: локальная ресурсная ведомость, форма 5 --- */
+function smSheetVed(e,F){ const hd=smFormHead(e,'ЛОКАЛЬНАЯ РЕСУРСНАЯ ВЕДОМОСТЬ'), rows=[[null,null,null,null,null,{v:'Форма N 5',s:1}],...hd.rows], merges=['C4:F4','C5:F5','C6:F6'], cc=v=>({v,s:12}), nm=v=>({v,s:7});
+  const r1=rows.length+1;
+  rows.push([{v:'N п.п.',s:6},{v:'Шифр номера нормативов и коды ресурсов',s:6},{v:'Наименование работ и затрат',s:6},{v:'Единица измерения',s:6},{v:'Количество',s:6},{v:'',s:6}]);
+  rows.push([{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'на ед. измерения',s:6},{v:'по проектным данным',s:6}]);
+  rows.push(Array.from({length:6},(_,i)=>({v:String(i+1),s:6}))); ['A','B','C','D'].forEach(c=>merges.push(`${c}${r1}:${c}${r1+1}`)); merges.push(`E${r1}:F${r1}`);
+  F.secs.forEach((s,k)=>{ rows.push([{v:`РАЗДЕЛ ${k+1}. ${s.name.toUpperCase()}`,s:11},...Array.from({length:5},()=>({v:'',s:11}))]); merges.push(`A${rows.length}:F${rows.length}`);
+    s.items.forEach(it=>{ rows.push([cc(String(it.n)),cc(it.code),{v:it.name,s:it.res?5:4},cc(it.unit),nm(it.qty),nm('')]); merges.push(`E${rows.length}:F${rows.length}`);
+      (it.res||[]).forEach((x,j)=>rows.push([cc(`${it.n}.${j+1}`),cc(x.code),{v:x.name,s:4},cc(x.unit),nm(r2(x.per*1e4)/1e4),nm(r2(x.q*1e4)/1e4)])); }); });
+  rows.push([]); rows.push([null,'Составил',(ME?.name||'')+' ____________']);
+  return {name:'Ведомость Ф.5', cols:[6.5,15.5,80,11,13,14], rows, merges, titles:`${r1}:${r1+2}`, portrait:true}; }
+/* --- лист 3: локальный ресурсный сметный расчёт --- */
+function smSheetRes(e,F){ const hd=smFormHead(e,'ЛОКАЛЬНЫЙ РЕСУРСНЫЙ СМЕТНЫЙ РАСЧЁТ'), rows=[...hd.rows], merges=['C3:G3','C4:G4','C5:G5'], cc=v=>({v,s:12}), T=F.T, C=F.C, R=F.R;
+  const r1=rows.length+1;
+  rows.push([{v:'N п.п.',s:6},{v:'Шифр номера нормативов и коды ресурсов',s:6},{v:'Наименование работ и затрат',s:6},{v:'Единица измерения',s:6},{v:'Количество',s:6},{v:'Сметная стоимость в текущих ценах',s:6},{v:'',s:6}]);
+  rows.push([{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'на ед. изм.',s:6},{v:'общая',s:6}]);
+  rows.push(Array.from({length:7},(_,i)=>({v:String(i+1),s:6}))); ['A','B','C','D','E'].forEach(c=>merges.push(`${c}${r1}:${c}${r1+1}`)); merges.push(`F${r1}:G${r1}`);
+  rows.push([{v:'ИТОГО ПО ЛОКАЛЬНОМУ РЕСУРСНОМУ РАСЧЁТУ, СОСТАВЛЕННОМУ НА ОСНОВАНИИ ЛОКАЛЬНОЙ РЕСУРСНОЙ ВЕДОМОСТИ',s:5},...Array.from({length:6},()=>({v:'',s:5}))]); merges.push(`A${rows.length}:G${rows.length}`);
+  let n=0; const grp=(title,list,totLabel,pct)=>{ if(!list.length) return; rows.push([{v:'',s:4},{v:'',s:4},{v:title,s:5},{v:'',s:4},{v:'',s:4},{v:'',s:4},{v:'',s:4}]); const a=rows.length+1;
+    list.forEach(x=>{ const r=rows.length+1; rows.push([cc(String(++n)),cc(x.code),{v:x.name,s:4},cc(x.unit),{v:r2(x.q*1e4)/1e4,s:7},{v:x.p,s:8},{v:Math.round(x.c),f:x.f?x.f(r):`ROUND(E${r}*F${r},0)`,s:9}]); });
+    const b=rows.length, s=list.reduce((t,x)=>t+Math.round(x.c),0); rows.push([{v:'',s:4},{v:totLabel,s:5},{v:'',s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:s,f:`SUM(G${a}:G${b})`,s:10}]); const tr=rows.length;
+    if(pct!=null){ rows.push([{v:'',s:4},{v:`ТРАНСПОРТНЫЕ РАСХОДЫ ${String(pct).replace('.',',')}%`,s:4},{v:'',s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:Math.round(s*pct/100),f:`ROUND(G${tr}*${pct/100},0)`,s:9}]);
+      rows.push([{v:'',s:4},{v:'ВСЕГО',s:5},{v:'',s:4},{v:'СУМ',s:12},{v:'',s:4},{v:'',s:4},{v:s+Math.round(s*pct/100),f:`G${tr}+G${tr+1}`,s:10}]); } };
+  const labList=[]; if(R.lab.q) labList.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', q:R.lab.q, p:F.rl, c:R.lab.c-(R.labOther||0)});
+  if(R.labOther) labList.push({code:'ДОГОВОР', name:'РАБОТЫ ПО ДОГОВОРНЫМ ЦЕНАМ (БЕЗ НОРМ ШНК)', unit:'СУМ', q:1, p:R.labOther, c:R.labOther});
+  const by=G=>Object.values(G).sort((a,b)=>String(a.code).localeCompare(String(b.code),'ru',{numeric:true}));
+  grp('ТРУДОВЫЕ РЕСУРСЫ',labList,'ИТОГО ПО ТРУДОВЫМ РЕСУРСАМ:');
+  grp('СТРОИТЕЛЬНЫЕ МАШИНЫ И МЕХАНИЗМЫ',by(R.mach),'ИТОГО ПО СТРОИТЕЛЬНЫМ МАШИНАМ:');
+  grp('МАТЕРИАЛЬНЫЕ РЕСУРСЫ',by(R.mat),'ИТОГО ПО СТРОИТЕЛЬНЫМ МАТЕРИАЛАМ:',C.trMat);
+  grp('КАБЕЛЬНАЯ ПРОДУКЦИЯ',by(R.cab),'ИТОГО ПО КАБЕЛЬНОЙ ПРОДУКЦИИ:',C.trCab);
+  grp('ОБОРУДОВАНИЕ',by(R.eq),'ИТОГО ОБОРУДОВАНИЕ:',C.trEq);
+  rows.push([]); rows.push([null,'Составил',(ME?.name||'')+' ____________']);
+  return {name:'Ресурсный расчёт', cols:[6,15.5,64,11,13,14,16], rows, merges, titles:`${r1}:${r1+2}`, portrait:true}; }
+function smXlsx(){ const e=SE, F=smForm(e); if(!F.secs.length) return toast('Смета пустая — сначала рассчитайте её',1);
+  const blob=xlsxBuild([smSheetLS(e,F),smSheetVed(e,F),smSheetRes(e,F)]); download(blob,`Smeta_${e.number}.xlsx`,blob.type); closeDlg(); }
+/* --- окно выгрузки: начисления по форме и итог --- */
+function smFormDlg(){ const e=SE, F=smForm(e), C=F.C, T=F.T, ed=canSet(), fl=(k,t)=>`<label class="f">${t}<input type="number" step="0.01" value="${C[k]}" ${ed?'':'disabled'} onchange="smCoefSet('${k}',this.value)"></label>`;
+  const tr=(t,v,b)=>`<tr><td>${b?'<b>'+t+'</b>':t}</td><td class="n">${b?'<b>'+fmt(v,0)+'</b>':fmt(v,0)}</td></tr>`;
+  openDlg('Смета по форме РУз (ЛСа, Ф.5, ресурсный расчёт)', `${!F.rl&&F.secs.some(s=>s.items.some(i=>i.res))?'<div class="warnbox">Не задана стоимость 1 чел.-ч (раздел «Нормативы РУз») — зарплата в смете будет 0.</div>':''}
+   ${F.miss.length?`<div class="warnbox">Нет цены у ${F.miss.length} позиций/ресурсов — в смете они будут с нулевой суммой: ${F.miss.slice(0,6).map(x=>esc(smResDisp(x))).join(', ')}${F.miss.length>6?'…':''}. Цены ресурсов норм задаются в разделе «Нормативы РУз», цены оборудования и материалов — в строках сметы.</div>`:''}
+   <p class="hint">Начисления по умолчанию взяты из вашего образца локальной ресурсной сметы. Проверьте их по договору и действующим нормативам — значения сохраняются для всех смет.</p>
+   <div class="grid">${fl('soc','Социальный налог, % от зарплаты')}${fl('trMat','Транспорт материалов, %')}${fl('trCab','Транспорт кабельной продукции, %')}${fl('trEq','Транспорт оборудования, %')}${fl('other','Прочие затраты и расходы подрядчика, % от прямых')}${fl('ins','Страхование строительных рисков, % (0,8×0,004 = 0,32)')}${fl('vat','НДС, %')}</div>
+   <table style="max-width:520px;margin-top:8px"><tbody>${tr('Зарплата (гр. 9)',T.lab)}${tr('Социальный налог',T.soc)}${tr('Машины и механизмы (гр. 10)',T.mach)}${tr('Материалы (гр. 11)',T.mat)}${tr('Транспорт материалов',T.trMat)}${tr('Кабельная продукция (гр. 13)',T.cab)}${tr('Транспорт кабеля',T.trCab)}
+    ${tr('Прямые затраты',T.direct,1)}${tr('Прочие затраты подрядчика',T.other)}${tr('Оборудование (гр. 12)',T.eq)}${tr('Транспорт оборудования',T.trEq)}${tr('Итого',T.itog,1)}${tr('Страхование рисков',T.ins)}${tr('Итого без НДС',T.noVat,1)}${F.vat?tr('НДС '+C.vat+'%',T.vat)+tr('ВСЕГО с НДС',T.tot,1):''}</tbody></table>
+   ${e.params.vatMode==='none'?'<p class="hint">В смете выбрано «Без НДС» — НДС в форму не добавляется.</p>':''}`,
+   `<button onclick="closeDlg()">Закрыть</button><button onclick="smPrintLS()">🖨 Печать ЛСа</button><button class="pri" onclick="smXlsx()">📊 Скачать Excel (3 листа)</button>`); }
+function smCoefSet(k,v){ if(!canSet()) return; S.settings.smCoef={...(S.settings.smCoef||{}),[k]:num(v)}; save(); smFormDlg(); }
+/* --- печать локальной ресурсной сметы --- */
+function smPrintLS(){ const e=SE, F=smForm(e), T=F.T, C=F.C, c=cus(e.customerId), f=v=>v?fmt(v,0):'', cols='IJKLM'.split('');
+  const line=(a,b,nm,u,e1,e2,p,s,col,bold)=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${bold?'<b>'+esc(nm)+'</b>':esc(nm)}</td><td>${esc(u)}</td>${e2==null?`<td class="n" colspan="2">${e1===''?'':fq(e1)}</td>`:`<td class="n">${fq(e1)}</td><td class="n">${fq(e2)}</td>`}<td class="n">${p===''?'':fmt(p)}</td><td class="n">${s===''?'':f(s)}</td>${cols.map(k=>`<td class="n">${k===col?f(s):''}</td>`).join('')}</tr>`;
+  const body=F.secs.map((s,k)=>`<tr><td colspan="13" style="background:#eee"><b>РАЗДЕЛ ${k+1}. ${esc(s.name.toUpperCase())}</b></td></tr>`+s.items.map(it=>it.res?line(String(it.n),it.code,it.name,it.unit,it.qty,null,'','','',1)+it.res.map((x,j)=>line(`${it.n}.${j+1}`,x.code,x.name,x.unit,r2(x.per*1e4)/1e4,r2(x.q*1e4)/1e4,x.p,Math.round(x.q*x.p),x.col)).join(''):line(String(it.n),it.code,it.name,it.unit,it.qty,null,it.p,Math.round(it.qty*it.p),it.col)).join('')).join('');
+  const tl=(t,pct,v,b)=>`<tr><td colspan="6">${b?'<b>'+t+'</b>':t}</td><td class="n">${pct==null?'':String(pct).replace('.',',')+'%'}</td><td class="n" colspan="2">${b?'<b>'+fmt(v,0)+'</b>':fmt(v,0)}</td></tr>`;
+  printHTML('Смета '+e.number, `<style>@page{size:A4 landscape;margin:10mm}body{font-size:11px;margin:10px}td,th{padding:2px 4px}</style>
+   <p>Наименование стройки: <b>${esc((e.object||c?.name||'').toUpperCase())}</b></p><h2>ЛОКАЛЬНАЯ РЕСУРСНАЯ СМЕТА № ${esc(e.number)}</h2><p style="text-align:center">на ${esc(e.title||'')}<br>составлена ${fd(e.date)}${S.settings.company?' · '+esc(S.settings.company):''}</p>
+   <table><thead><tr><th rowspan="2">N п.п.</th><th rowspan="2">Шифр номера нормативов и коды ресурсов</th><th rowspan="2">Наименование работ и затрат</th><th rowspan="2">Ед. изм.</th><th colspan="2">Количество</th><th rowspan="2">Цена</th><th rowspan="2">Сумма</th><th rowspan="2">Зарплата</th><th rowspan="2">Машины</th><th rowspan="2">Материалы</th><th rowspan="2">Оборудование</th><th rowspan="2">Кабельная продукция</th></tr>
+    <tr><th>на ед. изм.</th><th>по проекту</th></tr><tr>${Array.from({length:13},(_,i)=>`<th>${i+1}</th>`).join('')}</tr></thead><tbody>${body}
+    <tr><td colspan="7"><b>ИТОГО ПО СМЕТЕ</b></td><td class="n"><b>${fmt(T.lab+T.mach+T.mat+T.eq+T.cab,0)}</b></td>${[T.lab,T.mach,T.mat,T.eq,T.cab].map(v=>`<td class="n"><b>${f(v)}</b></td>`).join('')}</tr></tbody></table>
+   <table style="width:auto;min-width:60%;margin-top:14px">${tl('Итого затраты труда рабочих',null,T.lab)}${tl('Социальный налог',C.soc,T.soc)}${tl('Итого затраты машин и механизмов',null,T.mach)}${tl('Итого по материалам',null,T.mat)}${tl('Транспортные расходы',C.trMat,T.trMat)}${tl('Итого кабельная продукция',null,T.cab)}${tl('Транспортные расходы',C.trCab,T.trCab)}
+    ${tl('Итого прямые затраты',null,T.direct,1)}${tl('Прочие затраты и расходы подрядчика',C.other,T.other)}${tl('Оборудование',null,T.eq)}${tl('Транспортные расходы',C.trEq,T.trEq)}${tl('Итого',null,T.itog,1)}${tl('Страхование строительных рисков',C.ins,T.ins)}
+    ${tl('Итого стоимость строительства в текущих ценах без НДС',null,T.noVat,1)}${F.vat?tl('НДС',C.vat,T.vat)+tl('ВСЕГО с НДС',null,T.tot,1):''}</table>
+   <p>Всего по смете: <b>${esc(words(F.vat?T.tot:T.noVat))}</b>.</p>
+   <div class="sig"><div>Составил: ${esc(S.settings.company||'')}<br><br>${esc(ME?.name||S.settings.director||'')} ____________</div><div>Согласовано: ${esc(c?.name||'Заказчик')}<br><br>____________</div></div>`); }
 
 /* ============================================================
    СТАРТ
