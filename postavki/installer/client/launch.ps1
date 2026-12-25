@@ -12,7 +12,7 @@ param([switch]$Find, [switch]$Change, [switch]$Tray)
 $here = Split-Path -Parent $PSCommandPath
 $ini = Join-Path $here "client.ini"
 Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms
-$ver = "2027.01.04"
+$ver = "2027.01.05"
 $logFile = Join-Path $env:LOCALAPPDATA "MobilineUchet\launch.log"
 function Log($m) {
     try {
@@ -169,6 +169,8 @@ function Hide-App($why) {
 $idleMin = [int](Get-Ini "idle2" "0")
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $icoPath = Join-Path $here "uchet.ico"
+# у сервера запуск лежит в tools\, а значок — на уровень выше
+if (-not (Test-Path $icoPath)) { $icoPath = Join-Path (Split-Path $here -Parent) "uchet.ico" }
 $notify.Icon = if (Test-Path $icoPath) { New-Object System.Drawing.Icon $icoPath } else { [System.Drawing.SystemIcons]::Application }
 $notify.Text = "Учёт Mobiline West"
 $notify.Visible = $true
