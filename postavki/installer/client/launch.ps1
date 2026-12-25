@@ -138,7 +138,7 @@ public static class UchetWin {
 }
 "@
 
-$state = @{ hwnd = [IntPtr]::Zero; pids = @(); lastPids = [DateTime]::MinValue; started = Get-Date; hidden = $false; unread = 0; tipShown = $false; seenWindow = $false }
+$state = @{ hwnd = [IntPtr]::Zero; pids = @(); lastPids = [DateTime]::MinValue; started = Get-Date; hidden = $false; unread = 0; tipShown = $false; seenWindow = $false; startHidden = [bool]$Tray }
 function Get-Pids {
     $flt = "Name='$exeName'"
     @(Get-CimInstance Win32_Process -Filter $flt -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($prof) } | ForEach-Object { [int]$_.ProcessId })
@@ -151,15 +151,15 @@ function Show-App {
 function Hide-App($why) {
     if (-not [UchetWin]::IsWindow($state.hwnd)) { return }
     [void][UchetWin]::ShowWindow($state.hwnd, 0); $state.hidden = $true
-    if (-not $state.tipShown) { $tray.ShowBalloonTip(4000, "Учёт Mobiline West", "$why Программа работает в трее — щёлкните значок, чтобы открыть.", "Info"); $state.tipShown = $true }
+    if (-not $state.tipShown) { $notify.ShowBalloonTip(4000, "Учёт Mobiline West", "$why Программа работает в трее — щёлкните значок, чтобы открыть.", "Info"); $state.tipShown = $true }
 }
 
 $idleMin = [int](Get-Ini "idle" "15")
-$tray = New-Object System.Windows.Forms.NotifyIcon
+$notify = New-Object System.Windows.Forms.NotifyIcon
 $icoPath = Join-Path $here "uchet.ico"
-$tray.Icon = if (Test-Path $icoPath) { New-Object System.Drawing.Icon $icoPath } else { [System.Drawing.SystemIcons]::Application }
-$tray.Text = "Учёт Mobiline West"
-$tray.Visible = $true
+$notify.Icon = if (Test-Path $icoPath) { New-Object System.Drawing.Icon $icoPath } else { [System.Drawing.SystemIcons]::Application }
+$notify.Text = "Учёт Mobiline West"
+$notify.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 [void]$menu.Items.Add("Открыть программу", $null, { Show-App })
 [void]$menu.Items.Add("Свернуть в трей", $null, { Hide-App "" })
@@ -173,10 +173,10 @@ foreach ($m in 5, 15, 30, 60, 0) {
 [void]$menu.Items.Add($idleItem)
 [void]$menu.Items.Add("Сменить адрес сервера…", $null, { Start-Process "wscript.exe" -ArgumentList "`"$(Join-Path $here 'launch.vbs')`" /change" })
 [void]$menu.Items.Add("-")
-[void]$menu.Items.Add("Выход", $null, { if ([UchetWin]::IsWindow($state.hwnd)) { [void][UchetWin]::PostMessage($state.hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() })
-$tray.ContextMenuStrip = $menu
-$tray.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { if ($state.hidden -or -not [UchetWin]::IsWindowVisible($state.hwnd)) { Show-App } else { Hide-App "" } } })
-$tray.add_BalloonTipClicked({ Show-App })
+[void]$menu.Items.Add("Выход", $null, { if ([UchetWin]::IsWindow($state.hwnd)) { [void][UchetWin]::PostMessage($state.hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; $notify.Visible = $false; [System.Windows.Forms.Application]::Exit() })
+$notify.ContextMenuStrip = $menu
+$notify.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { if ($state.hidden -or -not [UchetWin]::IsWindowVisible($state.hwnd)) { Show-App } else { Hide-App "" } } })
+$notify.add_BalloonTipClicked({ Show-App })
 
 Start-Process $b -ArgumentList $bargs
 
@@ -188,18 +188,18 @@ $timer.add_Tick({
         $now = Get-Date
         if (($now - $state.lastPids).TotalSeconds -ge 4) { $state.pids = Get-Pids; $state.lastPids = $now }
         if (-not $state.pids.Count) {                 # окно программы закрыли — выходим (после запуска даём 30 с на открытие)
-            if ($state.seenWindow -or ($now - $state.started).TotalSeconds -gt 30) { $tray.Visible = $false; [System.Windows.Forms.Application]::Exit() }
+            if ($state.seenWindow -or ($now - $state.started).TotalSeconds -gt 30) { $notify.Visible = $false; [System.Windows.Forms.Application]::Exit() }
             return
         }
         if (-not [UchetWin]::IsWindow($state.hwnd)) {
             $h = [UchetWin]::Find([int[]]$state.pids)
-            if ($h -ne [IntPtr]::Zero) { $state.hwnd = $h; $state.seenWindow = $true; $state.hidden = $false; if ($Tray) { Hide-App "Программа запущена."; $script:Tray = $false } }
+            if ($h -ne [IntPtr]::Zero) { $state.hwnd = $h; $state.seenWindow = $true; $state.hidden = $false; if ($state.startHidden) { Hide-App "Программа запущена."; $state.startHidden = $false } }
             return
         }
         $title = [UchetWin]::Title($state.hwnd)
-        $tray.Text = $(if ($title.Length -gt 60) { $title.Substring(0, 60) } else { $title })
+        $notify.Text = $(if ($title.Length -gt 60) { $title.Substring(0, 60) } else { $title })
         $n = 0; if ($title -match "^\((\d+)\+?\)") { $n = [int]$Matches[1] }
-        if ($n -gt $state.unread -and ($state.hidden -or [UchetWin]::IsIconic($state.hwnd))) { $tray.ShowBalloonTip(5000, "Учёт Mobiline West", "Новые сообщения в чате: $n", "Info") }
+        if ($n -gt $state.unread -and ($state.hidden -or [UchetWin]::IsIconic($state.hwnd))) { $notify.ShowBalloonTip(5000, "Учёт Mobiline West", "Новые сообщения в чате: $n", "Info") }
         $state.unread = $n
         $vis = [UchetWin]::IsWindowVisible($state.hwnd)
         if ($vis -and [UchetWin]::IsIconic($state.hwnd)) { Hide-App "Окно свёрнуто." }
@@ -208,4 +208,4 @@ $timer.add_Tick({
 })
 $timer.Start()
 [System.Windows.Forms.Application]::Run()
-$tray.Dispose(); $mutex.ReleaseMutex()
+$notify.Dispose(); $mutex.ReleaseMutex()
