@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2027.01.01', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.02', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -3930,7 +3930,7 @@ function smApplySpec(x){ const e=SE;
 /* --- экраны --- */
 function vSmList(){ const L=S.estimates.slice().sort((a,b)=>(b.created||0)-(a.created||0));
   return `<h1>Сметы на монтаж</h1><p class="hint">Загрузите файлы проекта (PDF, планы, спецификацию Excel/Word) — программа найдёт оборудование и посчитает работы, кабель, материалы и итог. Цены работ и материалов — ваши: поправьте один раз, программа запомнит.</p>
-   <div class="bar">${can('kp:edit')?`<button class="pri" onclick="smNew()">+ Новая смета из файлов проекта</button>`:''}</div>
+   <div class="bar">${can('kp:edit')?`<button class="pri" onclick="smNew()">+ Новая смета из файлов проекта</button>`:''}<button onclick="smObjDlg()">📚 Объектная / сводная смета</button></div>
    <div class="tw"><table><thead><tr><th>№</th><th>Дата</th><th>Заказчик</th><th>Объект</th><th class="n">Сумма</th><th></th></tr></thead><tbody>${L.map(e=>`<tr class="clk" onclick="smOpen('${e.id}')"><td>${esc(e.number)}</td><td>${fd(e.date)}</td><td>${esc(cus(e.customerId)?.name||'—')}</td><td>${esc(e.object||e.title)}</td><td class="n">${fmt(smTotals({...e,params:{...smBlankParams(),...e.params}}).tot,0)}</td>
      <td onclick="event.stopPropagation()">${can('kp:del')?`<button class="sm del" onclick="if(confirm('Удалить смету ${esc(e.number)}?')){S.estimates=S.estimates.filter(x=>x.id!=='${e.id}');save();render()}">✕</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">Смет пока нет</td></tr>'}</tbody></table></div>`; }
 function smSet(path,v){ const [a,b]=path.split('.'); if(b) SE[a][b]=v; else SE[a]=v; smSave(); }
@@ -3983,7 +3983,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
        ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
        ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
       ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
-      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
+      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smActsDlg()">📑 Акты выполненных работ (процентовка)</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
   return h; }
 function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.norm){ delete r.norm; r.note='цена введена вручную'; } if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
 function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog.js не найден',1); const r=SE.rows[i];
@@ -4361,7 +4361,7 @@ const smResDisp = rc => rc==='L'?'1':rc==='LM'?'2':String(rc).replace(/^С/,'');
 const smUnitDisp = u => String(u||'').toUpperCase().replace(/^(\d+)\s+/,'$1');
 const smIsCable = r => /^m_(utp|ftp|kspv|shvvp|opt|pwr)$/.test(r.key||'') || smKind(r.name)==='cable';
 /* модель сметы: разделы → позиции (с ресурсами норм) и графы 9–13 */
-function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e), secs=[], R={lab:{q:0,c:0}, mach:{}, mat:{}, cab:{}, eq:{}}, miss=new Set();
+function smForm(e){ const P=e.params, IX=smIdxOf(e), ixc=c=>c==='I'?IX.lab:c==='J'?IX.mach:c==='L'?IX.eq:IX.mat, rl=r2(rateLabor()*IX.lab*100)/100, C=smCoef(), SY=smSysList(e), secs=[], R={lab:{q:0,c:0}, mach:{}, mat:{}, cab:{}, eq:{}}, miss=new Set();
   const add=(G,key,o,q,c)=>{ const t=G[key]||(G[key]={...o,q:0,c:0}); t.q+=q; t.c+=c; };
   let n=0, auto=0;
   SY.forEach(sy=>{ const items=[]; const rows=e.rows.filter(r=>(r.sys||'common')===sy&&String(r.name||'').trim()&&num(r.qty)>0&&(r.sec!=='eq'||P.eqInclude));
@@ -4371,11 +4371,11 @@ function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e
       if(nc&&normCost(nc)){ if(!r.norm) auto++; const c=normCost(nc), k=q/normSize(c.n.unit), res=[], kL=num(r.kL)||1, kM=num(r.kM)||1;
         res.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', per:c.lab*kL, q:c.lab*kL*k, p:rl, col:'I'});
         R.lab.q+=c.lab*kL*k; R.lab.c+=Math.round(c.lab*kL*k*rl);
-        [...c.mach.map(x=>({...x,q:x.q*kM,col:'J'})),...c.mat.map(x=>({...x,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
+        [...c.mach.map(x=>({...x,q:x.q*kM,p:r2(x.p*IX.mach*100)/100,col:'J'})),...c.mat.map(x=>({...x,p:r2(x.p*IX.mat*100)/100,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
           res.push({code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), per:x.q, q:x.q*k, p:x.p, col:x.col});
           add(x.col==='J'?R.mach:R.mat, x.rc, {code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), p:x.p}, x.q*k, Math.round(x.q*k*x.p)); });
         items.push({n, code:smCodeDisp(nc), name:String(c.n.name).toUpperCase(), unit:smUnitDisp(c.n.unit), qty:r2(k*1e4)/1e4, res}); return; }
-      const col=r.sec==='eq'?'L':r.sec==='mat'?(smIsCable(r)?'M':'K'):'I', p=num(r.price), name=String(r.name).trim().toUpperCase(), unit=smUnitDisp(r.unit||'шт');
+      const col=r.sec==='eq'?'L':r.sec==='mat'?(smIsCable(r)?'M':'K'):'I', p=r2(num(r.price)*ixc(col)*100)/100, name=String(r.name).trim().toUpperCase(), unit=smUnitDisp(r.unit||'шт');
       if(!p) miss.add(name);
       if(r.sec==='work'){ R.lab.c+=Math.round(q*p); R.labOther=(R.labOther||0)+Math.round(q*p); }
       else add(col==='L'?R.eq:col==='M'?R.cab:R.mat, name+'|'+unit+'|'+p, {code:r.sec==='eq'?'1':'ЦЕНА', name, unit, p}, q, Math.round(q*p));
@@ -4392,7 +4392,7 @@ function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e
 function smFormHead(e, title, colsN){ const c=cus(e.customerId), obj=e.object||c?.name||'';
   return {obj, rows:[[ 'Наименование стройки:', null, obj.toUpperCase() ],[],[null,null,{v:`${title} № ${e.number}`, s:2}],[null,null,{v:'на '+(e.title||''), s:3}],[null,null,{v:'составлена '+fd(e.date)+(S.settings.company?' · '+S.settings.company:''), s:3}],[]]}; }
 /* --- лист 1: локальная ресурсная смета --- */
-function smSheetLS(e,F){ const hd=smFormHead(e,'ЛОКАЛЬНАЯ РЕСУРСНАЯ СМЕТА'), rows=[...hd.rows], merges=[], b=v=>({v,s:4}), cc=v=>({v,s:12}), nm=(v,s=7)=>({v,s}), money=v=>({v,s:9});
+function smSheetLS(e,F,title){ const hd=smFormHead(e,title||'ЛОКАЛЬНАЯ РЕСУРСНАЯ СМЕТА'), rows=[...hd.rows], merges=[], b=v=>({v,s:4}), cc=v=>({v,s:12}), nm=(v,s=7)=>({v,s}), money=v=>({v,s:9});
   const h0=rows.length; merges.push('C3:H3','C4:H4','C5:H5');
   rows.push([{v:'N п.п.',s:6},{v:'Шифр номера нормативов и коды ресурсов',s:6},{v:'Наименование работ и затрат',s:6},{v:'Единица измерения',s:6},{v:'Количество',s:6},{v:'',s:6},{v:'ЦЕНА',s:6},{v:'СУММА',s:6},{v:'Зарплата',s:6},{v:'Машины и механизмы',s:6},{v:'Материалы',s:6},{v:'Оборудование',s:6},{v:'Кабельная продукция',s:6}]);
   rows.push([{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'на ед. измерения',s:6},{v:'по проектным данным',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6},{v:'',s:6}]);
@@ -4474,6 +4474,8 @@ function smFormDlg(){ const e=SE, F=smForm(e), C=F.C, T=F.T, ed=canSet(), fl=(k,
    ${F.auto?`<p class="hint">Работ без своей нормы: ${F.auto} — в форме они рассчитаны по типовым нормам ШНК (зарплата, машины, материалы по ресурсам), поэтому итог отличается от сметы по договорным ценам.</p>`:''}
    <p class="hint">Начисления по умолчанию взяты из вашего образца локальной ресурсной сметы. Проверьте их по договору и действующим нормативам — значения сохраняются для всех смет.</p>
    <div class="grid">${fl('soc','Социальный налог, % от зарплаты')}${fl('trMat','Транспорт материалов, %')}${fl('trCab','Транспорт кабельной продукции, %')}${fl('trEq','Транспорт оборудования, %')}${fl('other','Прочие затраты и расходы подрядчика, % от прямых')}${fl('ins','Страхование строительных рисков, % (0,8×0,004 = 0,32)')}${fl('vat','НДС, %')}</div>
+   <h3 style="margin:10px 0 4px">Индексы пересчёта цен в текущий уровень (для этой сметы)</h3><p class="hint">Цены ресурсов и строк умножаются на индекс. 1 — без пересчёта. Индексы берите из действующих публикаций Минстроя или договора.</p>
+   <div class="grid">${Object.entries(SM_IDX_K).map(([k,t])=>`<label class="f">Индекс ${t}<input type="number" step="0.0001" value="${smIdxOf(e)[k]}" ${can('kp:edit')?'':'disabled'} onchange="smIdxSet('${k}',this.value)"></label>`).join('')}</div>
    <table style="max-width:520px;margin-top:8px"><tbody>${tr('Зарплата (гр. 9)',T.lab)}${tr('Социальный налог',T.soc)}${tr('Машины и механизмы (гр. 10)',T.mach)}${tr('Материалы (гр. 11)',T.mat)}${tr('Транспорт материалов',T.trMat)}${tr('Кабельная продукция (гр. 13)',T.cab)}${tr('Транспорт кабеля',T.trCab)}
     ${tr('Прямые затраты',T.direct,1)}${tr('Прочие затраты подрядчика',T.other)}${tr('Оборудование (гр. 12)',T.eq)}${tr('Транспорт оборудования',T.trEq)}${tr('Итого',T.itog,1)}${tr('Страхование рисков',T.ins)}${tr('Итого без НДС',T.noVat,1)}${F.vat?tr('НДС '+C.vat+'%',T.vat)+tr('ВСЕГО с НДС',T.tot,1):''}</tbody></table>
    ${e.params.vatMode==='none'?'<p class="hint">В смете выбрано «Без НДС» — НДС в форму не добавляется.</p>':''}`,
@@ -4535,6 +4537,92 @@ async function resPriceImport(f){ if(!f) return; let rows; try{ rows=(await file
     if(!ks.length){ miss++; continue; } const k=ks.find(x=>pref&&x.startsWith(pref))||ks.find(x=>x.startsWith('С'))||ks[0]; P[k]=nums[nums.length-1]; n++; }
   if(!n) return toast('Цены не найдены. Нужны колонки: код ресурса и цена',1);
   S.settings.resPrices=P; save(); render(); toast(`Загружено цен ресурсов: ${n}${miss?`, кодов нет в базе: ${miss}`:''}`); }
+
+/* ==== АКТЫ ВЫПОЛНЕННЫХ РАБОТ (процентовка), ИНДЕКСЫ ПЕРЕСЧЁТА, ОБЪЕКТНАЯ И СВОДНАЯ СМЕТА ==== */
+const SM_IDX_K={lab:'к зарплате',mach:'к машинам и механизмам',mat:'к материалам и кабелю',eq:'к оборудованию'};
+function smIdxOf(e){ const I=(e.params&&e.params.idx)||{}; return {lab:num(I.lab)||1,mach:num(I.mach)||1,mat:num(I.mat)||1,eq:num(I.eq)||1}; }
+function smIdxSet(k,v){ if(!SE||!can('kp:edit')) return; SE.params.idx={...(SE.params.idx||{}),[k]:num(String(v).replace(',','.'))||1}; smSave(); smFormDlg(); }
+/* строки, входящие в форму, с ключом для актов */
+function smActRows(e){ const P=e.params; return e.rows.map((r,i)=>({r,i})).filter(({r})=>String(r.name||'').trim()&&num(r.qty)>0&&(r.sec!=='eq'||P.eqInclude)); }
+function smActEst(e,a){ const done=a?a.q:{}; return {...e, number:a?`${e.number}/А-${a.n}`:e.number, title:(e.title||'')+(a?` · период ${a.period||fd(a.date)}`:''), rows:e.rows.map((r,i)=>({...r,qty:num(done[i]||0)}))}; }
+function smActBefore(e,a){ const B={}; (e.acts||[]).filter(x=>x.n<a.n).forEach(x=>Object.entries(x.q||{}).forEach(([i,q])=>{ B[i]=(B[i]||0)+num(q); })); return B; }
+function smActsDlg(){ const e=SE; e.acts=e.acts||[]; const tot=smForm(e).T.tot; let cum=0;
+  const L=e.acts.map(a=>{ const t=smForm(smActEst(e,a)).T.tot; cum+=t; return `<tr><td>№ ${a.n}</td><td>${fd(a.date)}</td><td>${esc(a.period||'')}</td><td class="n">${fmt(t,0)}</td><td class="n">${tot?fq(r2(cum/tot*1000)/10):0}%</td>
+    <td style="white-space:nowrap"><button class="sm" onclick="smActEdit(${a.n})">Открыть</button><button class="sm" onclick="smActXlsx(${a.n})">Excel</button><button class="sm" onclick="smActPrint(${a.n})">🖨</button>${can('kp:edit')?`<button class="sm del" onclick="if(confirm('Удалить акт № ${a.n}?')){SE.acts=SE.acts.filter(x=>x.n!==${a.n});smSave();smActsDlg()}">✕</button>`:''}</td></tr>`; }).join('');
+  openDlg('Акты выполненных работ по смете № '+esc(e.number), `<p class="hint">Процентовка: в каждом акте укажите объём, выполненный за период. Программа помнит, сколько закрыто прежними актами, и считает акт по той же форме, что и смету (ресурсы, начисления, индексы, НДС).</p>
+   <table><thead><tr><th>Акт</th><th>Дата</th><th>Период</th><th class="n">Сумма</th><th class="n">Выполнено с начала</th><th></th></tr></thead><tbody>${L||'<tr><td colspan="6" class="mut">Актов пока нет</td></tr>'}</tbody></table>
+   <p>Сметная стоимость: <b>${fmt(tot,0)}</b> · закрыто актами: <b>${fmt(cum,0)}</b> · остаток: <b>${fmt(tot-cum,0)}</b></p>`,
+   `<button onclick="closeDlg()">Закрыть</button>${can('kp:edit')?'<button class="pri" onclick="smActNew()">+ Новый акт</button>':''}`); }
+function smActNew(){ const e=SE; e.acts=e.acts||[]; const n=(e.acts.reduce((m,a)=>Math.max(m,a.n),0))+1, d=new Date();
+  e.acts.push({n, date:today(), period:d.toLocaleString('ru',{month:'long',year:'numeric'}), q:{}}); smSave(); smActEdit(n); }
+function smActEdit(n){ const e=SE, a=(e.acts||[]).find(x=>x.n===n); if(!a) return; const B=smActBefore(e,a), R=smActRows(e), ro=!can('kp:edit');
+  const t=smForm(smActEst(e,a)).T;
+  openDlg(`Акт выполненных работ № ${n} — смета ${esc(e.number)}`, `<div class="grid"><label class="f">Дата акта<input type="date" value="${a.date}" ${ro?'disabled':''} onchange="smActSet(${n},'date',this.value)"></label><label class="f">Отчётный период<input value="${esc(a.period||'')}" ${ro?'disabled':''} onchange="smActSet(${n},'period',this.value)"></label>
+    <label class="f">Заполнить % от сметы<input id="actPct" type="number" placeholder="например 30"></label><div style="align-self:end;display:flex;gap:4px"><button onclick="smActFill(${n},'pct')">По %</button><button onclick="smActFill(${n},'rest')">Весь остаток</button><button onclick="smActFill(${n},'zero')">Очистить</button></div></div>
+   <div class="tw" style="max-height:52vh"><table><thead><tr><th>Наименование</th><th>Ед.</th><th class="n">По смете</th><th class="n">Ранее</th><th style="width:110px">В этом акте</th><th class="n">Остаток</th></tr></thead><tbody>
+   ${R.map(({r,i})=>{ const q=num(r.qty), b=r2((B[i]||0)*1e4)/1e4, c=num(a.q[i]||0), rest=r2((q-b-c)*1e4)/1e4; return `<tr${rest<0?' style="background:#fee2e2"':''}><td>${esc(r.name)}${r.norm?` <span class="mut">${esc(smCodeDisp(r.norm))}</span>`:''}</td><td>${esc(r.unit||'')}</td><td class="n">${fq(q)}</td><td class="n">${fq(b)}</td>
+     <td><input class="num" value="${c||''}" ${ro?'disabled':''} onchange="smActQ(${n},${i},this.value)"></td><td class="n">${fq(rest)}</td></tr>`; }).join('')}</tbody></table></div>
+   <p>Сумма акта: <b>${fmt(t.tot,0)}</b>${t.vat?` (в т.ч. НДС ${fmt(t.vat,0)})`:''} · без НДС ${fmt(t.noVat,0)}</p>`,
+   `<button onclick="smActsDlg()">← К списку актов</button><button onclick="smActPrint(${n})">🖨 Печать</button><button class="pri" onclick="smActXlsx(${n})">📊 Excel</button>`); }
+function smActSet(n,k,v){ const a=SE.acts.find(x=>x.n===n); a[k]=v; smSave(); }
+function smActQ(n,i,v){ const a=SE.acts.find(x=>x.n===n); v=num(String(v).replace(',','.')); if(v) a.q[i]=v; else delete a.q[i]; smSave(); smActEdit(n); }
+function smActFill(n,mode){ const e=SE, a=e.acts.find(x=>x.n===n), B=smActBefore(e,a), p=num($('#actPct')?.value);
+  if(mode==='pct'&&!(p>0)) return toast('Укажите процент',1); a.q={};
+  smActRows(e).forEach(({r,i})=>{ const rest=num(r.qty)-(B[i]||0); let v=mode==='rest'?rest:mode==='pct'?Math.min(rest,num(r.qty)*p/100):0; v=r2(v*1e4)/1e4; if(v>0) a.q[i]=v; }); smSave(); smActEdit(n); }
+function smActXlsx(n){ const e=SE, a=e.acts.find(x=>x.n===n), E=smActEst(e,a), F=smForm(E); if(!F.secs.length) return toast('В акте нет объёмов',1);
+  const sh=smSheetLS(E,F,'АКТ ВЫПОЛНЕННЫХ РАБОТ'); sh.name='Акт '+n; const sv=smSheetSprav(e,a); const b=xlsxBuild([sh,sv]); download(b,`Akt_${n}_${e.number}.xlsx`,b.type); toast('Акт сохранён в Excel: акт и справка о стоимости'); }
+/* справка о стоимости выполненных работ (с начала работ и за период) */
+function smSprav(e,a){ const tot=smForm(e).T, cur=smForm(smActEst(e,a)).T, B=smActBefore(e,a), bef=smForm(smActEst(e,{n:0,q:B})).T;
+  const full=smActRows(e).every(({r,i})=>Math.abs(num(r.qty)-(B[i]||0)-num(a.q[i]||0))<1e-6); if(full) Object.keys(cur).forEach(k=>{ if(typeof cur[k]==='number') cur[k]=tot[k]-bef[k]; }); return {tot,cur,bef}; }
+function smSheetSprav(e,a){ const {tot,cur,bef}=smSprav(e,a), m=v=>({v,s:9}), h=v=>({v,s:4});
+  const L=[['Строительно-монтажные работы','direct'],['Прочие затраты подрядчика','other'],['Оборудование с транспортом',null],['Страхование рисков','ins'],['Итого без НДС','noVat'],['НДС','vat'],['ВСЕГО','tot']];
+  const g=(T,k)=>k?T[k]:T.eq+T.trEq;
+  const rows=[[null,{v:`СПРАВКА О СТОИМОСТИ ВЫПОЛНЕННЫХ РАБОТ к акту № ${a.n} (смета № ${e.number})`,s:2}],[null,{v:`${e.object||cus(e.customerId)?.name||''} · период ${a.period||''} · ${fd(a.date)}`,s:3}],[],
+    [h('№'),h('Наименование'),h('Сметная стоимость'),h('Выполнено ранее'),h('За отчётный период'),h('С начала работ'),h('Остаток')]];
+  L.forEach(([t,k],j)=>{ const r=rows.length+1; rows.push([{v:j+1,s:4},{v:t,s:j>=4?5:7},m(g(tot,k)),m(g(bef,k)),m(g(cur,k)),{f:`D${r}+E${r}`,v:g(bef,k)+g(cur,k),s:9},{f:`C${r}-F${r}`,v:g(tot,k)-g(bef,k)-g(cur,k),s:9}]); });
+  rows.push([],[null,'Подрядчик: ____________________',null,null,'Заказчик: ____________________']);
+  return {name:'Справка', cols:[6,40,18,18,18,18,18], rows, merges:['B1:G1','B2:G2']}; }
+function smActPrint(n){ const e=SE, a=e.acts.find(x=>x.n===n), E=smActEst(e,a), F=smForm(E), {tot,cur,bef}=smSprav(e,a), f=v=>fmt(v,0);
+  const body=F.secs.map(s=>`<tr><td colspan="6" style="background:#eee"><b>${esc(s.name)}</b></td></tr>`+s.items.map(it=>{ const sum=it.res?it.res.reduce((x,r)=>x+Math.round(r.q*r.p),0):Math.round(it.qty*it.p); return `<tr><td>${it.n}</td><td>${esc(it.code)}</td><td>${esc(it.name)}</td><td>${esc(it.unit)}</td><td style="text-align:right">${fq(it.qty)}</td><td style="text-align:right">${f(sum)}</td></tr>`; }).join('')).join('');
+  const sp=[['Прямые затраты (СМР)','direct'],['Прочие затраты','other'],['Оборудование',null],['Страхование','ins'],['Без НДС','noVat'],['НДС','vat'],['ВСЕГО','tot']].map(([t,k])=>{ const g=T=>k?T[k]:T.eq+T.trEq; return `<tr><td>${t}</td><td style="text-align:right">${f(g(tot))}</td><td style="text-align:right">${f(g(bef))}</td><td style="text-align:right">${f(g(cur))}</td><td style="text-align:right">${f(g(bef)+g(cur))}</td><td style="text-align:right">${f(g(tot)-g(bef)-g(cur))}</td></tr>`; }).join('');
+  printHTML(`Акт № ${n} к смете ${e.number}`, `<h2 style="text-align:center">АКТ ВЫПОЛНЕННЫХ РАБОТ № ${n}</h2><p style="text-align:center">по смете № ${esc(e.number)} · ${esc(e.object||cus(e.customerId)?.name||'')} · период: ${esc(a.period||'')} · дата: ${fd(a.date)}</p>
+   <table border="1" cellspacing="0" cellpadding="3" style="width:100%;border-collapse:collapse;font-size:11px"><tr><th>№</th><th>Шифр</th><th>Наименование</th><th>Ед.</th><th>Объём</th><th>Сумма</th></tr>${body}</table>
+   <h3>Справка о стоимости выполненных работ</h3><table border="1" cellspacing="0" cellpadding="3" style="width:100%;border-collapse:collapse;font-size:11px"><tr><th></th><th>По смете</th><th>Ранее</th><th>За период</th><th>С начала</th><th>Остаток</th></tr>${sp}</table>
+   <p style="margin-top:30px">Подрядчик: ____________________ &nbsp;&nbsp;&nbsp;&nbsp; Заказчик: ____________________</p>`); }
+/* --- объектная смета и сводный расчёт из нескольких локальных --- */
+let SMOBJ={sel:null, name:'', unf:0};
+function smObjData(){ const L=S.estimates.filter(e=>SMOBJ.sel.includes(e.id)).map(e=>{ const E={...e,params:{...smBlankParams(),...e.params}}, F=smForm(E), T=F.T;
+    return {e, smr:T.direct+T.other, eq:T.eq+T.trEq, ins:T.ins, noVat:T.noVat, vatP:E.params.vatMode==='none'?0:F.C.vat}; });
+  const s=k=>L.reduce((a,x)=>a+x[k],0), noVat=s('noVat'), unf=Math.round(noVat*num(SMOBJ.unf)/100), base=noVat+unf, vatP=L.find(x=>x.vatP)?.vatP||0, vat=Math.round(base*vatP/100);
+  return {L, smr:s('smr'), eq:s('eq'), ins:s('ins'), noVat, unf, base, vatP, vat, tot:base+vat}; }
+function smObjDlg(){ if(!SMOBJ.sel) SMOBJ.sel=[]; const D=smObjData();
+  openDlg('Объектная смета и сводный расчёт', `<p class="hint">Отметьте локальные сметы одного объекта — программа сложит их в объектную смету и сводный сметный расчёт. Каждая локальная считается по своей форме (нормы, начисления, индексы).</p>
+   <div class="grid"><label class="f" style="grid-column:span 2">Наименование объекта / стройки<input value="${esc(SMOBJ.name)}" onchange="SMOBJ.name=this.value"></label><label class="f">Непредвиденные затраты, %<input type="number" step="0.1" value="${SMOBJ.unf}" onchange="SMOBJ.unf=num(this.value);smObjDlg()"></label></div>
+   <div class="tw" style="max-height:30vh"><table><tbody>${S.estimates.map(e=>`<tr><td><label class="chk"><input type="checkbox" ${SMOBJ.sel.includes(e.id)?'checked':''} onchange="SMOBJ.sel=this.checked?[...SMOBJ.sel,'${e.id}']:SMOBJ.sel.filter(x=>x!=='${e.id}');smObjDlg()"> ${esc(e.number)} — ${esc(e.object||e.title||'')}</label></td></tr>`).join('')||'<tr><td class="mut">Смет нет</td></tr>'}</tbody></table></div>
+   ${D.L.length?`<table style="margin-top:8px"><thead><tr><th>Смета</th><th class="n">СМР</th><th class="n">Оборудование</th><th class="n">Страхование</th><th class="n">Без НДС</th></tr></thead><tbody>${D.L.map(x=>`<tr><td>${esc(x.e.number)} ${esc(x.e.title||'')}</td><td class="n">${fmt(x.smr,0)}</td><td class="n">${fmt(x.eq,0)}</td><td class="n">${fmt(x.ins,0)}</td><td class="n">${fmt(x.noVat,0)}</td></tr>`).join('')}
+    <tr><td><b>Итого по объекту</b></td><td class="n"><b>${fmt(D.smr,0)}</b></td><td class="n"><b>${fmt(D.eq,0)}</b></td><td class="n"><b>${fmt(D.ins,0)}</b></td><td class="n"><b>${fmt(D.noVat,0)}</b></td></tr>
+    ${D.unf?`<tr><td colspan="4">Непредвиденные затраты ${SMOBJ.unf}%</td><td class="n">${fmt(D.unf,0)}</td></tr>`:''}${D.vatP?`<tr><td colspan="4">НДС ${D.vatP}%</td><td class="n">${fmt(D.vat,0)}</td></tr>`:''}<tr><td colspan="4"><b>ВСЕГО по сводному расчёту</b></td><td class="n"><b>${fmt(D.tot,0)}</b></td></tr></tbody></table>`:''}`,
+   `<button onclick="closeDlg()">Закрыть</button>${D.L.length?'<button onclick="smObjPrint()">🖨 Печать</button><button class="pri" onclick="smObjXlsx()">📊 Excel</button>':''}`); }
+function smObjXlsx(){ const D=smObjData(), m=v=>({v,s:9}), h=v=>({v,s:4}), nm=SMOBJ.name||D.L[0].e.object||'';
+  const r1=[[null,{v:'ОБЪЕКТНАЯ СМЕТА',s:2}],[null,{v:nm,s:3}],[],[h('№'),h('Номер сметы'),h('Наименование работ и затрат'),h('Строительно-монтажные работы'),h('Оборудование'),h('Прочие (страхование)'),h('Всего без НДС')]];
+  D.L.forEach((x,j)=>{ const r=r1.length+1; r1.push([{v:j+1,s:4},{v:x.e.number,s:7},{v:x.e.title||x.e.object||'',s:7},m(x.smr),m(x.eq),m(x.ins),{f:`SUM(D${r}:F${r})`,v:x.smr+x.eq+x.ins,s:9}]); });
+  const a=5, z=r1.length; r1.push([null,null,{v:'ИТОГО ПО ОБЪЕКТНОЙ СМЕТЕ',s:5},...['D','E','F','G'].map((c,k)=>({f:`SUM(${c}${a}:${c}${z})`,v:[D.smr,D.eq,D.ins,D.noVat][k],s:9}))]);
+  const it=r1.length;
+  const r2r=[[null,{v:'СВОДНЫЙ СМЕТНЫЙ РАСЧЁТ СТОИМОСТИ',s:2}],[null,{v:nm,s:3}],[],[h('№'),h('Наименование глав, объектов, работ и затрат'),h('СМР'),h('Оборудование'),h('Прочие'),h('Общая сметная стоимость')]];
+  D.L.forEach((x,j)=>r2r.push([{v:j+1,s:4},{v:`Локальная смета № ${x.e.number} ${x.e.title||''}`,s:7},m(x.smr),m(x.eq),m(x.ins),m(x.noVat)]));
+  const b=5, y=r2r.length; r2r.push([null,{v:'Итого',s:5},...['C','D','E','F'].map((c,k)=>({f:`SUM(${c}${b}:${c}${y})`,v:[D.smr,D.eq,D.ins,D.noVat][k],s:9}))]); const ti=r2r.length;
+  r2r.push([null,{v:`Непредвиденные работы и затраты ${SMOBJ.unf}%`,s:7},null,null,null,{f:`ROUND(F${ti}*${num(SMOBJ.unf)}/100,0)`,v:D.unf,s:9}]); const ui=r2r.length;
+  r2r.push([null,{v:'Итого с непредвиденными',s:5},null,null,null,{f:`F${ti}+F${ui}`,v:D.base,s:9}]); const bi=r2r.length;
+  r2r.push([null,{v:`НДС ${D.vatP}%`,s:7},null,null,null,{f:`ROUND(F${bi}*${D.vatP}/100,0)`,v:D.vat,s:9}]); const vi=r2r.length;
+  r2r.push([null,{v:'ВСЕГО ПО СВОДНОМУ РАСЧЁТУ',s:5},null,null,null,{f:`F${bi}+F${vi}`,v:D.tot,s:9}],[],[null,'Составил: ____________________',null,'Проверил: ____________________']);
+  const bk=xlsxBuild([{name:'Объектная смета',cols:[6,16,50,18,16,16,18],rows:r1,merges:['B1:G1','B2:G2']},{name:'Сводный расчёт',cols:[6,60,18,16,16,20],rows:r2r,merges:['B1:F1','B2:F2']}]);
+  download(bk,`Svodnaya_smeta_${today()}.xlsx`,bk.type); toast('Сохранено: объектная смета и сводный расчёт'); }
+function smObjPrint(){ const D=smObjData(), f=v=>fmt(v,0);
+  printHTML('Сводный сметный расчёт', `<h2 style="text-align:center">ОБЪЕКТНАЯ СМЕТА И СВОДНЫЙ СМЕТНЫЙ РАСЧЁТ</h2><p style="text-align:center">${esc(SMOBJ.name||'')}</p>
+   <table border="1" cellspacing="0" cellpadding="4" style="width:100%;border-collapse:collapse;font-size:12px"><tr><th>№</th><th>Смета</th><th>СМР</th><th>Оборудование</th><th>Прочие</th><th>Без НДС</th></tr>
+   ${D.L.map((x,j)=>`<tr><td>${j+1}</td><td>${esc(x.e.number)} ${esc(x.e.title||'')}</td><td align="right">${f(x.smr)}</td><td align="right">${f(x.eq)}</td><td align="right">${f(x.ins)}</td><td align="right">${f(x.noVat)}</td></tr>`).join('')}
+   <tr><td></td><td><b>Итого</b></td><td align="right"><b>${f(D.smr)}</b></td><td align="right"><b>${f(D.eq)}</b></td><td align="right"><b>${f(D.ins)}</b></td><td align="right"><b>${f(D.noVat)}</b></td></tr>
+   <tr><td></td><td colspan="4">Непредвиденные ${SMOBJ.unf}%</td><td align="right">${f(D.unf)}</td></tr><tr><td></td><td colspan="4">НДС ${D.vatP}%</td><td align="right">${f(D.vat)}</td></tr><tr><td></td><td colspan="4"><b>ВСЕГО</b></td><td align="right"><b>${f(D.tot)}</b></td></tr></table>`); }
 
 /* ============================================================
    СТАРТ
