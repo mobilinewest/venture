@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2026.12.31', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.01', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -3965,16 +3965,17 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
      <label class="chk" style="align-self:end"><input type="checkbox" ${P.doc?'checked':''} onchange="SE.params.doc=this.checked;smSave()"> Исполнительная документация</label>
      <label class="chk" style="align-self:end"><input type="checkbox" ${P.eqInclude?'checked':''} onchange="SE.params.eqInclude=this.checked;smSave()"> Включить оборудование в смету</label></div>
     <div class="bar"><span class="sp"></span><button class="pri" ${ro||!(e.spec.items.length||(e.spec.works||[]).length)?'disabled':''} onclick="${e.rows.some(r=>r.src==='auto')?"if(confirm('Пересчитать? Ручные правки количества в рассчитанных строках сбросятся, строки, добавленные вручную, останутся.'))smCalc()":'smCalc()'}">🧮 Рассчитать смету</button></div></div>`;
+  h+=smAbcPanel(e,ro);
   if(e.rows.length){
     const sec=(s,t,sy)=>{ const R=e.rows.map((r,i)=>[r,i]).filter(([r])=>r.sec===s&&(sy===undefined||(r.sys||'common')===sy)); if(!R.length) return ''; const sum=R.reduce((a,[r])=>a+num(r.qty)*num(r.price),0);
       return `<tr class="grp"><td colspan="7"><b>${t}</b>${s==='eq'&&!P.eqInclude?' <span class="mut">(не входит в итог)</span>':''}</td></tr>`+R.map(([r,i],n)=>`<tr${s==='eq'&&!num(r.price)?' style="background:#fff7ed"':''}><td>${n+1}</td>
-        <td><div style="display:flex;gap:4px"><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${s==='work'?`<button class="sm" title="Норма ШНК: чел.-ч, маш.-ч" onclick="normPick(${i})">${r.norm?'ШНК ✓':'ШНК'}</button>`:''}</div>${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
+        <td><div style="display:flex;gap:4px"><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${s==='work'?`<button class="sm" title="Норма ШНК: чел.-ч, маш.-ч" onclick="normPick(${i})">${r.norm?'ШНК ✓':'ШНК'}</button>${r.norm?`<button class="sm" title="Ресурсы позиции и коэффициенты" onclick="SMABC.open[${i}]=!SMABC.open[${i}];render()">${SMABC.open[i]?'▾':'▸'} ресурсы</button>`:''}`:''}</div>${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
         <td><input class="num" value="${esc(r.qty)}" onchange="SE.rows[${i}].qty=num(this.value);smSave();render()"></td><td style="white-space:nowrap"><input class="num" style="width:${s==='eq'?'100px':'100%'}" value="${esc(r.price)}" onchange="smPrice(${i},this.value)">${s==='eq'?`<button class="sm" title="Подобрать цену в каталоге" onclick="smPick(${i})">🔍</button>`:''}</td><td class="n">${fmt(num(r.qty)*num(r.price),0)}</td>
-        <td><button class="sm del" onclick="SE.rows.splice(${i},1);smSave();render()">✕</button></td></tr>`).join('')+`<tr><td></td><td colspan="4" class="mut">Итого: ${t.toLowerCase()}</td><td class="n"><b>${fmt(sum,0)}</b></td><td></td></tr>`; };
+        <td><button class="sm del" onclick="SE.rows.splice(${i},1);SMABC.open={};smSave();render()">✕</button></td></tr>${r.norm&&SMABC.open[i]?smAbcRes(r,i):''}`).join('')+`<tr><td></td><td colspan="4" class="mut">Итого: ${t.toLowerCase()}</td><td class="n"><b>${fmt(sum,0)}</b></td><td></td></tr>`; };
     h+=`<h2>3. Смета</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th>Ед.</th><th style="width:100px">Кол-во</th><th style="width:130px">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
       ${(()=>{ const SY=smSysList(e); if(SY.length<2) return sec('eq','Оборудование')+sec('mat','Материалы')+sec('work','Монтажные и пусконаладочные работы');
         return SY.map((sy,k)=>{ const tot=e.rows.filter(r=>(r.sys||'common')===sy&&(r.sec!=='eq'||P.eqInclude)).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
-          return `<tr class="grp"><td colspan="7" style="background:#e8eefc"><b>Раздел ${k+1}. ${esc(SMSYS[sy]||sy)}</b> <span class="mut">— ${fmt(tot,0)}</span></td></tr>`+sec('eq','Оборудование',sy)+sec('mat','Материалы',sy)+sec('work','Работы',sy); }).join(''); })()}</tbody></table></div>
+          return `<tr class="grp"><td colspan="7" style="background:#e8eefc"><b>Раздел ${k+1}. ${esc(smSecName(sy))}</b> <span class="mut">— ${fmt(tot,0)}</span></td></tr>`+sec('eq','Оборудование',sy)+sec('mat','Материалы',sy)+sec('work','Работы',sy); }).join(''); })()}</tbody></table></div>
       <div class="bar" style="margin-top:6px">${[['eq','+ Оборудование'],['mat','+ Материал'],['work','+ Работа']].map(([s,t])=>`<button onclick="SE.rows.push({sec:'${s}',name:'',unit:'${s==='work'?'усл':'шт'}',qty:1,price:0,src:'manual'});smSave();render()">${t}</button>`).join('')}</div>
       <div class="grid" style="margin-top:8px">${pin('overhead','Накладные и транспортные, % от работ')}${pin('discount','Скидка, %')}
        <label class="f">НДС<select onchange="SE.params.vatMode=this.value;smSave();render()">${[['none','Без НДС'],['in',`В том числе ${T.vr}%`],['add',`Сверху ${T.vr}%`]].map(([k,t])=>`<option value="${k}" ${P.vatMode===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
@@ -3996,14 +3997,14 @@ function smPickSet(i,j){ const x=KAT().items[j], r=SE.rows[i]; r.price=catPrice(
 const smSysList = e => { const o=Object.keys(SMSYS), set=new Set(e.rows.map(r=>r.sys||'common')); return o.filter(k=>set.has(k)).concat([...set].filter(k=>!o.includes(k))); };
 const SMSEC = {eq:'Оборудование', mat:'Материалы', work:'Монтажные и пусконаладочные работы'};
 function smCsv(){ const e=SE, T=smTotals(e), q=s=>'"'+String(s??'').replace(/"/g,'""')+'"', L=[['№','Наименование','Ед.','Кол-во','Цена','Сумма'].map(q).join(';')];
-  smSysList(e).forEach(sy=>{ L.push(q('РАЗДЕЛ: '+(SMSYS[sy]||sy))); Object.entries(SMSEC).forEach(([s,t])=>{ const R=e.rows.filter(r=>r.sec===s&&(r.sys||'common')===sy); if(!R.length||s==='eq'&&!e.params.eqInclude) return; L.push(q(t)); R.forEach((r,n)=>L.push([n+1,(r.norm?r.norm+' ':'')+r.name,r.unit,fq(r.qty),num(r.price),num(r.qty)*num(r.price)].map(q).join(';'))); }); });
+  smSysList(e).forEach(sy=>{ L.push(q('РАЗДЕЛ: '+(smSecName(sy)))); Object.entries(SMSEC).forEach(([s,t])=>{ const R=e.rows.filter(r=>r.sec===s&&(r.sys||'common')===sy); if(!R.length||s==='eq'&&!e.params.eqInclude) return; L.push(q(t)); R.forEach((r,n)=>L.push([n+1,(r.norm?r.norm+' ':'')+r.name,r.unit,fq(r.qty),num(r.price),num(r.qty)*num(r.price)].map(q).join(';'))); }); });
   L.push(['','ИТОГО','','','',T.tot].map(q).join(';')); download('\ufeff'+L.join('\r\n'),`Smeta_${e.number}.csv`,'text/csv'); }
 function smPrint(){ const e=SE, P=e.params, T=smTotals(e), s=S.settings, c=cus(e.customerId);
   const SY=smSysList(e), one=SY.length<2;
   const part=sy=>Object.entries(SMSEC).map(([k,t])=>{ const R=e.rows.filter(r=>r.sec===k&&(one||(r.sys||'common')===sy)); if(!R.length||k==='eq'&&!P.eqInclude) return ''; const sum=R.reduce((a,r)=>a+num(r.qty)*num(r.price),0);
     return `<tr><td colspan="6"><b>${t}</b></td></tr>`+R.map((r,n)=>`<tr><td>${n+1}</td><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td class="n">${fq(r.qty)}</td><td class="n">${fmt(r.price)}</td><td class="n">${fmt(num(r.qty)*num(r.price))}</td></tr>`).join('')+`<tr><td></td><td colspan="4"><i>Итого: ${t.toLowerCase()}</i></td><td class="n"><b>${fmt(sum)}</b></td></tr>`; }).join('');
   const body=one?part():SY.map((sy,k)=>{ const tot=e.rows.filter(r=>(r.sys||'common')===sy&&(r.sec!=='eq'||P.eqInclude)).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
-    return `<tr><td colspan="6" style="background:#eee"><b>РАЗДЕЛ ${k+1}. ${esc((SMSYS[sy]||sy).toUpperCase())}</b></td></tr>${part(sy)}<tr><td></td><td colspan="4"><b>Итого по разделу ${k+1}</b></td><td class="n"><b>${fmt(tot)}</b></td></tr>`; }).join('');
+    return `<tr><td colspan="6" style="background:#eee"><b>РАЗДЕЛ ${k+1}. ${esc((smSecName(sy)).toUpperCase())}</b></td></tr>${part(sy)}<tr><td></td><td colspan="4"><b>Итого по разделу ${k+1}</b></td><td class="n"><b>${fmt(tot)}</b></td></tr>`; }).join('');
   printHTML('Смета '+e.number, `<h2>ЛОКАЛЬНАЯ СМЕТА № ${esc(e.number)}</h2><p style="text-align:center">на ${esc(e.title)}${e.object?'<br>Объект: <b>'+esc(e.object)+'</b>':''}<br>от ${fd(e.date)}</p>
    <table style="border:0">${reqBlock({...s,name:s.company},'Исполнитель')}${c?reqBlock(c,'Заказчик'):''}</table>
    <table><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>${body}
@@ -4102,12 +4103,12 @@ const SM_NORM_DEF = {w_cam:'10-09-001-02', w_ptz:'10-09-001-02', w_nvr:'10-09-00
   w_btn:'08-01-081-02', w_lock:'08-01-081-02', w_rdr:'08-01-081-02', w_ctl:'11-03-001-01', w_icom:'10-09-002-07', w_spk:'10-04-101-07', w_phone:'10-02-030-02', w_callb:'10-02-030-04'};
 const smNormOf = key => (S.settings.normMap||{})[key] || SM_NORM_DEF[key] || '';
 function smNormApply(r){ const code=r.norm||(r.key&&smNormOf(r.key)); if(!code) return false; const c=normCost(code); if(!c) return false;
-  const sz=normSize(c.n.unit); r.norm=code; r.price=Math.round(c.tot/sz); r.nlab=r2(c.lab/sz*1000)/1000; r.nmach=r2(c.mach.reduce((a,x)=>a+x.q,0)/sz*1000)/1000;
+  const sz=normSize(c.n.unit), kL=num(r.kL)||1, kM=num(r.kM)||1; r.norm=code; r.price=Math.round((c.labC*kL+c.machC*kM+c.matC)/sz); r.nlab=r2(c.lab/sz*1000)/1000; r.nmach=r2(c.mach.reduce((a,x)=>a+x.q,0)/sz*1000)/1000;
   r.note=`ШНК ${code}: ${fq(c.lab)} чел.-ч${c.mach.length?' + '+fq(c.mach.reduce((a,x)=>a+x.q,0))+' маш.-ч':''} на ${c.n.unit}${c.miss.length?' · без цены ресурсов: '+c.miss.length:''}`; return true; }
 function smNormAll(){ if(!SE) return; let n=0; SE.rows.forEach(r=>{ if(r.sec==='work'&&smNormApply(r)) n++; }); return n; }
 /* Итоги ресурсов сметы */
-function smResTotals(e){ const T={lab:0, mlab:0, labC:0, res:{}}; e.rows.filter(r=>r.sec==='work'&&r.norm).forEach(r=>{ const c=normCost(r.norm); if(!c) return; const k=num(r.qty)/normSize(c.n.unit);
-  T.lab+=c.lab*k; T.mlab+=c.mlab*k; T.labC+=c.labC*k; [...c.mach,...c.mat].forEach(x=>{ const t=T.res[x.rc]||(T.res[x.rc]={q:0,p:x.p,c:0}); t.q+=x.q*k; t.c+=x.c*k; }); }); return T; }
+function smResTotals(e){ const T={lab:0, mlab:0, labC:0, res:{}}; e.rows.filter(r=>r.sec==='work'&&r.norm).forEach(r=>{ const c=normCost(r.norm); if(!c) return; const k=num(r.qty)/normSize(c.n.unit), kL=num(r.kL)||1;
+  T.lab+=c.lab*kL*k; T.mlab+=c.mlab*k; T.labC+=c.labC*kL*k; [...c.mach,...c.mat].forEach(x=>{ const t=T.res[x.rc]||(T.res[x.rc]={q:0,p:x.p,c:0}); t.q+=x.q*k; t.c+=x.c*k; }); }); return T; }
 /* --- выбор нормы --- */
 let NQ='', NSEL='', NDQ='';
 function normSearch(q,lim){ const B=NB(), ws=String(q||'').toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), out=[];
@@ -4126,7 +4127,7 @@ function vNormy(){ const B=NB(), cnt=Object.keys(B.n).length, uc=Object.keys(nor
    <div class="card"><div class="grid"><label class="f">Стоимость 1 чел.-ч рабочих-монтажников, сум<input type="number" value="${esc(S.settings.rateLabor||'')}" ${ed?'':'disabled'} placeholder="укажите" onchange="S.settings.rateLabor=num(this.value);save();render()"></label>
      <div class="hint" style="grid-column:span 2;align-self:end">Ставку берите из действующего каталога цен на строительные ресурсы или договора. Цены маш.-ч и материалов из базы — ориентировочные (источник и месяц указаны у цены); свою цену можно вписать в любой строке ресурса, она важнее.</div></div>
     <div class="bar"><input id="nQ" value="${esc(NQ)}" placeholder="Поиск: шифр или слова (камера, кабель в трубах, извещатель…)" style="flex:1" onkeydown="if(event.key==='Enter'){NQ=this.value;render()}"><button onclick="NQ=$('#nQ').value;render()">Найти</button>
-     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить сборник ШНК (PDF) или ведомость (Excel/PDF)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv,.pdf" onchange="normImport(this.files[0]);this.value=''">`:''}</div></div>`;
+     ${ed?`<button onclick="$('#nImp').click()">📥 Загрузить сборник ШНК (PDF) или ведомость (Excel/PDF)</button><input type="file" id="nImp" hidden accept=".xlsx,.csv,.pdf" onchange="normImport(this.files[0]);this.value=''"><button onclick="$('#rpImp').click()">📥 Цены ресурсов (Excel: код, цена)</button><input type="file" id="rpImp" hidden accept=".xlsx,.csv" onchange="resPriceImport(this.files[0]);this.value=''">`:''}</div></div>`;
   const D=window.NORMDOCS||[], SRC=S.settings.normSrc||[], low=x=>String(x).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,'');
   if(D.length){ const ws=String(NDQ).toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean), have=new Set(SRC.map(x=>low(x.title)));
     const L=D.filter(d=>ws.every(w=>(d[0]+' '+d[1]+' '+d[2]).toLowerCase().replace(/ё/g,'е').includes(w)));
@@ -4367,10 +4368,10 @@ function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e
     const ord={work:0,mat:1,eq:2}; rows.sort((a,b)=>ord[a.sec]-ord[b.sec]);
     rows.forEach(r=>{ n++; const q=num(r.qty);
       const nc=r.sec==='work'?(r.norm||smNormOf(r.key)):''; 
-      if(nc&&normCost(nc)){ if(!r.norm) auto++; const c=normCost(nc), k=q/normSize(c.n.unit), res=[];
-        res.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', per:c.lab, q:c.lab*k, p:rl, col:'I'});
-        R.lab.q+=c.lab*k; R.lab.c+=Math.round(c.lab*k*rl);
-        [...c.mach.map(x=>({...x,col:'J'})),...c.mat.map(x=>({...x,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
+      if(nc&&normCost(nc)){ if(!r.norm) auto++; const c=normCost(nc), k=q/normSize(c.n.unit), res=[], kL=num(r.kL)||1, kM=num(r.kM)||1;
+        res.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', per:c.lab*kL, q:c.lab*kL*k, p:rl, col:'I'});
+        R.lab.q+=c.lab*kL*k; R.lab.c+=Math.round(c.lab*kL*k*rl);
+        [...c.mach.map(x=>({...x,q:x.q*kM,col:'J'})),...c.mat.map(x=>({...x,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
           res.push({code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), per:x.q, q:x.q*k, p:x.p, col:x.col});
           add(x.col==='J'?R.mach:R.mat, x.rc, {code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), p:x.p}, x.q*k, Math.round(x.q*k*x.p)); });
         items.push({n, code:smCodeDisp(nc), name:String(c.n.name).toUpperCase(), unit:smUnitDisp(c.n.unit), qty:r2(k*1e4)/1e4, res}); return; }
@@ -4379,7 +4380,7 @@ function smForm(e){ const P=e.params, rl=rateLabor(), C=smCoef(), SY=smSysList(e
       if(r.sec==='work'){ R.lab.c+=Math.round(q*p); R.labOther=(R.labOther||0)+Math.round(q*p); }
       else add(col==='L'?R.eq:col==='M'?R.cab:R.mat, name+'|'+unit+'|'+p, {code:r.sec==='eq'?'1':'ЦЕНА', name, unit, p}, q, Math.round(q*p));
       items.push({n, code:r.sec==='eq'?'1':r.sec==='mat'?'ЦЕНА':(r.norm?smCodeDisp(r.norm):'ДОГОВОР'), name, unit, qty:q, p, col}); });
-    if(items.length) secs.push({name:SMSYS[sy]||(sy==='common'?'Общие работы':sy), items}); });
+    if(items.length) secs.push({name:smSecName(sy), items}); });
   /* суммы граф */
   const S9={I:0,J:0,K:0,L:0,M:0};
   secs.forEach(s=>s.items.forEach(it=>{ if(it.res) it.res.forEach(x=>{ S9[x.col]+=Math.round(x.q*x.p); }); else S9[it.col]+=Math.round(it.qty*it.p); }));
@@ -4493,6 +4494,47 @@ function smPrintLS(){ const e=SE, F=smForm(e), T=F.T, C=F.C, c=cus(e.customerId)
     ${tl('Итого стоимость строительства в текущих ценах без НДС',null,T.noVat,1)}${F.vat?tl('НДС',C.vat,T.vat)+tl('ВСЕГО с НДС',null,T.tot,1):''}</table>
    <p>Всего по смете: <b>${esc(words(F.vat?T.tot:T.noVat))}</b>.</p>
    <div class="sig"><div>Составил: ${esc(S.settings.company||'')}<br><br>${esc(ME?.name||S.settings.director||'')} ____________</div><div>Согласовано: ${esc(c?.name||'Заказчик')}<br><br>____________</div></div>`); }
+
+/* ==== СМЕТА ПО-ШИФРУ (порядок работы как в ресурсных сметных комплексах): ввод позиции по шифру нормы, свои разделы, ресурсы позиции, коэффициенты ==== */
+const smSecName = sy => SMSYS[sy] || (String(sy).startsWith('p:')?String(sy).slice(2):sy==='common'?'Общие работы':String(sy||''));
+let SMABC={sec:'', q:'', code:'', n:'', open:{}};
+function smAbcSecs(e){ return smSysList(e).filter(Boolean); }
+function smAbcPanel(e,ro){ if(ro) return ''; const secs=smAbcSecs(e); if(!SMABC.sec||(!secs.includes(SMABC.sec)&&!SMABC.sec.startsWith('p:'))) SMABC.sec=secs[0]||'p:Раздел 1';
+  const n=SMABC.code&&normGet(SMABC.code), L=SMABC.q&&!n?normSearch(SMABC.q,8):[];
+  return `<h2>Ввод позиций по шифру</h2><div class="card">
+   <p class="hint">Как в ресурсных сметных программах: выберите раздел, наберите шифр нормы (Ц1009-001-02, 10-09-001-02, Е04-01-001-01) или слова, укажите объём в единицах измерителя нормы — ресурсы (труд, машины, материалы) подставятся из базы. Материал по цене — код «ЦЕНА», оборудование — код «1».</p>
+   <div class="grid"><label class="f">Раздел сметы<select onchange="if(this.value==='+'){ const t=prompt('Название раздела (например: 1 этаж, Серверная, Видеонаблюдение)'); if(t) SMABC.sec='p:'+t.trim(); } else SMABC.sec=this.value; render()">
+      ${[...new Set([...secs,SMABC.sec])].map(s=>`<option value="${esc(s)}" ${s===SMABC.sec?'selected':''}>${esc(smSecName(s))}</option>`).join('')}<option value="+">+ Новый раздел…</option></select></label>
+    <label class="f" style="grid-column:span 2">Шифр нормы или слова<input id="abcQ" value="${esc(n?SMABC.code:SMABC.q)}" placeholder="Ц1009-001-02 или «камера», «кабель в гофре»" onkeydown="if(event.key==='Enter'){smAbcFind(this.value)}" onchange="smAbcFind(this.value)"></label>
+    <label class="f">Объём${n?` в ед. «${esc(n.unit)}»`:''}<input id="abcN" type="number" step="any" value="${esc(SMABC.n)}" placeholder="${n?'например 2,6471':''}" onkeydown="if(event.key==='Enter'){SMABC.n=this.value;smAbcAdd()}" onchange="SMABC.n=this.value"></label></div>
+   ${n?`<p style="margin:6px 0"><b>${esc(SMABC.code)}</b> — ${esc(n.name)} <span class="mut">(${esc(n.unit)}; ${fq(normCost(SMABC.code).lab)} чел.-ч на единицу)</span> <button class="pri" onclick="SMABC.n=$('#abcN').value;smAbcAdd()">Добавить в смету</button> <button onclick="SMABC.code='';SMABC.q='';render()">Отмена</button></p>`:''}
+   ${L.length?`<div class="tw" style="max-height:260px"><table><tbody>${L.map(x=>`<tr class="clk" onclick="SMABC.code='${x.c}';render();setTimeout(()=>$('#abcN')?.focus(),50)"><td><b>${x.c}</b></td><td>${esc(x.nm)}</td><td>${esc(x.u)}</td></tr>`).join('')}</tbody></table></div>`:SMABC.q&&!n?'<p class="mut">Ничего не найдено — измените запрос.</p>':''}
+   <div class="bar" style="margin-top:6px"><button onclick="smAbcManual('mat')">+ Материал (ЦЕНА)</button><button onclick="smAbcManual('eq')">+ Оборудование (1)</button><button onclick="smAbcManual('work')">+ Работа по договорной цене</button>
+    ${smAbcSecs(e).length>1||e.rows.some(r=>String(r.sys||'').startsWith('p:'))?`<button onclick="smAbcRename()">✎ Переименовать раздел</button>`:''}</div></div>`; }
+function smAbcFind(v){ v=String(v||'').trim(); SMABC.q=v; const c=normCanon(v); SMABC.code=normGet(c)?c:''; render(); if(SMABC.code) setTimeout(()=>$('#abcN')?.focus(),50); }
+function smAbcAdd(){ const code=SMABC.code, n=normGet(code), v=num(String(SMABC.n).replace(',','.')); if(!n) return toast('Выберите норму',1); if(!(v>0)) return toast('Укажите объём в единицах «'+n.unit+'»',1);
+  const sz=normSize(n.unit), base=String(n.unit).replace(/^\s*\d+\s*/,'')||n.unit;
+  const r={sec:'work', sys:SMABC.sec, key:'n:'+code, norm:code, name:n.name, unit:base, qty:r2(v*sz*1e4)/1e4, price:0, src:'manual'}; smNormApply(r); SE.rows.push(r);
+  SMABC.code=''; SMABC.q=''; SMABC.n=''; smSave(); render(); toast('Добавлено: '+code); setTimeout(()=>$('#abcQ')?.focus(),50); }
+function smAbcManual(sec){ SE.rows.push({sec, sys:SMABC.sec, name:'', unit:sec==='work'?'усл':'шт', qty:1, price:0, src:'manual'}); smSave(); render(); }
+function smAbcRename(){ const s=SMABC.sec, t=prompt('Новое название раздела «'+smSecName(s)+'»', smSecName(s)); if(!t) return; const ns='p:'+t.trim(); SE.rows.forEach(r=>{ if((r.sys||'common')===s) r.sys=ns; }); SMABC.sec=ns; smSave(); render(); }
+/* ресурсы позиции и коэффициенты (к затратам труда и к машинам) */
+function smAbcRes(r,i){ const c=normCost(r.norm); if(!c) return ''; const k=num(r.qty)/normSize(c.n.unit), kL=num(r.kL)||1, kM=num(r.kM)||1, ed=canSet();
+  const line=(code,nm,u,per,p,rc)=>`<tr style="font-size:12px;background:#fafafa"><td></td><td colspan="2"><span class="mut">${esc(code)}</span> ${esc(nm)}</td><td class="n">${fq(r2(per*1e4)/1e4)} × ${fq(r2(k*1e4)/1e4)} = <b>${fq(r2(per*k*1e4)/1e4)}</b> ${esc(u)}</td>
+    <td>${rc?`<input class="num" value="${resPrice(rc).own?resPrice(rc).p:''}" placeholder="${resPrice(rc).none?'нет цены':fmt(resPrice(rc).p)}" ${ed?'':'disabled'} onchange="resSet('${rc}',this.value);smNormAll();smSave();render()">`:`<span class="mut">${fmt(p)}</span>`}</td><td class="n">${fmt(per*k*p,0)}</td><td></td></tr>`;
+  return `<tr style="font-size:12px;background:#fafafa"><td></td><td colspan="6">Шифр <b>${esc(smCodeDisp(r.norm))}</b>, измеритель «${esc(c.n.unit)}», объём ${fq(r2(k*1e4)/1e4)} ·
+     К к труду <input class="num" style="width:60px" value="${kL}" onchange="SE.rows[${i}].kL=num(this.value)||1;smNormApply(SE.rows[${i}]);smSave();render()"> К к машинам <input class="num" style="width:60px" value="${kM}" onchange="SE.rows[${i}].kM=num(this.value)||1;smNormApply(SE.rows[${i}]);smSave();render()"></td></tr>`+
+    line('1','Затраты труда рабочих','чел.-ч',c.lab*kL,rateLabor(),'')+c.mach.map(x=>line(smResDisp(x.rc),resInfo(x.rc)[0],resInfo(x.rc)[1],x.q*kM,x.p,x.rc)).join('')+c.mat.map(x=>line(smResDisp(x.rc),resInfo(x.rc)[0],resInfo(x.rc)[1],x.q,x.p,x.rc)).join(''); }
+/* цены ресурсов из Excel (код ресурса, цена) — например, из текущего каталога цен */
+async function resPriceImport(f){ if(!f) return; let rows; try{ rows=(await fileTable(f)).rows; }catch(e){ return toast(e.message,1); }
+  const B=NB().res, U=S.settings.resUser||{}, idx={}; [...Object.keys(B),...Object.keys(U)].forEach(k=>{ const d=String(k).replace(/\D/g,''); if(d) (idx[d]=idx[d]||[]).push(k); });
+  const P={...(S.settings.resPrices||{})}; let n=0, miss=0;
+  for(const r of rows){ const cells=r.map(x=>String(x??'').trim()); const ci=cells.findIndex(x=>/^[СCМMПP]?\s?\d{2,6}$/.test(x)); if(ci<0) continue;
+    const nums=cells.map((x,j)=>j>ci&&/^\d[\d\s]*([.,]\d+)?$/.test(x)?num(x.replace(/\s/g,'').replace(',','.')):0).filter(x=>x>0); if(!nums.length) continue;
+    const d=cells[ci].replace(/\D/g,''), pref=cells[ci].replace(/[\d\s]/g,'').toUpperCase().replace('C','С').replace('M','М').replace('P','П'), ks=idx[d]||idx[d.replace(/^0+/,'')]||[];
+    if(!ks.length){ miss++; continue; } const k=ks.find(x=>pref&&x.startsWith(pref))||ks.find(x=>x.startsWith('С'))||ks[0]; P[k]=nums[nums.length-1]; n++; }
+  if(!n) return toast('Цены не найдены. Нужны колонки: код ресурса и цена',1);
+  S.settings.resPrices=P; save(); render(); toast(`Загружено цен ресурсов: ${n}${miss?`, кодов нет в базе: ${miss}`:''}`); }
 
 /* ============================================================
    СТАРТ
