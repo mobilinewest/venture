@@ -106,6 +106,9 @@ FunctionEnd
 
 Section "Программа учёта (подключение к серверу)" SecMain
   SectionIn RO
+  ; закрыть прежний запуск (значок у часов), иначе ярлык будет открывать старую версию
+  nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $$_.Name -eq $\'powershell.exe$\' -and $$_.CommandLine -like $\'*Uchet*launch.ps1*$\' -and $$_.CommandLine -notlike $\'*-Find*$\' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"'
+  Pop $0
   SetOutPath "$INSTDIR"
   File "client/launch.ps1"
   File "client/launch.vbs"
