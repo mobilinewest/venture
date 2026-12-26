@@ -120,6 +120,7 @@ Section "Сервер" SecMain
   ; ярлыки «Учёт Mobiline West» (отдельное окно + трей) создаёт configure_server.ps1
   CreateDirectory "$SMPROGRAMS\Учёт Mobiline West"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Папка сервера (база, копии, прайсы).lnk" "$INSTDIR"
+  CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Прайс-листы поставщиков.lnk" "$INSTDIR\Прайсы"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Журнал сервера.lnk" "$INSTDIR\server.log"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Адрес для сотрудников.lnk" "$INSTDIR\Адрес для сотрудников.txt"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Удалить сервер учёта.lnk" "$INSTDIR\uninstall.exe"

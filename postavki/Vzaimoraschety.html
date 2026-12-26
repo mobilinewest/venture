@@ -256,8 +256,10 @@ function scrub(o, coll='', key='', depth=0){
   if(o && typeof o==='object'){ if(depth<12) for(const k in o) o[k]=scrub(o[k],coll,k,depth+1); return o; }
   if(typeof o!=='string'||!o) return o;
   if(key==='id'||key.endsWith('Id')) return o.replace(/[<>"'&`\\\s]/g,'');
-  if(['status','type','pay','dir','vatMode','date'].includes(key)||key.endsWith('Date')) return o.replace(/[<>"`]/g,'');
-  if(['qty','price','amount','rate','vatRate','priceCash','priceBank','salePrice','minQty'].includes(key)) return o.replace(/[^\d\s.,+\-]/g,'');
+  if(['status','pay','dir','vatMode','date'].includes(key)||key.endsWith('Date')||(key==='type'&&depth===1)) return o.replace(/[<>"`]/g,'');
+  if(key==='type') return o.replace(/[<>]/g,'');
+  if(['qty','price','amount','rate','vatRate','priceCash','priceBank','salePrice','minQty'].includes(key)) return o.replace(/[<>"`]/g,'');
+  if(key==='img') return /[<>"`]|^\s*(javascript|vbscript)\s*:/i.test(o)?'':o;
   if(key==='number') return o.replace(/[<>]/g,'');
   if(key==='url'||key.endsWith('Url')) return /^\s*(javascript|data|vbscript)\s*:/i.test(o)?'':o;
   if(key==='file'&&coll==='contracts') return /^data:[\w.+\-\/]*;base64,[A-Za-z0-9+\/=\s]*$/.test(o)?o:'';
@@ -322,7 +324,10 @@ const Store = {
       const resp=await fetch('api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({puts,dels})});
       if(resp.status===401){ authLost(); return false; }
       const r=await resp.json();
-      if((r.rejected||[]).length){ const why=r.rejected.find(x=>x.why); toast(why?'Изменение не принято: '+why.why:'Недостаточно прав: часть изменений не сохранена',1); await this.reload(); return false; }
+      if((r.rejected||[]).length){ const why=r.rejected.find(x=>x.why);
+        if(why){ const now=this.snap(); r.rejected.forEach(x=>{ if(x.coll==='settings') now.settings=this.shadow.settings; else { const was=this.shadow[x.coll].get(x.id); was===undefined?now[x.coll].delete(x.id):now[x.coll].set(x.id,was); } });
+          this.shadow=now; toast('Не сохранено на сервере: '+why.why+'. Исправьте это поле — изменения остались на экране.',1); return false; }
+        toast('Недостаточно прав: часть изменений не сохранена',1); await this.reload(); return false; }
       (r.fixes||[]).forEach(f=>{ const d=S.docs.find(x=>x.id===f.id); if(d){ d.number=f.number; toast('Номер документа изменён на '+f.number+' (номер был занят)'); } });
       this.shadow=this.snap();
     }catch(e){ toast('Нет связи с сервером — изменения не сохранены!',1); return false; }
@@ -1591,7 +1596,7 @@ function kpHTML(q, autoPrint){
   const M=kpMoney, pc=kpPlanCalc(q.plan), K=kpKpis(q,pc), until=fd(addDays(q.date,num(q.valid)||14)), cusN=kpCusName(q);
   const vatTxt = q.vatMode==='none'?'без НДС': q.vatMode==='incl'?`в т.ч. НДС ${t.rate}%`:`с НДС ${t.rate}%`;
   let n=0; const H=(title,right='')=>`<div class="sh"><span>${String(++n).padStart(2,'0')} · ${title}</span><span>${right}</span></div>`;
-  const thumb=l=>{ const im=l.img||itm(l.itemId)?.img; return im?`<img src="${im}">`:(l.ic?icoSVG(l.ic,24,'#6b7280'):''); };
+  const thumb=l=>{ const im=l.img||itm(l.itemId)?.img; return im?`<img src="${esc(im)}">`:(l.ic?icoSVG(l.ic,24,'#6b7280'):''); };
   const TH=`<tr><th colspan="3"></th><th>Кол-во</th><th>Цена, ${cur}</th><th>Сумма, ${cur}</th></tr>`;
   const row=(l,i,img)=>`<tr><td class="ix">${String(i).padStart(2,'0')}</td><td class="tb">${img?thumb(l):''}</td><td class="nm">${esc(l.name)}${l.desc?`<small>${esc(l.desc)}</small>`:''}</td><td class="n">${fq(l.qty)} <i>${esc(l.unit||'шт')}</i></td><td class="n">${M(l.price)}</td><td class="n b">${M(num(l.qty)*num(l.price))}</td></tr>`;
   let eqH='', i=0; kpGroups(q).forEach(g=>{ const ls=q.eq.filter(l=>(l.grp||'Оборудование')===g); eqH+=`<tr class="g"><td colspan="5">${esc(g)}</td><td class="n">${M(ls.reduce((a,l)=>a+num(l.qty)*num(l.price),0))}</td></tr>`+ls.map(l=>row(l,++i,1)).join(''); });
@@ -1758,7 +1763,7 @@ function kpCusPick(name){ const c=S.customers.find(x=>x.name.toLowerCase()===Str
 
 function kpRow(sec,l,i){
   const im=l.img||itm(l.itemId)?.img;
-  return `<tr class="${l.auto?'auto':''}"><td class="kth" onclick="kpLineImg('${sec}',${i})" title="Нажмите, чтобы загрузить картинку">${im?`<img src="${im}">`:icoSVG(l.ic||(sec==='works'?'work':'pkg'),22,'#9aa0aa')}</td>
+  return `<tr class="${l.auto?'auto':''}"><td class="kth" onclick="kpLineImg('${sec}',${i})" title="Нажмите, чтобы загрузить картинку">${im?`<img src="${esc(im)}">`:icoSVG(l.ic||(sec==='works'?'work':'pkg'),22,'#9aa0aa')}</td>
    <td><input list="${sec==='works'?'dlServices':'dlItems'}" value="${esc(l.name)}" oninput="kpL('${sec}',${i},'name',this.value)" onchange="kpPickL('${sec}',${i})" placeholder="${sec==='works'?'Работа':'Наименование / модель'}">${sec==='works'?`<input class="ds" placeholder="Пояснение (мелким шрифтом)" value="${esc(l.desc||'')}" oninput="kpL('${sec}',${i},'desc',this.value)">`:''}</td>
    <td style="width:54px"><input value="${esc(l.unit||'шт')}" oninput="kpL('${sec}',${i},'unit',this.value)"></td>
    <td style="width:64px"><input class="num" value="${l.qty}" oninput="kpL('${sec}',${i},'qty',this.value)"></td>
@@ -2194,7 +2199,7 @@ function authDone(user, relock){
   if(Store.mode!=='server') sessionStorage.setItem('vzr_sess',user.id);
   localStorage.setItem('vzr_user',user.empId||'');
   if(relock && !same){ location.reload(); return; }
-  if(Store.locked){ Store.locked=false; Store.pollLoop(); setTimeout(save,100); }
+  if(Store.locked){ Store.locked=false; save().finally(()=>Store.pollLoop()); }
   if(Store.mode==='server'&&!window.KATALOG) katReload(true);
   authHide(); if(authWait){ const f=authWait; authWait=null; f(); } else if(S) render();
   if(Store.mode==='server'&&!Chat.on) setTimeout(()=>Chat.init(),400);

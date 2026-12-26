@@ -194,6 +194,7 @@ try {
     $desk = [Environment]::GetFolderPath("CommonDesktopDirectory")
     $lines | Set-Content -Encoding UTF8 (Join-Path $desk "Адрес программы учёта.txt")
     $lines | Set-Content -Encoding UTF8 (Join-Path $Dir "Адрес для сотрудников.txt")
+    & icacls.exe (Join-Path $Dir "Адрес для сотрудников.txt") /grant "*S-1-5-32-545:R" | Out-Null
     $lines | ForEach-Object { Say $_ }
     exit 0
 } catch {

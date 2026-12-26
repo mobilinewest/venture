@@ -68,6 +68,10 @@ class App(unittest.TestCase):
         """Под каждой ролью открываются все экраны; урезанные данные не теряются при сохранении."""
         self.node_check("roles_checks.js")
 
+    def test_no_injected_markup_anywhere(self):
+        """Ловушка во всех полях: ни один экран и печатная форма не превращают её в разметку."""
+        self.node_check("xss_checks.js")
+
     def test_in_browser(self):
         self.node_check("app_checks.js")
 

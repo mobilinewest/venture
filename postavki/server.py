@@ -101,8 +101,7 @@ BAD_ID = re.compile(r"[<>\"'&`\\\s]")
 BAD_CODE = re.compile(r"[<>\"`]")
 SAFE_DATA = re.compile(r"data:[\w.+\-/]{0,120};base64,[A-Za-z0-9+/=\s]*")
 SAFE_IMAGE = re.compile(r"data:image/[\w.+\-]{1,30};base64,[A-Za-z0-9+/=\s]*")
-NUMERIC = re.compile(r"[\d\s.,+\-]{0,32}")
-CODE_KEYS = {"status", "type", "pay", "dir", "vatMode", "date"}
+CODE_KEYS = {"status", "pay", "dir", "vatMode", "date"}
 NUMBER_KEYS = {"qty", "price", "amount", "rate", "vatRate", "priceCash", "priceBank", "salePrice", "minQty"}
 IMAGE_KEYS = {"logo", "stamp", "sign"}
 
@@ -124,10 +123,12 @@ def bad_field(coll, value, key="", depth=0):
     elif isinstance(value, str) and value:
         if key == "id" or key.endswith("Id"):
             ok = len(value) <= 128 and not BAD_ID.search(value)
-        elif key in CODE_KEYS or key.endswith("Date"):
+        elif key in CODE_KEYS or key.endswith("Date") or (key == "type" and depth == 1):
             ok = len(value) <= 80 and not BAD_CODE.search(value)
-        elif key in NUMBER_KEYS:
-            ok = bool(NUMERIC.fullmatch(value))
+        elif key in NUMBER_KEYS or key == "type":        # «10 м» и «19"» в сметах — обычные значения
+            ok = not re.search(r"[<>]", value) if key == "type" else not BAD_CODE.search(value)
+        elif key == "img":
+            ok = not BAD_CODE.search(value) and not re.match(r"\s*(javascript|vbscript)\s*:", value, re.I)
         elif key == "number":
             ok = not re.search(r"[<>]", value)
         elif key == "url" or key.endswith("Url"):
@@ -2099,7 +2100,7 @@ def make_handler(store):
                 return self.send(200, self.me_payload(store.session_user(tok)), cookie=tok)
             if path == "/api/login":
                 login = str(body.get("login") or "").strip().lower()[:80]
-                wait = GUARD.take(("ip", ip), ("login", login))
+                wait = GUARD.take(("ip", ip), *([] if is_this_computer(ip) else [("login", login)]))
                 if wait:
                     return self.send(429, {"error": f"Слишком много попыток. Подождите {wait // 60 + 1} мин."})
                 uid = store.check_login(body.get("login"), str(body.get("password") or ""))
@@ -2300,26 +2301,25 @@ def make_handler(store):
 
 
 def kassa_check_doc(store, perms, body):
-    """Чек должен совпадать с сохранённым документом: (200, чек) или (код, {error})."""
+    """Чек должен совпадать с сохранённым документом: (200, чек из записей базы) или (код, {error})."""
     with store.lock:
         d = store._get("docs", str(body.get("docId") or ""))
         coll = "services" if d and d.get("type") == "service" else "items"
-        names = {}
+        catalog = {}
         for (js,) in store.db.execute("SELECT json FROM obj WHERE coll=? AND deleted=0", (coll,)):
-            o = json.loads(js); names[o.get("id")] = o.get("name") or ""
-        items_names = {}
-        for (js,) in store.db.execute("SELECT json FROM obj WHERE coll='items' AND deleted=0"):
-            o = json.loads(js); items_names[o.get("id")] = o.get("name") or ""
+            o = json.loads(js); catalog[o.get("id")] = o
     if not d or d.get("type") not in ("sale", "cpay", "service"):
         return 400, {"error": "Документ не найден на сервере — сначала сохраните его"}
     if f"doc:{d['type']}" not in perms:
         return 403, {"error": "Нет прав пробивать чек по этому документу"}
     r2 = lambda x: round(x + 1e-9, 2)  # noqa: E731
     if d["type"] == "service":
-        lines = [(names.get(w.get("serviceId"), ""), num(w.get("qty")), num(w.get("price"))) for w in d.get("works") or []]
+        refs = [(w.get("serviceId"), num(w.get("qty")), num(w.get("price"))) for w in d.get("works") or []]
+        lines = [((catalog.get(k) or {}).get("name") or "", q, pr) for k, q, pr in refs]
         priced = [(l[1], l[2]) for l in lines] + [(num(m.get("qty")), num(m.get("price"))) for m in d.get("materials") or [] if num(m.get("price")) > 0]
     else:
-        lines = [(items_names.get(l.get("itemId"), ""), num(l.get("qty")), num(l.get("price"))) for l in d.get("lines") or []]
+        refs = [(l.get("itemId"), num(l.get("qty")), num(l.get("price"))) for l in d.get("lines") or []]
+        lines = [((catalog.get(k) or {}).get("name") or "", q, pr) for k, q, pr in refs]
         priced = [(l[1], l[2]) for l in lines]
     rate = num(d.get("rate"), 1) or 1
     if d["type"] == "cpay":
@@ -2335,7 +2335,27 @@ def kassa_check_doc(store, perms, body):
     sent = sorted(key(str(x.get("name") or ""), num(x.get("qty")), num(x.get("price"))) for x in body.get("items") or [] if isinstance(x, dict))
     if sent != sorted(key(*l) for l in lines) or abs(num(body.get("total")) - total) > 1:
         return 400, {"error": "Чек не совпадает с сохранённым документом — сохраните документ и повторите"}
-    return 200, {**body, "docId": d["id"], "number": d.get("number"), "date": d.get("date"), "type": d["type"], "total": total}
+    vat_rate = num(d.get("vatRate"), num(store.settings().get("vat"), 12))
+    mode = d.get("vatMode") or "incl"
+    vat_sum = 0.0
+    for q, pr in priced:
+        base = r2(q * pr)
+        vat_sum += r2(base * vat_rate / (100 + vat_rate)) if mode == "incl" else r2(base * vat_rate / 100) if mode == "excl" else 0
+    out_items = []
+    for ref, q, pr in refs:
+        o = catalog.get(ref) or {}
+        out_items.append({"name": o.get("name") or "", "qty": q, "price": pr, "sum": r2(q * pr), "vatPercent": vat_rate,
+                          "unit": "усл" if d["type"] == "service" else (o.get("unit") or "шт"), "mxik": o.get("mxik") or "", "pkg": o.get("pkg") or "",
+                          **({} if d["type"] == "service" else {"barcode": next(iter(re.split(r"[,;\s]+", str(o.get("barcode") or "").strip())), "")})})
+    if d["type"] == "cpay":
+        out_items = []
+    with store.lock:
+        who = store._get("customers", str(d.get("customerId") or "")) or {}
+        cashier = store._get("employees", str(d.get("authorId") or "")) or {}
+    return 200, {"docId": d["id"], "number": d.get("number"), "date": d.get("date"), "type": d["type"],
+                 "customer": who.get("name") or "", "customerInn": who.get("inn") or "", "vatPercent": vat_rate, "total": total,
+                 "vat": 0 if d["type"] == "cpay" else r2(vat_sum * rate), "payment": "cash" if d.get("pay") == "cash" else "card",
+                 "cashier": cashier.get("name") or str(body.get("cashier") or "")[:120], "items": out_items}
 
 
 def kassa_call(store, me, path, body):

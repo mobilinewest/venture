@@ -34,7 +34,12 @@ const balances = page => page.evaluate(() => JSON.stringify(Object.entries(stock
   for (const login of ['manager', 'storekeeper', 'employee']) {
     const page = await open(browser, login, PW, errors);
     if (await balances(page) !== want) fail(login + ': остатки отличаются от администратора');
-    const allowed = await page.evaluate(views => views.filter(v => { try { go(v); return true; } catch (e) { return 'err'; } }), VIEWS);
+    const walk = await page.evaluate(views => { const bad = [], shown = [];
+      for (const v of views) { try { document.querySelector('#main').innerHTML = ''; nav(v); if (!document.querySelector('#main h1')) bad.push(v + ': пустой экран'); else if (view === v) shown.push(v); }
+        catch (e) { bad.push(v + ': ' + e.message); } }
+      return { bad, shown }; }, VIEWS);
+    if (walk.bad.length) fail(login + ': ' + walk.bad.join('; '));
+    if (walk.shown.length < (login === 'manager' ? 30 : 8)) fail(login + ': открылось слишком мало экранов: ' + walk.shown.length);
     await page.waitForTimeout(400);
     // открыть каждый документ, который видно в журнале
     await page.evaluate(() => S.docs.forEach(d => { try { editDoc(d.id); closeDlg(); } catch (e) { setTimeout(() => { throw new Error('editDoc ' + d.type + ': ' + e.message); }); } }));
@@ -62,11 +67,17 @@ const balances = page => page.evaluate(() => JSON.stringify(Object.entries(stock
   const lock = () => page.evaluate(() => { lastAct = 0; S.settings.lockMin = 1; });
   await lock(); await page.waitForSelector('#auth #au_pw', { timeout: 45000 });
   await page.evaluate(() => { S.customers[0].phone = 'после блокировки'; });
+  await admin.evaluate(async () => { S.customers[1].phone = 'коллега изменил'; await save(); });
   await page.waitForTimeout(1500);
   await page.fill('#au_pw', PW); await page.click('#au_btn');
   await page.waitForFunction(() => document.querySelector('#auth').style.display === 'none');
   await page.waitForTimeout(1500);
   if (await admin.evaluate(async () => (await (await fetch('api/all')).json()).data.customers.every(c => c.phone !== 'после блокировки'))) fail('после разблокировки изменения потерялись');
+  if (await page.evaluate(() => S.customers[1].phone) !== 'коллега изменил') fail('после разблокировки не пришло изменение коллеги');
+  // отказ сервера по содержимому не выбрасывает введённое
+  const kept = await page.evaluate(async () => { S.customers[0].lots = [{ date: '<b>', lot: 'x' }]; S.customers[0].note = 'не потерять'; const ok = await save(); return [ok, S.customers[0].note]; });
+  if (kept[0] !== false || kept[1] !== 'не потерять') fail('отказ по содержимому потерял изменения: ' + kept);
+  await page.evaluate(async () => { S.customers[0].lots = []; await save(); });
   await lock(); await page.waitForSelector('#auth #au_pw', { timeout: 45000 }); await page.reload();
   await page.waitForSelector('#au_login'); if (await page.evaluate(() => typeof S !== 'undefined' && !!S)) fail('после F5 на заблокированном экране программа открылась');
 

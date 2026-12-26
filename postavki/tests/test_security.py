@@ -5,6 +5,7 @@
 import http.client
 import json
 import pathlib
+import re
 import sys
 import tempfile
 import threading
@@ -104,6 +105,12 @@ class Injection(Base):
                           ("customers", {"id": "c1", "name": 'ООО "Ромашка" <тест>'})):
             self.assertFalse(self.put(coll, obj).get("rejected"), obj)
 
+    def test_estimate_values_with_units_and_inches_are_accepted(self):
+        for coll in ("estimates", "quotes"):
+            obj = {"id": coll + "1", "number": "1", "rows": [{"type": 'Шкаф 19"', "qty": "10 м", "price": "1 200,50 сум", "img": "data:image/png;base64,AAAA"}]}
+            self.assertFalse(self.put(coll, obj).get("rejected"), obj)
+        self.assertTrue(self.put("quotes", {"id": "q2", "eq": [{"img": '"><script>'}]}).get("rejected"))
+
     def test_svg_is_never_opened_inline(self):
         worker = self.user("employee")
         out = {}
@@ -184,6 +191,19 @@ class Reading(Base):
 
 
 class Accounts(Base):
+    def test_guard_limits_one_login_from_many_addresses(self):
+        g = server.Guard()
+        waits = [g.take(("ip", f"10.0.0.{i}"), ("login", "admin")) for i in range(14)]
+        self.assertTrue(waits[-1] > 0 and waits[0] == 0)
+
+    def test_ai_list_matches_the_program(self):
+        html = (HERE.parent / "Vzaimoraschety.html").read_text("utf-8")
+        block = html[html.index("function aiTools("):]
+        block = block[:block.index("\nfunction ", 10)] if "\nfunction " in block[10:] else block
+        names = set(re.findall(r"\{name:'([a-z_]+)'", block))
+        self.assertGreater(len(names), 10)
+        self.assertEqual(names - server.AI_TOOL_NAMES, set())
+
     def test_password_change_drops_other_sessions_only(self):
         first = self.user("employee")
         second = self.login("employee")[1]
@@ -257,7 +277,10 @@ class Outside(Base):
                           "works": [{"serviceId": "s1", "qty": 2, "price": 100}]})
         self.put("settings", {"id": "main", "kassaMode": "http", "kassaUrl": "http://127.0.0.1:9/secret-path"})
         good = {"docId": "d1", "number": "ЗН-1", "total": 200, "items": [{"name": "Монтаж", "qty": 2, "price": 100}]}
-        self.assertEqual(server.kassa_check_doc(self.store, self.store.perms("employee"), good)[0], 200)
+        code, sent = server.kassa_check_doc(self.store, self.store.perms("employee"), {**good, "vat": 0, "payment": "cash", "customer": "Кто угодно",
+                                                                                     "items": [{**good["items"][0], "mxik": "999", "sum": 1}]})
+        self.assertEqual(code, 200)
+        self.assertEqual((sent["vat"], sent["payment"], sent["customer"], sent["items"][0]["sum"], sent["items"][0]["mxik"]), (21.43, "card", "", 200, ""))
         for bad in ({**good, "docId": "нет"}, {**good, "total": 999999},
                     {**good, "items": [{"name": "Монтаж", "qty": 2, "price": 999}]},
                     {**good, "items": good["items"] + [{"name": "Лишнее", "qty": 1, "price": 1}]}):
@@ -300,6 +323,12 @@ class Certificates(unittest.TestCase):
             names = [n.value for n in nc.permitted_subtrees if isinstance(n, x509.DNSName)]
             self.assertIn("local", names)
             self.assertNotIn("", names)
+            import shutil, subprocess  # noqa: E401
+            if not shutil.which("openssl"):
+                return
+            server.netsec.ensure_certs(d, ["uchet.example.org", "сервер"])     # внешнее имя добавили позже
+            r = subprocess.run(["openssl", "verify", "-CAfile", d + "/ca.crt", d + "/server.crt"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

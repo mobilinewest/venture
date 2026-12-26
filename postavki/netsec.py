@@ -77,13 +77,30 @@ def _local_only(extra_names=()):
     nets = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10"]
     nets = [ipaddress.ip_network(n) for n in nets]
     nets += [ipaddress.ip_network(i + "/32") for i in local_ips() if not any(ipaddress.ip_address(i) in n for n in nets)]
-    names, ips = ["local", "localhost", socket.gethostname().lower()], []
+    host = socket.gethostname().lower()
+    names, ips = ["local", "localhost"] + ([host] if host.isascii() else []), []
     for n in (x.strip().lower() for x in extra_names if x and x.strip()):
         try:
             ips.append(ipaddress.ip_network(n + "/32"))
         except ValueError:
-            names.append(n)
+            if n.isascii():
+                names.append(n)
     return x509.NameConstraints([x509.DNSName(n) for n in dict.fromkeys(names)] + [x509.IPAddress(n) for n in nets + ips], None)
+
+
+def _permitted(ca, names, ips):
+    """Имена и адреса, которые этот центр вправе удостоверять: (имена, адреса, отброшенные)."""
+    ascii_names = [n for n in names if n.isascii()]
+    dropped = [n for n in names if not n.isascii()]
+    try:
+        allowed = ca.extensions.get_extension_for_class(x509.NameConstraints).value.permitted_subtrees or []
+    except x509.ExtensionNotFound:                       # центр прежней версии без ограничений
+        return ascii_names, ips, dropped
+    doms = [a.value for a in allowed if isinstance(a, x509.DNSName)]
+    nets = [a.value for a in allowed if isinstance(a, x509.IPAddress)]
+    ok_names = [n for n in ascii_names if any(n == d or n.endswith("." + d) for d in doms)]
+    ok_ips = [i for i in ips if any(ipaddress.ip_address(i) in n for n in nets)]
+    return ok_names, ok_ips, dropped + [x for x in ascii_names + ips if x not in ok_names + ok_ips]
 
 
 def ensure_certs(cdir, extra_names=()):
@@ -122,6 +139,10 @@ def ensure_certs(cdir, extra_names=()):
     except Exception:  # noqa: BLE001
         pass
     ca = x509.load_pem_x509_certificate(ca_crt.read_bytes())
+    # имя вне разрешённых центром (новое имя компьютера, внешний адрес) сделало бы недействительным весь сертификат
+    names, ips, dropped = _permitted(ca, names, ips)
+    if dropped:
+        print("Не добавлены в сертификат (вне локальной сети):", ", ".join(dropped), flush=True)
     cak = serialization.load_pem_private_key(ca_key.read_bytes(), None)
     k = ec.generate_private_key(ec.SECP256R1())
     san = [x509.DNSName(n) for n in names] + [x509.IPAddress(ipaddress.ip_address(i)) for i in ips]
