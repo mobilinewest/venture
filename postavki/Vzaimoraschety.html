@@ -3883,14 +3883,24 @@ async function smRead(){
 /* --- отбор позиций из файлов проекта по профилю фирмы --- */
 const SM_PROF_ON=['cctv','scs','acs','net','srv','vks','tel'];
 const smProf=k=>{ const p=(S.settings.smProfile||{})[k]; return p===undefined?SM_PROF_ON.includes(k):!!p; };
-const SM_OUT_HEAD=/электроснаб|электрооборуд|электроосвещ|силов|освещ|отоплен|вентиляц|кондиционир|водопровод|водоснаб|канализ|газоснаб|теплоснаб|теплов|архитектур|конструкц|общестроит|отделочн|сантех|технологич|благоустр/i;
+const SM_OUT_HEAD=/пожаротуш|лифт|электроснаб|электрооборуд|электроосвещ|силов|освещ|отоплен|вентиляц|кондиционир|водопровод|водоснаб|канализ|газоснаб|теплоснаб|теплов|архитектур|конструкц|общестроит|отделочн|сантех|технологич|благоустр/i;
 /* раздел проекта по заголовку: ключ системы, '~' — чужой раздел, '' — непонятно */
 const smHead=t=>{ const l=String(t||''); return SM_OUT_HEAD.test(l)&&!/сет[иь] связи|слаботоч|видеонаб|скуд|скс|лвс|видеоконференц/i.test(l)?'~':smSysDetect(l); };
+/* строка без ед. и количества с одним текстом — подзаголовок: вернуть новый раздел или null, если это не заголовок */
+function smHeadRow(cells,cur){ const c=cells.map(x=>String(x??'').trim()).filter(Boolean); if(c.length>1&&/^\d{1,3}(\.\d+)*\.?$/.test(c[0])) c.shift();
+  if(c.length>1&&/^раздел/i.test(c[0])) c.splice(0,c.length,c.join(' '));
+  const t=c[0]||''; if(c.length!==1||t.length>90||!/[а-яa-z]{3}/i.test(t)) return null;
+  if(!/^[^а-яa-z]*[А-ЯЁA-Z]/.test(t)) return null;
+  const h=smHead(t); if(h) return h;
+  return /оборудован|материал|кабел|провод|издели|работ|прочее|комплект|итого|всего|наименован/i.test(t)?cur:''; }
 function smClass(name){ const t=' '+String(name||'').toLowerCase().replace(/ё/g,'е')+' ';
   /* сначала однозначные ИТ-названия: «камера с ИК-прожектором», «ИБП с розетками 220 В» — наши */
   if(/видеокамер|ip-?камер|видеорегистратор|камер[а-я]* видеонаблюд/.test(t)) return 'cctv';
   if(/^ (ибп|коммутатор|маршрутизатор)[^а-я]/.test(t)) return 'scs';
   if(/^ (сервер|ноутбук|компьютер|моноблок|принтер|мфу|монитор)[^а-я]/.test(t)) return 'srv';
+  if(/водонагрев|газов|плит[аы] перекрыт|перекрыти|аввг|авбб|[^а-я]сип[^а-я]/.test(t)) return 'x';
+  if(/роутер|модем/.test(t)) return 'scs';
+  if(/планшет|плоттер|картридж|дисплей|тонк[а-я]* клиент/.test(t)) return 'srv';
   if(/видеоконференц|[^а-я]вкс[^а-я]|спикерфон|конференц|проектор|интерактивн|видеостен|веб-?камер|микрофон/.test(t)) return 'vks';
   if(/[^а-я]кран|рукав|гидрант|насос|задвижк|труб[аы] (стальн|чугун|полипроп|медн|водо|газ)|клапан|затвор|радиатор|конвектор|котел|смесител|унитаз|раковин|сантех|приточн|вытяжн|воздуховод|вентиляц|кондиционер|сплит-|отоплен|водопров|водоснаб|канализац|бетон|цемент|кирпич|арматур[аы]|щебень|[^а-я]песок|краск[аи]|шпатлев|штукатур|плитк|линолеум|мебел|светильник|прожектор|люстр|[^а-я]ламп|освещени|автоматическ[а-я]* выключател|выключател[ьи] (автомат|освещ|одно|двух)|дифавтомат|[^а-я]узо[^а-я]|щит(ок)? (освещ|силов|распредел|учет)|[^а-я]вру[^а-я]|шкаф (силов|распределит|пожарн|управления насос|управления вент)|розетк[а-я]* [^,]*(220|электрич|силов|штепсел)|(электрич|силов|штепсел)[а-я]* розетк|электродвиг|датчик (температ|давлен|уровн|влажн|протечк)|термостат|манометр|счетчик (воды|газа|электр)|[^а-я]лифт/.test(t)) return 'x';
   if(/громкоговор|оповещ|соуэ/.test(t)) return 'soue';
@@ -3902,7 +3912,7 @@ function smClass(name){ const t=' '+String(name||'').toLowerCase().replace(/ё/g
   if(/сервер|[^а-я]схд|raid|[^a-z]nas[^a-z]|компьютер|ноутбук|моноблок|системный блок|[^а-я]пк[^а-я0-9-]|монитор|клавиатур|[^а-я]мыш[ьи][^а-я]|принтер|[^а-я]мфу|сканер|лицензи|windows|антивирус|программн[а-я]* обеспеч|процессор|оперативн[а-я]* памят|материнск|видеокарт|жестк|[^a-z](hdd|ssd|usb|kvm)[^a-z]|накопител/.test(t)) return 'srv';
   if(/телефон|[^а-я]атс[^а-я]|voip|[^a-z]sip[^a-z]|гарнитур/.test(t)) return 'tel';
   if(/ввг|пунп|пугв|[^а-я]пв-?[13][^0-9]|[^a-z]nym[^a-z]|(кабель|провод) силов/.test(t)) return 'x';
-  if(/коробк|[^а-я]короб[аы]?[^а-я]/.test(t)) return 'common';
+  if(/шуруп|[^а-я]болт|[^а-я]гайк|шайб|электроды|гвозд|щит герметич|герметичн[а-я]* щит|коробк|[^а-я]короб[аы]?[^а-я]/.test(t)) return 'common';
   if(/сетевой фильтр/.test(t)) return 'scs';
   if(/колонк|усилител|акустич|микшер/.test(t)) return 'vks';
   if(/табло (оператор|очеред)|электронн[а-я]* очеред|инфокиоск|информационн[а-я]* (киоск|табло)/.test(t)) return 'srv';
@@ -3914,7 +3924,7 @@ function smSkip(l,o){ if(o.keep||o.aps) return null; const sec=o.secSys;
   if(sec&&sec!=='common'&&SMSYS[sec]) return smProf(sec)?null:SMSYS[sec];
   if(l==='conduits') return null;
   /* монтажные нормы сборников 8 и 10 без раздела оставляем: это прокладка и монтаж в слаботочной ведомости */
-  if(l==='works'&&/^(10|08)-/.test(o.norm||'')&&!/освещ|светильник/i.test(o.name||'')){ const w=smClass(o.name); if(!['ops','soue'].includes(w)) return null; }
+  if(l==='works'&&/^(11|10|08)-/.test(o.norm||'')&&!/освещ|светильник/i.test(o.name||'')){ const w=smClass(o.name); if(!['ops','soue'].includes(w)) return null; }
   if(l==='cables'&&/utp|ftp|витая пара|оптич|optic|fiber/i.test(o.name||'')&&!/frls|frhf/i.test(o.name||'')) return null;
   if(l==='cables'&&o.kind==='power') return 'силовой кабель';
   const g=smClass(o.name);
@@ -3924,13 +3934,16 @@ function smSkip(l,o){ if(o.keep||o.aps) return null; const sec=o.secSys;
   return smProf(g)?null:SMSYS[g]; }
 const SM_LISTS=['items','cables','conduits','works'];
 const smCounts=e=>Object.fromEntries(SM_LISTS.map(l=>[l,(e.spec[l]||[]).length]));
-function smProfileFilter(e,before){ let n=0; SM_LISTS.forEach(l=>{ const L=e.spec[l]||[]; const add=L.slice(before[l]||0).filter(o=>{ const why=smSkip(l,o); if(why){ (e.spec.skipped=e.spec.skipped||[]).push({l,o,why}); n++; } return !why; });
-    e.spec[l]=L.slice(0,before[l]||0).concat(add); }); return n; }
+function smKeepRow(e,l,o){ const why=smSkip(l,o); if(why){ (e.spec.skipped=e.spec.skipped||[]).push({l,o,why}); return false; }
+  if(l==='items'&&!o.sys&&o.kind==='other'){ const g=smClass(o.name); if(g==='srv'||g==='vks') o.sys=g; } return true; }
+function smProfileFilter(e,before){ const n=(e.spec.skipped||[]).length; SM_LISTS.forEach(l=>{ const L=e.spec[l]||[], add=L.slice(before[l]||0); add.forEach(o=>{ if(o.secSys===undefined) o.secSys=''; });
+    e.spec[l]=L.slice(0,before[l]||0).concat(add.filter(o=>smKeepRow(e,l,o))); }); return (e.spec.skipped||[]).length-n; }
+/* после смены галочек перепроверяем все строки из файлов (ручные и расчётные не трогаем) */
+function smRefilter(e){ const old=e.spec.skipped||[]; e.spec.skipped=[];
+  SM_LISTS.forEach(l=>{ e.spec[l]=(e.spec[l]||[]).concat(old.filter(x=>x.l===l).map(x=>x.o)).filter(o=>o.secSys===undefined||smKeepRow(e,l,o)); }); }
 function smUnskip(i){ const x=SE.spec.skipped.splice(i,1)[0]; x.o.keep=1; if(x.o.secSys==='~') x.o.sys=''; (SE.spec[x.l]=SE.spec[x.l]||[]).push(x.o); SKOPEN=true; smSave(); render(); }
 function smUnskipWhy(k){ const why=[...new Set(SE.spec.skipped.map(x=>x.why))][k]; for(let i=SE.spec.skipped.length-1;i>=0;i--) if(SE.spec.skipped[i].why===why) smUnskip(i); }
-function smProfSet(k,v){ S.settings.smProfile={...(S.settings.smProfile||{}),[k]:v}; save();
-  const old=SE.spec.skipped||[]; if(old.length){ const before=smCounts(SE); SE.spec.skipped=[]; old.forEach(x=>(SE.spec[x.l]=SE.spec[x.l]||[]).push(x.o)); smProfileFilter(SE,before); }
-  smSave(); render(); }
+function smProfSet(k,v){ S.settings.smProfile={...(S.settings.smProfile||{}),[k]:v}; save(); smRefilter(SE); smSave(); render(); }
 let SKOPEN=false;
 function smProfPanel(e,ro){ const K=e.spec.skipped||[], W=[...new Set(K.map(x=>x.why))];
   return `<div class="bar" style="flex-wrap:wrap;margin-top:8px"><b>Брать из файлов:</b>${Object.entries(SMSYS).filter(([k])=>k!=='common').map(([k,t])=>`<label class="chk"><input type="checkbox" ${smProf(k)?'checked':''} ${ro||!canSet()?'disabled':''} onchange="smProfSet('${k}',this.checked)"> ${t}</label>`).join('')}</div>
@@ -3952,7 +3965,7 @@ function smFromTables(tables){ let n=0;
     if(cN<0){ cN=0; } const body=rows.slice(hi+1);
     if(cQ<0){ cQ=(body[0]||[]).findIndex((c,i)=>i!==cN&&/^\d+([.,]\d+)?$/.test(String(c).trim())); }
     let sec=''; rows.slice(0,hi).forEach(r=>{ const c=r.filter(x=>String(x??'').trim()); if(c.length===1&&/раздел/i.test(c[0])) sec=smHead(c[0]); });
-    body.forEach(r=>{ const cells=r.filter(x=>String(x??'').trim()); if(cells.length&&cells.length<=2&&(/^\s*раздел/i.test(cells[0])||(cells.length===1&&smHead(cells[0])))){ sec=smHead(cells.join(' ')); return; }
+    body.forEach(r=>{ const hs=smHeadRow(r,sec); if(hs!==null){ sec=hs; return; }
       const name=String(r[cN]??'').trim(), q=num(String(r[cQ]??'').replace(',','.').replace(/\s/g,'')); if(!name||!(q>0)||/^(итого|всего|итог|total)(?![а-яёa-z])/i.test(name)||/^\d+$/.test(name)) return;
       SE.spec.items.push({secSys:sec,sys:sec==='~'?'':sec,name, qty:q, unit:cU>=0?String(r[cU]||'').trim()||'шт':'шт', kind:smKind(name), ports:smPorts(name,smKind(name)), price:cP>=0?num(String(r[cP]).replace(/\s/g,'').replace(',','.')):0}); n++; }); });
   return n; }
@@ -4343,7 +4356,7 @@ async function pdfRows(f){ if(Store.mode!=='server') return null; if(f.size>40e6
   return rows; }
 /* строки спецификации из текста PDF: «… наименование … ед. кол-во» */
 function pdfSpecItems(rows){ let n=0, sys=''; const UN=/^(шт|м|м\.п|п\.?м|пог\.?\s?м|компл|комплект|к-т|упак|уп|кг|пара|точк[аи]?)\.?$/i;
-  let sec=''; rows.forEach(c=>{ const line=c.join('  '); if(c.length<=2&&!/\d\s*$/.test(line)&&(smHead(line)||/^\s*раздел/i.test(line))){ sec=smHead(line); sys=sec==='~'?'':sec; return; }
+  let sec=''; rows.forEach(c=>{ const line=c.join('  '); if(c.length<=3&&!/\d\s*$/.test(line)){ const hs=smHeadRow(c,sec); if(hs!==null){ sec=hs; sys=sec==='~'?'':sec; return; } }
     let ui=-1; for(let k=c.length-2;k>=1;k--){ if(UN.test(c[k].trim())&&/^\d+([.,]\d+)?$/.test(c[k+1].trim())){ ui=k; break; } }
     if(ui<0) return; const q=num(c[ui+1].replace(',','.')); if(!(q>0)) return;
     const name=c.slice(0,ui).filter(x=>!/^\d{1,3}(\.\d+)?\.?$/.test(x.trim())).join(' ').replace(/\s+/g,' ').trim(); if(name.length<3||/наименован|^итого/i.test(name)) return;
