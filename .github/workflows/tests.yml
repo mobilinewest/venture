@@ -1,0 +1,51 @@
+name: Тесты
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clients:
+    name: Учёт клиентов
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m unittest discover -s tests -t .
+
+  postavki:
+    name: Учёт поставщиков и склада
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Библиотеки Python
+        run: pip install cryptography openpyxl pillow pypdf anthropic
+      - name: Браузер для проверки экранов
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Синтаксис
+        working-directory: postavki
+        run: python tools/check_syntax.py
+      - name: Тесты (пропущенный тест считается ошибкой)
+        working-directory: postavki
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -E "^OK \(.*skipped=" "$RUNNER_TEMP/tests.log"; then
+            echo "Часть тестов не запускалась: не хватает программы или библиотеки"; exit 1
+          fi
