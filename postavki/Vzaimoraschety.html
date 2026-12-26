@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2027.01.06', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.07', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -3957,6 +3957,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
     ${(e.spec.works||[]).length?`<p class="hint"><b>Работы из ресурсной ведомости:</b> ${e.spec.works.length} норм ШНК (${[...new Set(e.spec.works.map(w=>SMSYS[w.sys]||'без раздела'))].join(', ')}). <button class="sm" onclick="SE.spec.works=[];smSave();render()">убрать</button></p>`:''}
     <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[],works:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
     ${e.spec.cables.length||e.spec.conduits.length?`<p class="hint"><b>Длины из проекта:</b> ${[...e.spec.cables.map(c=>esc(c.name||SMM[SMCAB[c.kind]]?.n)+' — '+fq(c.meters)+' м'),...e.spec.conduits.map(c=>esc(c.name||'')+' — '+fq(c.meters)+' м')].join('; ')} <button class="sm" onclick="SE.spec.cables=[];SE.spec.conduits=[];smSave();render()">убрать</button></p>`:''}
+    ${apsPanel(e,ro)}
     <h3>Условия монтажа</h3><div class="grid"><label class="f">Расценки работ<select onchange="SE.params.method=this.value;smSave();render()"><option value="price" ${P.method!=='norm'?'selected':''}>Ваши цены за единицу</option><option value="norm" ${P.method==='norm'?'selected':''}>По нормативам ШНК (чел.-ч, маш.-ч)</option></select></label>${pin('avgRun','Средняя длина линии до шкафа, м')}${pin('reserve','Запас кабеля, %')}
      <label class="f">Прокладка<select onchange="SE.params.mount=this.value;smSave()">${[['gofra','В гофре'],['tray','В кабель-канале'],['open','Открыто, на клипсах / за потолком']].map(([k,t])=>`<option value="${k}" ${P.mount===k?'selected':''}>${t}</option>`).join('')}</select></label>
      <label class="f">Стены<select onchange="SE.params.wall=this.value;smSave()">${[['brick','Кирпич'],['concrete','Бетон'],['light','Гипсокартон / лёгкие']].map(([k,t])=>`<option value="${k}" ${P.wall===k?'selected':''}>${t}</option>`).join('')}</select></label>
@@ -4500,6 +4501,41 @@ function smPrintLS(){ const e=SE, F=smForm(e), T=F.T, C=F.C, c=cus(e.customerId)
 /* ==== СМЕТА ПО-ШИФРУ (порядок работы как в ресурсных сметных комплексах): ввод позиции по шифру нормы, свои разделы, ресурсы позиции, коэффициенты ==== */
 const smSecName = sy => SMSYS[sy] || (String(sy).startsWith('p:')?String(sy).slice(2):sy==='common'?'Общие работы':String(sy||''));
 let SMABC={sec:'', q:'', code:'', n:'', open:{}};
+/* --- пожарная сигнализация: ШНК 2.04.09-21 (приказ 01/2-81 от 21.11.2024), таблицы 7 и 9 --- */
+const APS={src:'ШНК 2.04.09-21',url:'https://lex.uz/docs/7304080',checked:'26.12.2026',
+  /* [высота до, м; площадь на один извещатель, м²; между извещателями, м; до стены, м] */
+  smoke:[[3.5,85,9,4.5],[6,70,8.5,4],[10,65,8,4],[12,55,7.5,3.5]], heat:[[3.5,25,5,2.5],[6,20,4.5,2],[9,15,4,2]]};
+let APSOPEN=false;
+function apsRoom(r){ const h=num(r.h), L=num(r.len), W=num(r.wid), area=L>0&&W>0?L*W:num(r.area), t=APS[r.type]||APS.smoke;
+  if(!(h>0)||!(area>0)) return {n:0,err:'укажите размеры и высоту'};
+  const row=t.find(x=>h<=x[0]); if(!row) return {n:0,err:`выше ${t[t.length-1][0]} м точечные ${r.type==='heat'?'тепловые':'дымовые'} не применяются — нужны линейные или пламени`};
+  const [,S,d,w]=row, k=r.ceil==='b25'?0.75:r.ceil==='b40'?0.6:1, side=x=>Math.max(1,Math.ceil((x-2*w)/d-1e-9)+1);
+  let n=Math.max(Math.ceil(area/(S*k)-1e-9), L>0&&W>0?side(L)*side(W):1);
+  n=(n===1&&r.one)?1:Math.max(2,n);
+  return {n,area,prelim:!(L>0&&W>0)}; }
+function apsSet(i,k,v){ const r=SE.apsRooms[i]; r[k]=['len','wid','area','h'].includes(k)?String(v).replace(',','.'):v; smSave(); render(); }
+function apsAdd(){ APSOPEN=true; (SE.apsRooms=SE.apsRooms||[]).push({name:'',len:'',wid:'',area:'',h:3,type:'smoke',ceil:'flat',one:false}); smSave(); render(); }
+function apsApply(){ const R=SE.apsRooms||[], C=R.map(apsRoom), bad=C.findIndex(c=>c.err); if(bad>=0) return toast(`Помещение ${bad+1}: ${C[bad].err}`,1);
+  const sum=t=>R.reduce((a,r,i)=>a+(r.type===t?C[i].n:0),0);
+  const L=[['Извещатель пожарный дымовой точечный',sum('smoke')],['Извещатель пожарный тепловой точечный',sum('heat')],['Извещатель пожарный ручной',Math.round(num(SE.apsMcp))]].filter(x=>x[1]>0);
+  if(!L.length) return toast('Нечего переносить',1);
+  SE.spec.items=SE.spec.items.filter(i=>!i.aps); L.forEach(([name,qty])=>SE.spec.items.push({name,qty,unit:'шт',kind:'detector',sys:'ops',aps:1}));
+  smSave(); render(); toast('Извещатели добавлены в спецификацию. Нажмите «Рассчитать смету».'); }
+function apsPanel(e,ro){ const R=e.apsRooms||[], C=R.map(apsRoom), tot=C.reduce((a,c)=>a+c.n,0), dis=ro?'disabled':'';
+  const inp=(i,k,v,w)=>`<input class="num" style="width:${w}px" value="${esc(v??'')}" ${dis} onchange="apsSet(${i},'${k}',this.value)">`;
+  const sel=(i,k,v,o)=>`<select style="min-width:105px" ${dis} onchange="apsSet(${i},'${k}',this.value)">${o.map(([a,b])=>`<option value="${a}" ${v===a?'selected':''}>${b}</option>`).join('')}</select>`;
+  const dup=R.length&&e.spec.items.some(i=>!i.aps&&/извещател/i.test(i.name));
+  return `<details class="card" ${APSOPEN?'open':''} ontoggle="APSOPEN=this.open"><summary><b>🔥 Расчёт пожарной сигнализации по ${APS.src}</b></summary>
+   <p class="hint">Количество точечных извещателей по помещениям (таблицы 7 и 9, не менее двух на помещение — п. 273). Это предварительный расчёт: расстановку проверьте по плану. <a href="${APS.url}" target="_blank" rel="noopener">Текст нормы на lex.uz</a></p>
+   <div class="tw"><table class="lines"><thead><tr><th>Помещение</th><th>Длина, м</th><th>Ширина, м</th><th>или площадь, м²</th><th>Высота, м</th><th>Извещатель</th><th>Потолок</th><th title="п. 275: площадь не больше нормы на один извещатель и обеспечен контроль его исправности">Можно один</th><th class="n">Шт</th><th></th></tr></thead><tbody>
+   ${R.map((r,i)=>`<tr><td><input value="${esc(r.name)}" ${dis} onchange="apsSet(${i},'name',this.value)"></td><td>${inp(i,'len',r.len,70)}</td><td>${inp(i,'wid',r.wid,70)}</td><td>${inp(i,'area',r.area,80)}</td><td>${inp(i,'h',r.h,60)}</td>
+     <td>${sel(i,'type',r.type,[['smoke','дымовой'],['heat','тепловой']])}</td><td>${sel(i,'ceil',r.ceil,[['flat','гладкий'],['b25','балки 0,08–0,4 м'],['b40','балки > 0,4 м, шаг < 0,75 м']])}</td>
+     <td style="text-align:center"><input type="checkbox" ${r.one?'checked':''} ${dis} onchange="apsSet(${i},'one',this.checked)"></td><td class="n">${C[i].err?`<span class="mut" title="${esc(C[i].err)}">⚠ ${esc(C[i].err)}</span>`:`<b>${C[i].n}</b>${C[i].prelim?' <span class="mut" title="только по площади: в коридорах и узких помещениях может не хватить">≈</span>':''}`}</td>
+     <td>${ro?'':`<button class="sm del" onclick="SE.apsRooms.splice(${i},1);smSave();render()">✕</button>`}</td></tr>`).join('')||'<tr><td colspan="10" class="mut">Добавьте помещения</td></tr>'}</tbody></table></div>
+   <div class="bar">${ro?'':'<button onclick="apsAdd()">+ Помещение</button>'}<label class="f">Ручные извещатели, шт<input class="num" style="width:80px" value="${esc(e.apsMcp||'')}" ${dis} onchange="SE.apsMcp=num(this.value);smSave()"></label>
+     <span class="mut">у выходов и на лестничных площадках, не дальше 50 м друг от друга, высота 1,5 м (пп. 306–307)</span><span class="sp"></span><span>Точечных: <b>${tot}</b></span>${ro?'':'<button class="pri" onclick="apsApply()">В спецификацию →</button>'}</div>
+   ${dup?'<div class="warnbox">В спецификации уже есть извещатели из проекта — проверьте, чтобы они не посчитались дважды.</div>':''}
+   <p class="hint">Балки выше 0,4 м с отсеками от 0,75 м: вводите каждый отсек отдельным помещением (п. 280). Монтаж и обслуживание пожарной сигнализации — лицензируемая деятельность МЧС (ЗРУ-1099).</p></details>`; }
 function smAbcSecs(e){ return smSysList(e).filter(Boolean); }
 function smAbcPanel(e,ro){ if(ro) return ''; const secs=smAbcSecs(e); if(!SMABC.sec||(!secs.includes(SMABC.sec)&&!SMABC.sec.startsWith('p:'))) SMABC.sec=secs[0]||'p:Раздел 1';
   const n=SMABC.code&&normGet(SMABC.code), L=SMABC.q&&!n?normSearch(SMABC.q,8):[];
