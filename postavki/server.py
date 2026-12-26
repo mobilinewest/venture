@@ -1227,9 +1227,9 @@ def pdf_pages(body):
                 page = doc[n - 1]
                 w, h = page.get_size()                              # с учётом поворота страницы
                 side = 4600 if want else 260
-                img = page.render(scale=side / max(w, h, 1), grayscale=True).to_pil()
+                img = page.render(scale=side / max(w, h, 1), grayscale=not want).to_pil()   # листы — в цвете проекта
                 buf = io.BytesIO()
-                img.convert("L").save(buf, "JPEG", quality=62 if want else 55)
+                img.convert("RGB" if want else "L").save(buf, "JPEG", quality=60 if want else 55)
                 text = "" if want else page.get_textpage().get_text_bounded()[:600]
                 out.append({"page": n, "w": img.width, "h": img.height, "text": text,
                             "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})

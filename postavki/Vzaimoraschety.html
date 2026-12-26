@@ -4540,9 +4540,25 @@ async function drwLoad(f){ if(!f.bg||DRIMG[f.bg]) return; const r=await fetch('a
   DRIMG[f.bg]=await new Promise((ok,no)=>{ const x=new FileReader(); x.onload=()=>ok(x.result); x.onerror=no; x.readAsDataURL(b); }); }
 /* вид линии: шлейфом идут извещатели, оповещатели и кнопки вызова; считыватели, замки и кнопки — к контроллеру */
 const DRW_LOOP = new Set(['detector','speaker','callbtn']), DRW_TOCTL = new Set(['reader','lock','button']);
-/* позиции точек по порядку: К1, К2… сквозь все этажи */
-function drwLabels(){ const byId=new Map(SE.spec.items.map(i=>[i.iid,i])), n={}, out=new Map();
-  SE.plan.floors.forEach(f=>f.pts.forEach(p=>{ const i=byId.get(p.iid); if(!i) return; const k=DRW_P[i.kind]||'О'; n[k]=(n[k]||0)+1; out.set(p.id,{label:k+n[k],item:i,sys:drwSys(i)}); })); return out; }
+/* условные знаки как в проекте: розетки — квадрат (ЛВС красный, очередь и киоск сиреневый, телефон «Т»), камеры — значок с сектором обзора */
+function drwType(i){ const n=String(i.name).toLowerCase();
+  if(i.kind==='outlet'||i.kind==='phone') return /телефон|\(т\)|(^|[^а-я])кт([^а-я]|$)/.test(n)?'tel':/очеред|киоск/.test(n)?'queue':i.kind==='outlet'?'lan':'o';
+  if(i.kind==='camera'||i.kind==='ptz') return /наружн|уличн/.test(n)?'camo':'cam';
+  return 'o'; }
+const DRW_T = {tel:{p:'КТ',c:'#d63ad6',h:0.8,n:'Телефонная розетка (Т)'}, queue:{p:'КМ',c:'#d63ad6',h:2,n:'Информационная розетка (электронная очередь и инфокиоск)'},
+  lan:{p:'КМ',c:'#e0261b',h:0.8,n:'Информационная розетка (ЛВС)'}, cam:{p:'ВН',c:'#111111',h:2.5,n:'Сетевая видеокамера внутренняя'}, camo:{p:'ВН',c:'#111111',h:2.5,n:'Сетевая видеокамера наружная'}};
+const DRW_WIRE = {utp:'#1414d2', kspv:'#15803d', shvvp:'#ea7a0c'};
+const drwH = i => i.h!==undefined&&i.h!==''?num(i.h):DRW_T[drwType(i)]?.h;
+function drwSym(t,x,y,R,c,rot,noSec){
+  const q=(k,extra='')=>`<rect x="${x-R*k}" y="${y-R*k}" width="${R*2*k}" height="${R*2*k}" fill="#fff" stroke="${c}" stroke-width="${R/4}"/>${extra}`;
+  if(t==='lan'||t==='queue') return q(.85,`<circle cx="${x}" cy="${y}" r="${R/4}" fill="${c}"/>`);
+  if(t==='tel') return q(.85,`<text x="${x}" y="${y+R*.45}" font-size="${R*1.25}" text-anchor="middle" fill="${c}" font-family="serif">T</text>`);
+  const sec=[-35,35].map(a=>{ const r=(rot+a)*Math.PI/180; return [x+Math.cos(r)*R*7, y+Math.sin(r)*R*7]; });
+  return `${noSec?'':`<path d="M${x},${y}L${sec[0]}A${R*7},${R*7} 0 0 1 ${sec[1]}Z" fill="#1414d2" fill-opacity=".05" stroke="#1414d2" stroke-width="${R/10}"/>`}<g transform="rotate(${num(rot)} ${x} ${y})" fill="#fff" stroke="#111" stroke-width="${R/6}">
+    ${t==='camo'?`<path d="M${x-R*1.6},${y-R*.95}H${x+R*.5}V${y+R*.95}H${x-R*1.6}" fill="none"/>`:''}<rect x="${x-R*1.3}" y="${y-R*.6}" width="${R*1.6}" height="${R*1.2}"/><path d="M${x+R*.3},${y}L${x+R*1.2},${y-R*.65}V${y+R*.65}Z"/></g>`; }
+/* позиции точек по порядку: КМ1, КМ2… (на каждом этаже заново или сквозь все) */
+function drwLabels(){ const byId=new Map(SE.spec.items.map(i=>[i.iid,i])), out=new Map(); let n={};
+  SE.plan.floors.forEach(f=>{ if(SE.plan.num!=='all') n={}; f.pts.forEach(p=>{ const i=byId.get(p.iid); if(!i) return; const t=drwType(i), k=DRW_T[t]?.p||DRW_P[i.kind]||'О'; n[k]=(n[k]||0)+1; out.set(p.id,{label:k+n[k],item:i,sys:drwSys(i),type:t}); }); }); return out; }
 /* трасса точки: перпендикуляром на магистраль и по ней к шкафу; без магистрали — прямым углом */
 function drwRoute(f,p){ const i=SE.spec.items.find(x=>x.iid===p.iid);
   if(i&&DRW_TOCTL.has(i.kind)){ const C=f.pts.filter(q=>SE.spec.items.find(x=>x.iid===q.iid)?.kind==='controller').sort((a,b)=>Math.abs(a.x-p.x)+Math.abs(a.y-p.y)-Math.abs(b.x-p.x)-Math.abs(b.y-p.y))[0]; if(C) return [[p.x,p.y],[C.x,p.y],[C.x,C.y]]; }
@@ -4550,6 +4566,10 @@ function drwRoute(f,p){ const i=SE.spec.items.find(x=>x.iid===p.iid);
   if(T.length<2) return [[p.x,p.y],[f.hub.x,p.y],[f.hub.x,f.hub.y]];
   let best=null; for(let k=1;k<T.length;k++){ const [ax,ay]=T[k-1], [bx,by]=T[k], dx=bx-ax, dy=by-ay, u=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1))), x=ax+dx*u, y=ay+dy*u, d=Math.hypot(p.x-x,p.y-y); if(!best||d<best.d) best={d,k,x,y}; }
   return [[p.x,p.y],[best.x,best.y],...T.slice(0,best.k).reverse()]; }
+/* подпись кабеля: категория берётся из проекта, прокладка — как в проекте, можно поправить */
+const drwCat = () => SE.plan.cat||([...SE.spec.items,...SE.spec.cables].some(i=>/cat\.?\s?6\s?[aа]/i.test(i.name))?'UTP cat. 6A':[...SE.spec.items,...SE.spec.cables].some(i=>/cat\.?\s?6/i.test(i.name))?'UTP cat. 6':'UTP cat. 5e');
+const drwLay = () => SE.plan.lay??'в гоф. Ф25 по потолку';
+const drwWireName = k => k==='utp'?drwCat():CABLE[k]?.n||SMM[SMCAB[k]]?.n||k;
 const drwPathLen = a => a.reduce((s,q,k)=>k?s+Math.hypot(q[0]-a[k-1][0],q[1]-a[k-1][1]):0,0);
 /* строки кабельного журнала: длина есть, только если на этаже задан масштаб */
 function drwCables(){ const L=drwLabels(), out=[];
@@ -4557,28 +4577,63 @@ function drwCables(){ const L=drwLabels(), out=[];
     const loop=DRW_LOOP.has(d.item.kind), lines=d.item.kind==='outlet'?Math.max(1,num(d.item.ports)||1):1;
     const len=!loop&&f.scale?Math.ceil(drwPathLen(r)*f.scale+num(SE.plan.drop??3)+(f.hubKind==='riser'?num(f.riser):0)):0;
     for(let k=1;k<=lines;k++) out.push({floor:f.name,label:d.label+(lines>1?'.'+k:''),sys:d.sys,cable:c,len,loop}); })); return out; }
-function drwSVG(f,o={}){ const L=drwLabels(), R=Math.max(f.w,f.h)/95*(num(SE.plan.size)||1), show=s=>!o.sys||o.sys===s;
-  const src=drwSrc(f); let s=/^data:image\//.test(src)?`<image href="${esc(src)}" x="0" y="0" width="${num(f.w)}" height="${num(f.h)}" opacity="${o.fade??.45}" preserveAspectRatio="none"/>`:`<rect width="${num(f.w)}" height="${num(f.h)}" fill="#fff" stroke="#ccc"/>`;
+function drwSVG(f,o={}){ const L=drwLabels(), R=Math.max(f.w,f.h)/160*(num(SE.plan.size)||1), show=s=>!o.sys||o.sys===s, ours=f.mode!=='orig';
+  const src=drwSrc(f); let s=/^data:image\//.test(src)?`<image href="${esc(src)}" x="0" y="0" width="${num(f.w)}" height="${num(f.h)}" preserveAspectRatio="none"${ours?` opacity="${o.fade??.45}" style="filter:grayscale(1)"`:''}/>`:`<rect width="${num(f.w)}" height="${num(f.h)}" fill="#fff" stroke="#ccc"/>`;
   (f.cov||[]).forEach((c,k)=>s+=`<rect data-cov="${k}" x="${num(c.x)}" y="${num(c.y)}" width="${num(c.w)}" height="${num(c.h)}" fill="#fff"${o.edit?` stroke="#bbb" stroke-dasharray="${R/2}" stroke-width="${R/12}"`:''}/>`);
-  if(f.hub&&(f.trunk||[]).length) s+=`<polyline points="${[f.hub,...f.trunk.map(q=>({x:q[0],y:q[1]}))].map(q=>num(q.x)+','+num(q.y)).join(' ')}" fill="none" stroke="#475569" stroke-width="${R/3}" stroke-opacity=".35" stroke-linecap="round" stroke-linejoin="round"/>`;
-  f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)||!SMK[d.item.kind]?.line) return; const r=drwRoute(f,p); if(r) s+=`<polyline class="drwr" points="${r.map(q=>num(q[0])+','+num(q[1])).join(' ')}" fill="none" stroke="${DRW_C[d.sys]}" stroke-width="${R/5}" stroke-dasharray="${R/2} ${R/4}"/>`; });
-  if(f.hub) s+=`<g data-hub="1"><rect x="${num(f.hub.x)-R}" y="${num(f.hub.y)-R}" width="${R*2}" height="${R*2}" fill="#111"/><text x="${num(f.hub.x)}" y="${num(f.hub.y)+R*.35}" font-size="${R}" text-anchor="middle" fill="#fff" font-weight="700" font-family="Arial">${f.hubKind==='riser'?'СТ':'ШК'}</text></g>`;
-  f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)) return; const c=DRW_C[d.sys];
-    s+=`<g data-pt="${esc(p.id)}"><circle cx="${num(p.x)}" cy="${num(p.y)}" r="${R}" fill="#fff" stroke="${c}" stroke-width="${R/5}"/><text x="${num(p.x)}" y="${num(p.y)+R*.32}" font-size="${R*(d.label.length>3?.68:.9)}" text-anchor="middle" fill="${c}" font-weight="700" font-family="Arial">${d.label}</text></g>`; });
+  if(!ours){ if(o.tmp) s+=o.tmp; return s; }                                   // «как в проекте»: поверх листа ничего не рисуется
+  const txt=(x,y,t,c='#111',k=1,a='start')=>`<text x="${x}" y="${y}" font-size="${R*k}" fill="${c}" text-anchor="${a}" font-style="italic" font-family="Arial" stroke="#fff" stroke-width="${R/5}" paint-order="stroke">${esc(t)}</text>`;
+  if(f.hub&&(f.trunk||[]).length){ const pts=[f.hub,...f.trunk.map(q=>({x:q[0],y:q[1]}))].map(q=>num(q.x)+','+num(q.y)).join(' '), line=(w,c,dash='')=>`<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="${w}"${dash?` stroke-dasharray="${dash}"`:''} stroke-linejoin="miter"/>`;
+    s+=line(R*1.3,'#57e03a')+line(R*.9,'#fff')+line(R*.9,'#57e03a',`${R*.18} ${R*.45}`);
+    const a=f.hub, b=f.trunk[f.trunk.length-1]; s+=txt((num(a.x)+b[0])/2,(num(a.y)+b[1])/2+R*2,SE.plan.tray??'Лоток проволочный 100х50','#111',1,'middle'); }
+  // трассы и подписи: у общего отвода от лотка — сколько кабелей в нём идёт
+  const tap={};
+  f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)) return; const c=SMK[d.item.kind]?.line; if(!c) return; const r=drwRoute(f,p); if(!r) return;
+    s+=`<polyline class="drwr" points="${r.map(q=>num(q[0])+','+num(q[1])).join(' ')}" fill="none" stroke="${DRW_WIRE[c]||'#475569'}" stroke-width="${R/4}" stroke-linejoin="miter"/>`;
+    const at=r[1]||r[0], key=c+'|'+Math.round(at[0]/(R*2))+'|'+Math.round(at[1]/(R*2)), g=tap[key]||(tap[key]={c,n:0,x:0,y:0,len:-1});
+    g.n+=d.item.kind==='outlet'?Math.max(1,num(d.item.ports)||1):1; const len=Math.hypot(r[0][0]-at[0],r[0][1]-at[1]); if(len>g.len){ g.len=len; g.x=(r[0][0]+at[0])/2; g.y=(r[0][1]+at[1])/2; } });
+  if(SE.plan.notes!==false) Object.values(tap).forEach(g=>{ const x=g.x+R*.4; s+=`<g class="drwn">${txt(x,g.y-R*1.1,(g.n>1?g.n+' ':'')+drwWireName(g.c))}${txt(x,g.y,drwLay())}</g>`; });
+  if(f.hub){ const hx=num(f.hub.x), hy=num(f.hub.y), riser=f.hubKind==='riser'; s+=`<g data-hub="1"><rect x="${hx-R*1.4}" y="${hy-R}" width="${R*2.8}" height="${R*2}" fill="${riser?'#fff':'#e0261b'}" stroke="#e0261b" stroke-width="${R/4}"/>${txt(hx,hy-R*1.4,riser?'Стояк':(f.cab||'ШС'),'#111',1.1,'middle')}</g>`; }
+  f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)) return; const x=num(p.x), y=num(p.y), T=DRW_T[d.type], c=T?.c||DRW_C[d.sys], h=drwH(d.item);
+    const rot=p.rot!==undefined?num(p.rot):Math.round(Math.atan2(f.h/2-y,f.w/2-x)*4/Math.PI)*45;
+    s+=`<g data-pt="${esc(p.id)}">`+(T?drwSym(d.type,x,y,R,c,rot):`<circle cx="${x}" cy="${y}" r="${R}" fill="#fff" stroke="${c}" stroke-width="${R/5}"/><text x="${x}" y="${y+R*.32}" font-size="${R*.7}" text-anchor="middle" fill="${c}" font-weight="700" font-family="Arial">${esc(DRW_P[d.item.kind]||'О')}</text>`)
+      +txt(x+R*1.1,y-R*.8,d.label)+(h?txt(x+R*1.1,y+R*.3,'h='+String(h).replace('.',',')):'')+'</g>'; });
   if(o.tmp) s+=o.tmp;
   return s; }
+/* --- структурная схема: этажи снизу вверх, от каждой группы приборов линии в свой шкаф --- */
+const DRW_SCH = ['tel','queue','lan','cam','camo'];
+function drwSchData(){ if(SE.plan.sch?.length) return SE.plan.sch;
+  const L=drwLabels(), rows=SE.plan.floors.map((f,k)=>{ const r={name:f.name,cab:f.cab||'ШС-1'}; f.pts.forEach(p=>{ const d=L.get(p.id); if(d&&DRW_SCH.includes(d.type)) r[d.type]=(r[d.type]||0)+1; }); return r; });
+  return rows.length?rows:[1,2,3,4,5].map(n=>({name:n+' этаж',cab:n<3?'ШС-1':'ШС-2'})); }
+function drwSchSVG(rows){ const rowH=34, W=980; let y=20; const blocks=[...rows].reverse().map(r=>{ const have=DRW_SCH.filter(t=>num(r[t])>0); const b={r,have,y,h:Math.max(1,have.length)*rowH+30}; y+=b.h; return b; });
+  let s=''; const H=y+10, cabs={}; blocks.forEach(b=>(cabs[b.r.cab]=cabs[b.r.cab]||[]).push(b));
+  Object.values(cabs).forEach((list,k)=>{ const x=470+k*4, top=list[0].y+10, bot=list[list.length-1].y+list[list.length-1].h-14, mid=(top+bot)/2, h=Math.max(70,Math.min(160,bot-top)), total=list.reduce((a,b)=>a+DRW_SCH.reduce((t,v)=>t+num(b.r[v]),0),0);
+    list.forEach(b=>b.have.forEach((t,n)=>{ const ly=b.y+22+n*rowH, q=num(b.r[t]), lx=x-18-n*12, to=Math.max(mid-h/2+8,Math.min(mid+h/2-8,ly));
+      s+=drwSym(t,70,ly,9,DRW_T[t].c,0,true)+`<text x="20" y="${ly+5}" font-size="13" font-style="italic">${DRW_T[t].p}</text><text x="86" y="${ly+16}" font-size="11" font-style="italic">${q} шт</text><polyline points="${t.startsWith('cam')?88:80},${ly} ${lx},${ly} ${lx},${to} ${x},${to}" fill="none" stroke="#111" stroke-width="2"/><text x="190" y="${ly-4}" font-size="13" font-style="italic">${q} ${esc(drwCat())}</text>`; }));
+    s+=`<rect x="${x}" y="${mid-h/2}" width="64" height="${h}" fill="#fff" stroke="#111" stroke-width="2.5"/><text x="${x+32}" y="${mid}" font-size="14" text-anchor="middle" font-style="italic">${esc(list[0].r.cab)}</text><text x="${x+74}" y="${mid-h/2+14}" font-size="12" font-style="italic">Шкаф для связи — ${total} линий</text>`;
+    list.cy=mid; list.x=x; });
+  const C=Object.values(cabs); if(C.length>1){ const vx=600; s+=C.map(l=>`<path d="M${l.x+64},${l.cy+10}H${vx}" stroke="#d63ad6" stroke-width="3" fill="none"/>`).join('')+`<path d="M${vx},${Math.min(...C.map(l=>l.cy))+10}V${Math.max(...C.map(l=>l.cy))+10}" stroke="#d63ad6" stroke-width="3"/><text x="${vx+8}" y="${(C[0].cy+C[C.length-1].cy)/2}" font-size="12" font-style="italic">${esc(SE.plan.backbone??'ВОК-8 в лотке')}</text>`; }
+  blocks.forEach(b=>s+=`<line x1="10" y1="${b.y+b.h-4}" x2="560" y2="${b.y+b.h-4}" stroke="#111"/><text x="12" y="${b.y+b.h-8}" font-size="12" font-style="italic">${esc(b.r.name)}</text>`);
+  const used=DRW_SCH.filter(t=>rows.some(r=>num(r[t])>0)); s+=`<text x="720" y="40" font-size="16" font-style="italic">Условные обозначения</text>`+used.map((t,k)=>drwSym(t,730,70+k*34,9,DRW_T[t].c,0,true)+`<foreignObject x="752" y="${58+k*34}" width="220" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="font:italic 12px Arial">${DRW_T[t].n}</div></foreignObject>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial">${s}</svg>`; }
+function drwSchDlg(){ const rows=SE.plan.sch=drwSchData().map(r=>({...r}));
+  openDlg('Структурная схема: количества по этажам', `<p class="hint">Заполнено по точкам на листах; поправьте числа по проекту. Этажи с одним названием шкафа сходятся в один шкаф.</p><div class="tw"><table><thead><tr><th>Этаж</th><th>Шкаф</th><th>КТ телефон</th><th>КМ очередь</th><th>КМ ЛВС</th><th>Камеры внутр.</th><th>Камеры наруж.</th><th></th></tr></thead><tbody>${rows.map((r,k)=>`<tr><td><input style="width:90px" value="${esc(r.name)}" onchange="SE.plan.sch[${k}].name=this.value"></td><td><input style="width:70px" value="${esc(r.cab)}" onchange="SE.plan.sch[${k}].cab=this.value"></td>${DRW_SCH.map(t=>`<td><input class="num drwsq" style="width:60px" value="${num(r[t])||''}" onchange="SE.plan.sch[${k}].${t}=num(this.value)"></td>`).join('')}<td><button class="sm del" onclick="SE.plan.sch.splice(${k},1);drwSchDlg()">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <button class="sm" onclick="SE.plan.sch.push({name:(SE.plan.sch.length+1)+' этаж',cab:'ШС-1'});drwSchDlg()">+ Этаж</button> <button class="sm" onclick="delete SE.plan.sch;drwSchDlg()">Пересчитать по листам</button>`,
+    `<button onclick="smSave();closeDlg()">Закрыть</button><button class="pri" onclick="drwSchPrint()">Печать схемы</button>`); }
+function drwSchPrint(){ smSave(); if($('#dlg').open) closeDlg(); const e=SE; printHTML('Структурная схема '+e.number, `<style>@page{size:landscape;margin:8mm}body{margin:8px}svg{width:100%;max-height:175mm}h2{font-size:15px}p{font-size:10px}</style><h2>Структурная схема слаботочных сетей — ${esc(e.object||e.title||'')}</h2>${drwSchSVG(drwSchData())}<p>Смета № ${esc(e.number)} от ${fd(e.date)}. Составил: ${esc(S.settings.company||'')}. Схема для монтажа, не заменяет проектную документацию.</p>`); }
 function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===viewArg)); if(!e) return '<h1>Смета не найдена</h1>';
   e.plan=e.plan&&e.plan.floors?e.plan:{floors:[]}; const F=e.plan.floors, ro=!can('kp:edit'); DR.f=Math.min(DR.f,Math.max(0,F.length-1)); const f=F[DR.f];
   const items=drwItems(), dis=ro?'disabled':'';
   const tb=(t,l,h)=>`<button class="sm ${DR.tool===t?'pri':''}" data-tool="${t}" title="${h}" onclick="drwTool('${t}')">${l}</button>`;
   let h=`<h1>Чертёж по смете ${esc(e.number)}</h1><div class="bar" style="flex-wrap:wrap"><button onclick="drwBack()">← К смете</button>
     ${ro?'':`<button class="pri" onclick="$('#drwFile').click()">+ Этаж из файла проекта (PDF, фото)</button><input type="file" id="drwFile" hidden accept=".pdf,.jpg,.jpeg,.png,.webp" onchange="drwAddFile(this.files[0])">
-    <button onclick="drwAddBlank()">+ Пустой лист</button>`}
+    <button onclick="drwAddBlank()">+ Пустой лист</button>`}<button onclick="drwSchDlg()">🗂 Структурная схема</button>
     <span class="sp"></span>${F.length?`<button onclick="drwPrintDlg()">🖨 Печать чертежа</button>`:''}</div>`;
   if(!F.length) return h+`<div class="card"><p>Добавьте по листу на каждый этаж: выберите файл проекта и отметьте нужные страницы планов. Листы других разделов (электрика, отопление и т. п.) просто не добавляйте.</p>
     <p class="hint">Затем расставьте оборудование из сметы, отметьте шкаф и проведите магистраль — трассы к точкам программа построит сама.</p></div>`;
+  const mode=(v,l)=>`<button class="sm ${(f.mode==='orig')===(v==='orig')?'pri':''}" data-mode="${v||'ours'}" ${dis} onclick="drwDo(f=>f.mode='${v}')">${l}</button>`;
+  h+=`<div class="bar"><b>Вид листа:</b>${mode('','Наш чертёж (только наше)')}${mode('orig','Как в проекте')}<span class="mut">${f.mode==='orig'?'Лист проекта в цвете, без добавлений; лишнее закрывается «▭».':'Лист проекта бледно, поверх — только наши знаки и трассы.'}</span></div>`;
   h+=`<div class="bar" style="flex-wrap:wrap">${F.map((x,k)=>`<button class="sm ${k===DR.f?'pri':''}" onclick="DR.f=${k};DR.hist=[];render()">${esc(x.name)}</button>`).join('')}</div>
-  <div class="bar" style="flex-wrap:wrap">${ro?'':tb('sel','✋ Двигать','Перетащите точку или шкаф')+tb('del','✕ Удалить','Щёлкните точку или белую заплатку')+tb('hub','■ Шкаф','Щёлкните, где стоит шкаф')+tb('trunk','〰 Магистраль','Щёлкайте по коридору от шкафа')+tb('cov','▭ Закрыть лишнее','Обведите прямоугольником то, что не нужно')+tb('cal','📏 Масштаб','Два щелчка по размеру на плане')+
+  <div class="bar" style="flex-wrap:wrap">${ro?'':tb('sel','✋ Двигать','Перетащите точку или шкаф')+tb('del','✕ Удалить','Щёлкните точку или белую заплатку')+tb('hub','■ Шкаф','Щёлкните, где стоит шкаф')+tb('trunk','〰 Магистраль','Щёлкайте по коридору от шкафа')+tb('cov','▭ Закрыть лишнее','Обведите прямоугольником то, что не нужно')+tb('cal','📏 Масштаб','Два щелчка по размеру на плане')+tb('rot','↻ Повернуть камеру','Щёлкните камеру')+
     `<button class="sm" onclick="drwUndo()">↶ Отменить</button>${(f.trunk||[]).length?`<button class="sm" onclick="drwDo(f=>f.trunk=[])">Убрать магистраль</button>`:''}`}
     <span class="sp"></span><button class="sm" onclick="drwZoom(1/1.4)">−</button><button class="sm" onclick="drwZoom(1.4)">＋</button></div>
   <div class="bar">${ro?'':`<button class="sm del" onclick="drwDelFloor()">Удалить этот лист</button>`}${f.bg&&!DRIMG[f.bg]?'<span class="mut">Подложка загружается…</span>':''}</div>
@@ -4589,8 +4644,15 @@ function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===v
     <p class="hint">${f.scale?`Масштаб задан — длины трасс считаются.`:'Масштаб не задан (📏) — длины трасс не считаются.'}</p>
     <label class="f">Метка ■ на этом листе<select ${dis} onchange="drwDo(f=>f.hubKind=this.value)"><option value="">Шкаф</option><option value="riser" ${f.hubKind==='riser'?'selected':''}>Стояк (шкаф на другом этаже)</option></select></label>
     ${f.hubKind==='riser'?`<label class="f">Длина по стояку до шкафа, м<input class="num" value="${num(f.riser)||''}" ${dis} onchange="drwDo(f=>f.riser=num(this.value))"></label>`:''}
+    <details class="card" style="padding:8px"><summary>Подписи на чертеже</summary>
+      ${f.hubKind!=='riser'?`<label class="f">Название шкафа<input value="${esc(f.cab||'ШС')}" ${dis} onchange="drwDo(f=>f.cab=this.value.trim())"></label>`:''}
+      <label class="f">Кабель<input value="${esc(drwCat())}" ${dis} onchange="SE.plan.cat=this.value.trim();drwDone()"></label>
+      <label class="f">Прокладка<input value="${esc(drwLay())}" ${dis} onchange="SE.plan.lay=this.value;drwDone()"></label>
+      <label class="f">Лоток<input value="${esc(e.plan.tray??'Лоток проволочный 100х50')}" ${dis} onchange="SE.plan.tray=this.value;drwDone()"></label>
+      <label class="chk"><input type="checkbox" ${e.plan.notes!==false?'checked':''} ${dis} onchange="SE.plan.notes=this.checked;drwDone()"> подписи кабеля</label>
+      <label class="chk"><input type="checkbox" ${e.plan.num==='all'?'checked':''} ${dis} onchange="SE.plan.num=this.checked?'all':'';drwDone()"> номера сквозь все этажи</label></details>
     <b>Оборудование по смете</b><div class="hint">Нажмите позицию и щёлкайте по плану.</div>
-    <div id="drwList">${items.map((i,k)=>{ const n=drwPlaced(i.iid), need=num(i.qty), left=need-n; return `<button class="sm drwi ${DR.item===i.iid&&DR.tool==='add'?'pri':''}" ${dis} style="display:block;width:100%;text-align:left;margin:3px 0;white-space:normal" onclick="drwPick(${k})"><span style="color:${DRW_C[drwSys(i)]}">●</span> ${esc(i.name)}<br><span class="mut">в смете ${fq(need)} · на чертеже ${n}${left>0?` · осталось ${fq(left)}`:left<0?` · лишних ${fq(-left)}`:' · всё'}</span></button>`; }).join('')||'<p class="mut">В спецификации нет оборудования для размещения.</p>'}</div>
+    <div id="drwList">${items.map((i,k)=>{ const n=drwPlaced(i.iid), need=num(i.qty), left=need-n; return `<button class="sm drwi ${DR.item===i.iid&&DR.tool==='add'?'pri':''}" ${dis} style="display:block;width:100%;text-align:left;margin:3px 0;white-space:normal" onclick="drwPick(${k})"><span style="color:${DRW_C[drwSys(i)]}">●</span> ${esc(i.name)}<br><span class="mut">в смете ${fq(need)} · на чертеже ${n}${left>0?` · осталось ${fq(left)}`:left<0?` · лишних ${fq(-left)}`:' · всё'}</span></button>${DRW_T[drwType(i)]?`<div class="mut" style="margin:-2px 0 4px">высота h, м <input class="num" style="width:56px;padding:1px 4px" value="${drwH(i)}" ${dis} onchange="SE.spec.items.find(x=>x.iid===${js(i.iid)}).h=num(this.value);drwDone()"></div>`:''}`; }).join('')||'<p class="mut">В спецификации нет оборудования для размещения.</p>'}</div>
     ${drwLost()?`<div class="warnbox">Точек без позиции в смете: ${drwLost()}. ${ro?'':'<button class="sm" onclick="drwDropLost()">Убрать их</button>'}</div>`:''}
     ${!ro&&Store.mode==='server'&&smAIok()&&drwSrc(f)?`<button class="sm" style="margin-top:8px" onclick="drwAI(this)">🤖 Найти точки на этом листе (помощник)</button><div class="hint">Положение будет приблизительным — проверьте и поправьте.</div>`:''}
     <label class="f" style="margin-top:8px">Размер значков<input type="range" min="0.4" max="2.5" step="0.1" value="${num(e.plan.size)||1}" ${dis} onchange="SE.plan.size=+this.value;smSave();drwRender()"></label>
@@ -4607,7 +4669,7 @@ function drwBack(){ view='smedit'; viewArg=SE.id; render(); }
 function drwRender(){ const sv=$('#drwSvg'); if(sv) sv.innerHTML=drwSVG(drwFloor(),{edit:can('kp:edit'),tmp:DR.tmp}); }
 function drwZoom(k){ DR.zoom=Math.max(1,Math.min(6,DR.zoom*k)); const sv=$('#drwSvg'); if(sv) sv.style.width=DR.zoom*100+'%'; }
 function drwTool(t){ DR.tool=t; DR.item=null; DR.tmp=null; render(); }
-function drwPick(k){ DR.tool='add'; DR.item=drwItems()[k]?.iid; DR.tmp=null; render(); }
+function drwPick(k){ if(drwFloor().mode==='orig') drwFloor().mode=''; DR.tool='add'; DR.item=drwItems()[k]?.iid; DR.tmp=null; render(); }
 function drwKeep(){ DR.hist.push(JSON.stringify(drwFloor(),(k,v)=>k==='src'?undefined:v)); if(DR.hist.length>60) DR.hist.shift(); }
 function drwDone(){ smSave(); render(); }
 function drwDo(fn){ if(!can('kp:edit')) return noRight(); drwKeep(); fn(drwFloor()); drwDone(); }
@@ -4617,7 +4679,8 @@ function drwBind(){ const sv=$('#drwSvg'); if(!sv||!can('kp:edit')) return;
   sv.onpointerdown=e=>{ if(e.button) return; const f=drwFloor(), q=at(e), pt=e.target.closest('[data-pt]')?.dataset.pt, hub=e.target.closest('[data-hub]'), cov=e.target.closest('[data-cov]')?.dataset.cov;
     if(DR.tool==='add'){ const i=SE.spec.items.find(x=>x.iid===DR.item); if(!i) return; if(drwPlaced(i.iid)>=num(i.qty)) return toast('По смете все уже расставлены',1); drwDo(f=>f.pts.push({id:uid(),iid:i.iid,...q})); }
     else if(DR.tool==='del'){ if(pt) drwDo(f=>f.pts=f.pts.filter(p=>p.id!==pt)); else if(hub) drwDo(f=>{ f.hub=null; f.trunk=[]; }); else if(cov!==undefined) drwDo(f=>f.cov.splice(+cov,1)); }
-    else if(DR.tool==='hub') drwDo(f=>f.hub=q);
+    else if(DR.tool==='hub') drwDo(f=>{ f.hub=q; f.mode=''; });
+    else if(DR.tool==='rot'){ if(pt) drwDo(f=>{ const p=f.pts.find(x=>x.id===pt); const now=p.rot!==undefined?p.rot:Math.round(Math.atan2(f.h/2-p.y,f.w/2-p.x)*4/Math.PI)*45; p.rot=(now+45)%360; }); }
     else if(DR.tool==='trunk'){ if(!f.hub) return toast('Сначала поставьте шкаф',1); const T=[[f.hub.x,f.hub.y],...(f.trunk||[])], [lx,ly]=T[T.length-1];
       drwDo(f=>(f.trunk=f.trunk||[]).push(Math.abs(q.x-lx)>Math.abs(q.y-ly)?[q.x,ly]:[lx,q.y])); }
     else if(DR.tool==='cov'){ DR.drag={cov:q}; sv.setPointerCapture(e.pointerId); }
@@ -4646,7 +4709,7 @@ async function drwAddFile(file){ if(!file) return;
     else { const url=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=no; r.readAsDataURL(file); });
       const im=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error('не картинка')); i.src=url; });
       const k=Math.min(1,(Store.mode==='server'?4600:2000)/Math.max(im.width,im.height)), cv=document.createElement('canvas'); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k);
-      const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.filter='grayscale(1)'; c.drawImage(im,0,0,cv.width,cv.height);
+      const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.drawImage(im,0,0,cv.width,cv.height);
       await drwNewFloor({src:cv.toDataURL('image/jpeg',.65),w:cv.width,h:cv.height}); }
   }catch(e){ toast(file.name+': '+e.message,1); } }
 async function drwPages(pages){ const r=await fetch('api/pdfpages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:DR.pdf,pages})}); const j=await r.json().catch(()=>({error:'непонятный ответ сервера'})); if(!r.ok) throw new Error(j.error||'ошибка'); return j; }
@@ -4686,14 +4749,14 @@ function drwPrint(sel){ if($('#dlg').open) closeDlg(); if(SE.plan.floors.some(f=
     const by=new Map(); on.forEach(d=>{ const g=by.get(d.item)||{sys:d.sys,l:[]}; g.l.push(d.label); by.set(d.item,g); });
     const cab=[...new Set(on.map(d=>SMK[d.item.kind]?.line).filter(Boolean))];
     pages.push(`<div class="pg"><div class="hd"><b>${esc(f.name)}${sys?' · '+SMSYS[sys]:''}</b><span>${esc(e.object||e.title||'')}</span></div>
-      <svg viewBox="0 0 ${num(f.w)} ${num(f.h)}" xmlns="http://www.w3.org/2000/svg">${drwSVG(f,{sys,fade:.4})}</svg>
+      <svg viewBox="0 0 ${num(f.w)} ${num(f.h)}" xmlns="http://www.w3.org/2000/svg">${drwSVG(f,{sys,fade:.4})}</svg>${f.mode!=='orig'&&[...by].some(([i])=>DRW_T[drwType(i)])?`<div class="lg"><b>Условные обозначения:</b>${[...new Set([...by.keys()].map(drwType))].filter(t=>DRW_T[t]).map(t=>`<span><svg viewBox="-22 -12 44 24" width="44" height="20">${drwSym(t,0,0,7,DRW_T[t].c,0,true)}</svg>${DRW_T[t].n}</span>`).join('')}</div>`:''}
       <table><tr><th>Обозначения</th><th>Наименование</th><th>Система</th><th>Кол-во</th></tr>${[...by].map(([i,g])=>`<tr><td style="color:${DRW_C[g.sys]}"><b>${g.l.join(', ')}</b></td><td>${esc(i.name)}</td><td>${SMSYS[g.sys]}</td><td class="n">${g.l.length}</td></tr>`).join('')}</table>
-      <p>${cab.length?'Пунктир — предлагаемая трасса кабеля ('+cab.map(k=>esc(CABLE[k]?.n||SMM[SMCAB[k]]?.n||k)).join(', ')+'); уточнить на месте. ':''}■ ${f.hubKind==='riser'?'СТ — стояк':'ШК — шкаф'}.</p>
+      <p>${cab.length&&f.mode!=='orig'?'Трассы предложены программой ('+cab.map(k=>esc(drwWireName(k))).join(', ')+'), уточнить на месте. ':''}■ ${f.hubKind==='riser'?'СТ — стояк':'ШК — шкаф'}.</p>
       <table class="tb"><tr><td>Заказчик: ${esc(c?.name||'—')}</td><td>Смета № ${esc(e.number)} от ${fd(e.date)}</td><td>Составил: ${esc(s.company||'')}</td></tr><tr><td colspan="3">Схема размещения оборудования и прокладки кабеля для монтажа. Не заменяет проектную документацию. Подпись: ______________</td></tr></table></div>`); }); });
   const C=drwCables();
   if(C.length) pages.push(`<div class="pg"><div class="hd"><b>Кабельный журнал</b><span>${esc(e.object||e.title||'')}</span></div><table><tr><th>Лист</th><th>Точка</th><th>Система</th><th>Кабель</th><th>Длина, м</th></tr>${C.filter(x=>!sel||sel==='*'||x.sys===sel).map(x=>`<tr><td>${esc(x.floor)}</td><td>${x.label}</td><td>${SMSYS[x.sys]}</td><td>${esc(CABLE[x.cable]?.n||SMM[SMCAB[x.cable]]?.n||x.cable)}</td><td class="n">${x.loop?'шлейф, порядок обхода уточнить':x.len?fq(x.len):'—'}</td></tr>`).join('')}</table><p>Длины — по чертежу плюс ${fq(num(e.plan.drop??3))} м на подъём и опуск; без запаса. «—»: на листе не задан масштаб.</p></div>`);
   if(!pages.length) return toast('На чертеже пока нет оборудования',1);
-  printHTML('Чертёж по смете '+e.number, `<style>@page{size:landscape;margin:8mm}body{margin:8px}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}.pg svg{display:block;width:100%;max-height:150mm;border:1px solid #444}.hd{display:flex;justify-content:space-between;margin-bottom:4px;font-size:15px}.pg table{margin-top:6px;font-size:10px}.pg th,.pg td{padding:2px 5px}.pg p{font-size:10px;margin:4px 0}</style>`+pages.join('')); }
+  printHTML('Чертёж по смете '+e.number, `<style>@page{size:landscape;margin:8mm}body{margin:8px}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}.pg>svg{display:block;width:100%;max-height:140mm;border:1px solid #444}.lg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:10px;margin-top:4px}.lg span{display:inline-flex;align-items:center;gap:4px}.hd{display:flex;justify-content:space-between;margin-bottom:4px;font-size:15px}.pg table{margin-top:6px;font-size:10px}.pg th,.pg td{padding:2px 5px}.pg p{font-size:10px;margin:4px 0}</style>`+pages.join('')); }
 
 /* ==================== ЧЕРТЕЖИ DXF И PDF БЕЗ ИИ ==================== */
 /* DXF (AutoCAD: Файл → Сохранить как → DXF): считаем условные знаки (блоки) и длину трасс по слоям */

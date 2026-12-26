@@ -15,7 +15,7 @@ const url = process.argv[2];
     S.quotes.push({ id: 'qx', number: 'КП-9', date: d, customerId: c.id, title: 't', status: 'draft', note: 'n', intro: 'i', terms: 't', eq: [{ name: 'Камера', qty: 1, unit: 'шт', price: 10, desc: 'd', img: '' }], works: [{ name: 'Монтаж', qty: 1, unit: 'усл', price: 5 }], opt: [{ name: 'o', qty: 1, unit: 'шт', price: 1 }], plan: blankPlan(), kpis: [{ v: '1', t: 'a' }, { v: '2', t: 'b' }] });
     smNew(); SE.id = 'ex'; SE.number = 'СМ-9'; SE.customerId = c.id; SE.object = 'o'; SE.spec.items = [{ name: 'Камера IP', qty: 2, unit: 'шт', kind: 'camera', sec: 's' }];
     SE.questions = [{ id: 'q1', text: 't', ref: 'ii1', options: [{ label: 'l', qty: 2 }] }, { id: 'q2', text: 't2', done: 1, answer: 'a' }]; SE.notes = ['n']; SE.spec.items[0].iid = 'ii1';
-    SE.plan = { floors: [{ id: 'f1', name: 'n', w: 100, h: 100, src: '', hub: { x: 1, y: 1 }, trunk: [[2, 1]], cov: [{ x: 1, y: 1, w: 9, h: 9 }], scale: 1, pts: [{ id: 'p1', iid: 'ii1', x: 5, y: 5 }] }] };
+    SE.plan = { cat: 'c', lay: 'l', tray: 't', backbone: 'b', sch: [{ name: 'n', cab: 'k', lan: 2, tel: 1 }], floors: [{ id: 'f1', cab: 'k', name: 'n', w: 100, h: 100, src: '', hub: { x: 1, y: 1 }, trunk: [[2, 1]], cov: [{ x: 1, y: 1, w: 9, h: 9 }], scale: 1, pts: [{ id: 'p1', iid: 'ii1', x: 5, y: 5 }] }] };
     SE.reread = { again: true, changed: [{ iid: 'ii1', name: 'n', was: 1, now: 2 }], missing: ['ii1'], added: 1 }; SE.unmerged = [{ name: 'n', qty: 1, unit: 'шт', kind: 'other', sys: 'cctv', source: 's' }]; SE.specPrev = '{}';
     SE.rows = [{ sec: 'work', name: 'Монтаж камеры', unit: 'шт', qty: 1, price: 2, code: 'c1', note: 'n' }, { sec: 'mat', name: 'Кабель', unit: 'м', qty: 3, price: 4 }];
     SE.acts = [{ n: 1, date: d, period: 'p', q: { 0: 1 }, note: 'n' }]; if (!S.estimates.some(e => e.id === 'ex')) S.estimates.push(SE);
@@ -88,7 +88,7 @@ const url = process.argv[2];
       for (const o of [...(q.plan?.devs || []), ...(q.plan?.walls || []), ...(q.plan?.ops || []), ...(q.plan?.labels || [])]) await step('план: выбранный объект', () => { kpOpen(q.id); kpStep = 3; render(); PE.sel = o.id; peDraw(); peSide(); }); }
     await step('смета', () => smOpen('ex'));
     await step('смета печать', () => smPrint()); await step('смета ресурсы', () => smPrintRes()); await step('смета ЛРС', () => smPrintLS());
-    await step('чертёж', () => { view = 'smdrw'; viewArg = SE.id; render(); }); await step('чертёж печать', () => drwPrint(''));
+    await step('чертёж', () => { view = 'smdrw'; viewArg = SE.id; render(); }); await step('чертёж печать', () => drwPrint('')); await step('схема', () => drwSchDlg()); await step('схема печать', () => drwSchPrint());
     await step('смета формы', () => smFormDlg()); await step('смета акты', () => smActsDlg()); await step('смета акт', () => smActEdit(1)); await step('смета акт печать', () => smActPrint(1));
     await step('объектная', () => smObjDlg()); await step('объектная печать', () => smObjPrint());
     for (const x of S.docs) { await step('печать ' + x.type, () => printDoc(x.id)); await step('чек', () => printCheque(x.id)); }

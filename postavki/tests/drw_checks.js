@@ -64,6 +64,19 @@ const { chromium } = require('playwright');
   await page.evaluate(() => Store.save && Store.save()); await page.waitForTimeout(1500);
   await login();
   eq('после перезагрузки всё на месте', await page.evaluate(id => { const p = S.estimates.find(e => e.id === id).plan; return [p.floors.length, p.floors[0].pts.length, p.floors[1].pts.length, !!p.floors[0].bg]; }, id), [2, 2, 1, true]);
+  // вид как в проекте: знаки, высоты, подписи кабеля; «как в проекте» — без добавлений; структурная схема
+  const look = await page.evaluate(id => { smOpen(id); drwOpen(); SE.spec.items = [{ iid: 'l', name: 'Розетка информационная (ЛВС) cat.6A', qty: 117, kind: 'outlet', sys: 'scs' }, { iid: 'q', name: 'Розетка (электронная очередь и инфокиоск)', qty: 45, kind: 'outlet', sys: 'scs' }, { iid: 't', name: 'Розетка КТ (Т) телефонная', qty: 10, kind: 'outlet', sys: 'scs' }, { iid: 'c', name: 'Камера внутренняя', qty: 13, kind: 'camera', sys: 'cctv' }, { iid: 'n', name: 'Камера наружная', qty: 4, kind: 'camera', sys: 'cctv' }];
+    const f = SE.plan.floors[0]; f.mode = ''; f.pts = [{ id: 'a', iid: 'l', x: 900, y: 500 }, { id: 'b', iid: 'q', x: 930, y: 1500 }, { id: 'd', iid: 't', x: 1600, y: 500 }, { id: 'e', iid: 'c', x: 2500, y: 1500 }, { id: 'g', iid: 'n', x: 2900, y: 400 }]; f.hub = { x: 300, y: 1000 }; f.trunk = [[2800, 1000]];
+    const svg = drwSVG(f), lab = [...drwLabels().values()].map(d => d.label); f.mode = 'orig'; const orig = drwSVG(f); f.mode = '';
+    return [lab, ['h=0,8', 'h=2<', 'h=2,5'].every(t => svg.includes(t)), svg.includes('UTP cat. 6A'), svg.includes('Лоток проволочный'), svg.includes('>T</text>'), /data-pt|polyline/.test(orig)]; }, id);
+  eq('обозначения как в проекте', look, [['КМ1', 'КМ2', 'КТ1', 'ВН1', 'ВН2'], true, true, true, true, false]);
+  if (process.argv[4]) { await page.evaluate(() => render()); await page.waitForTimeout(500); await page.locator('#drwWrap').screenshot({ path: process.argv[4] + '_style.png' }); }
+  const sch = await page.evaluate(() => { const by = [[1, 2, 11, 18, 3, 4], [2, 1, 11, 30, 3, 0], [3, 1, 10, 29, 2, 0], [4, 1, 10, 18, 2, 0], [5, 5, 3, 22, 3, 0]];
+    SE.plan.sch = by.map(([n, tel, queue, lan, cam, camo]) => ({ name: n + '-Этаж', cab: n < 3 ? 'ШС-1' : 'ШС-2', tel, queue, lan, cam, camo })); const svg = drwSchSVG(SE.plan.sch);
+    return [SE.plan.sch.map(r => ['tel', 'queue', 'lan', 'cam', 'camo'].reduce((a, t) => a + (r[t] || 0), 0)), svg.includes('83 линий'), svg.includes('106 линий'), svg.includes('ВОК-8')]; });
+  eq('схема по этажам и шкафам', sch, [[38, 45, 42, 31, 33], true, true, true]);
+  { const w = context.waitForEvent('page'); await page.evaluate(() => drwSchPrint()); const d = await w; await d.waitForLoadState();
+    if (process.argv[4]) { await d.setViewportSize({ width: 1100, height: 900 }); await d.screenshot({ path: process.argv[4] + '_schema.png', fullPage: true }); } await d.close(); }
   eq('лист удаляется вместе с картинкой', await page.evaluate(async id => { smOpen(id); drwOpen(); const bg = SE.plan.floors[1].bg; DR.f = 1; render(); drwDelFloor(); await new Promise(r => setTimeout(r, 800)); return [SE.plan.floors.length, (await fetch('api/planimg/' + bg)).status]; }, id), [1, 404]);
   eq('удалили смету — листы убраны', await page.evaluate(async id => { const bg = SE.plan.floors[0].bg; S.estimates = S.estimates.filter(x => x.id !== id); view = 'smeta'; await save(); await new Promise(r => setTimeout(r, 1500)); return (await fetch('api/planimg/' + bg)).status; }, id), 404);
   if (bad.length || errors.length) { console.log([...bad, ...errors].join('\n')); process.exitCode = 1; }
