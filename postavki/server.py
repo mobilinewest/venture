@@ -211,6 +211,7 @@ class Store:
             CREATE TABLE IF NOT EXISTS obj (coll TEXT, id TEXT, json TEXT, rev INTEGER, deleted INTEGER DEFAULT 0, PRIMARY KEY (coll, id));
             CREATE INDEX IF NOT EXISTS obj_rev ON obj(rev);
             CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
+            CREATE TABLE IF NOT EXISTS plan_img (id TEXT PRIMARY KEY, est TEXT, data BLOB, ts REAL);
             CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, login TEXT UNIQUE COLLATE NOCASE, name TEXT, role TEXT,
                 emp_id TEXT, salt TEXT, hash TEXT, active INTEGER DEFAULT 1, created REAL);
             CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT, expires REAL);
@@ -340,6 +341,27 @@ class Store:
             return "delref" in P
         return False
 
+    # листы чертежей лежат отдельно от смет, чтобы каждое сохранение не пересылало картинки
+    def plan_add(self, est, data):
+        with self.lock:
+            used = self.db.execute("SELECT COALESCE(SUM(LENGTH(data)),0) FROM plan_img").fetchone()[0]
+            if used + len(data) > PLAN_QUOTA:
+                return None
+            pid = "pl" + secrets.token_hex(12)
+            self.db.execute("INSERT INTO plan_img (id, est, data, ts) VALUES (?,?,?,?)", (pid, est, data, time.time()))
+            self.db.commit()
+            return pid
+
+    def plan_get(self, pid):
+        with self.lock:
+            r = self.db.execute("SELECT data FROM plan_img WHERE id=?", (pid,)).fetchone()
+            return bytes(r[0]) if r else None
+
+    def plan_del(self, pid):
+        with self.lock:
+            self.db.execute("DELETE FROM plan_img WHERE id=?", (pid,))
+            self.db.commit()
+
     def sync(self, puts, dels, role="admin"):
         fixes, rejected = [], []
         perms = self.perms(role) if role != "admin" else None
@@ -377,6 +399,8 @@ class Store:
                         continue
                     rev += 1
                     self.db.execute("UPDATE obj SET deleted=1, rev=? WHERE coll=? AND id=?", (rev, d["coll"], str(d.get("id"))))
+                    if d["coll"] == "estimates":
+                        self.db.execute("DELETE FROM plan_img WHERE est=?", (str(d.get("id"))[:64],))
             self.db.commit()
             self.cur_rev = rev
         self.notify()
@@ -1131,9 +1155,62 @@ def pdf_norms(body):
 
 AI_TOOL_NAMES = {"rows", "spec", "search_catalog", "find_customers", "debtors", "customer_statement", "supplier_balances", "stock",
                  "find_documents", "sales_report", "list_quotes", "list_services", "create_job", "create_quote", "add_customer",
-                 "add_records", "open_section"}
+                 "add_records", "open_section", "layout"}
 AI_DAILY = 400
 AI_DAY = {}
+
+
+PLAN_MAX, PLAN_QUOTA = 8_000_000, 2_000_000_000
+
+
+def plan_upload(store, body):
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except ValueError:
+        return 400, {"error": "Картинка передана неверно"}
+    if not data.startswith(b"\xff\xd8") or len(data) > PLAN_MAX:
+        return 400, {"error": "Нужна картинка JPEG не больше 8 МБ"}
+    pid = store.plan_add(str(body.get("est") or "")[:64], data)
+    return (200, {"id": pid}) if pid else (400, {"error": "Место для чертежей на сервере закончилось"})
+
+
+PDFIUM_LOCK = threading.Lock()          # PDFium не потокобезопасен
+
+
+def pdf_pages(body):
+    """Страницы PDF картинками — подложка для чертежа по смете. pages не заданы: миниатюры и подписи всех страниц."""
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+        want = [int(n) for n in body.get("pages") or []][:12]
+    except (ValueError, TypeError):
+        return 400, {"error": "Файл передан неверно"}
+    if not 0 < len(data) <= 36_000_000:
+        return 400, {"error": "PDF пустой или больше 36 МБ"}
+    out = []
+    with PDFIUM_LOCK:
+        try:
+            doc = pdfium.PdfDocument(data)
+            total = len(doc)
+            for n in want or range(1, min(total, 60) + 1):
+                if not 1 <= n <= total:
+                    continue
+                page = doc[n - 1]
+                w, h = page.get_size()                              # с учётом поворота страницы
+                side = 4600 if want else 260
+                img = page.render(scale=side / max(w, h, 1), grayscale=True).to_pil()
+                buf = io.BytesIO()
+                img.convert("L").save(buf, "JPEG", quality=62 if want else 55)
+                text = "" if want else page.get_textpage().get_text_bounded()[:600]
+                out.append({"page": n, "w": img.width, "h": img.height, "text": text,
+                            "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+            doc.close()
+        except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
+            return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+    return 200, {"total": total, "pages": out}
 
 
 def ai_request_error(body):
@@ -1183,7 +1260,7 @@ def ai_raw(store, st, system, tools, messages, extra=None, ping=None):
     client = anthropic.Anthropic(api_key=cfg.get("key")) if cfg.get("key") else anthropic.Anthropic()
     try:
         # чтение проекта: внимательнее и с большим запасом ответа, иначе в крупном проекте позиции теряются
-        deep = [t.get("name") for t in tools] == ["spec"]
+        deep = [t.get("name") for t in tools] in (["spec"], ["layout"])
         params = dict(
             model=st["model"],
             max_tokens=64000 if deep else 16000,
@@ -2057,6 +2134,11 @@ def make_handler(store):
                 ev = int(g("ev") or 0)
                 return self.send(200, {"ev": store.chat_ver, "msgs": store.chat_list(me["id"], int(g("after") or 0), room, int(g("before") or 0) or None, min(500, int(g("limit") or 200))),
                                        "dels": [i for v, i in store.chat_dels if v > ev] if ev else []})
+            if u.path.startswith("/api/planimg/"):
+                if not store.perms(me["role"]) & {"view:kp", "kp:edit", "kp:del"}:
+                    return self.send(403, {"error": "Нет доступа"})
+                data = store.plan_get(u.path.rsplit("/", 1)[1])
+                return self.send(200, data, "image/jpeg") if data else self.send(404, {"error": "Нет такого листа"})
             if u.path.startswith("/api/chat/file/"):
                 fid = u.path.rsplit("/", 1)[1]
                 r = store.chat_file(fid) if re.fullmatch(r"[0-9a-f]{32}", fid) else None
@@ -2183,6 +2265,17 @@ def make_handler(store):
                 return None
             if path == "/api/pdfnorms":                   # официальный сборник ШНК в PDF → нормы
                 return self.send(*pdf_norms(body))
+            if path in ("/api/planimg", "/api/planimg/del"):
+                if "kp:edit" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
+                if path == "/api/planimg":
+                    return self.send(*plan_upload(store, body))
+                store.plan_del(str(body.get("id") or ""))
+                return self.send(200, {"ok": True})
+            if path == "/api/pdfpages":
+                if "kp:edit" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
+                return self.send(*pdf_pages(body))
             if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
                 return self.send(*pdf_text(body))
             if path in ("/api/tg/link", "/api/passkey/reg/begin") and store.session_age(self.token()) > 900:

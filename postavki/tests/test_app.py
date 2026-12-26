@@ -2,6 +2,7 @@
 import json
 import pathlib
 import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -57,16 +58,44 @@ class App(unittest.TestCase):
         self.call("api/prices/forget", {"src": "Вручную: Darian"}, self.cookie)
         self.assertNotIn("DS-TEST-777", self.call("katalog.js", cookie=self.cookie).read().decode())
 
-    def node_check(self, script):
+    def node_check(self, script, *args):
         node = shutil.which("node")
         if not node or subprocess.run([node, "-e", "require.resolve('playwright')"], capture_output=True).returncode:
             self.skipTest("нет node/playwright")
-        r = subprocess.run([node, str(HERE / script), self.url], capture_output=True, text=True, timeout=600)
+        r = subprocess.run([node, str(HERE / script), self.url, *args], capture_output=True, text=True, timeout=600)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_roles_in_browser(self):
         """Под каждой ролью открываются все экраны; урезанные данные не теряются при сохранении."""
         self.node_check("roles_checks.js")
+
+    def test_floor_drawing(self):
+        """Чертёж по этажам: страницы PDF (в т.ч. повёрнутая), точки, магистраль, трассы, печать, помощник."""
+        try:
+            import pypdfium2  # noqa: F401
+            from PIL import Image, ImageDraw
+        except ImportError:
+            self.skipTest("нет pypdfium2/pillow")
+        with tempfile.TemporaryDirectory() as d:
+            pages = []
+            for n in (1, 2):
+                im = Image.new("RGB", (1190, 842), "white")
+                g = ImageDraw.Draw(im)
+                g.rectangle((100, 100, 1090, 740), outline="black", width=4)
+                g.text((120, 120), f"floor {n}", fill="black")
+                for x in range(110, 1080, 9):                    # густой чертёж: тяжёлая картинка
+                    for y in range(140, 730, 11):
+                        g.text((x, y), chr(65 + (x * y) % 26), fill="black")
+                pages.append(im)
+            pdf = os.path.join(d, "plan.pdf")
+            pages[0].save(pdf, save_all=True, append_images=pages[1:])
+            import pypdfium2 as pdfium
+            doc = pdfium.PdfDocument(pdf)
+            doc[1].set_rotation(90)
+            turned = os.path.join(d, "plan2.pdf")
+            doc.save(turned)
+            doc.close()
+            self.node_check("drw_checks.js", turned, *filter(None, [os.environ.get("SHOT")]))
 
     def test_reading_project_and_questions(self):
         """Ответ помощника: без потерь и повторов, вопросы решаются в смете."""

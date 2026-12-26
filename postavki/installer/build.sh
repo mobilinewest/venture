@@ -10,10 +10,11 @@ VERSION="${VERSION:-$(date +%Y.%-m.%-d)}"
 mkdir -p build/wheels dist
 if ! ls build/wheels/cffi-*cp314*.whl >/dev/null 2>&1; then
   for v in 3.10 3.11 3.12 3.13 3.14; do
-    python3 -m pip download -q anthropic openpyxl pillow cryptography pypdf --platform win_amd64 --python-version "$v" --only-binary=:all: -d build/wheels
+    python3 -m pip download -q anthropic openpyxl pillow cryptography pypdf pypdfium2 --platform win_amd64 --python-version "$v" --only-binary=:all: -d build/wheels
   done
 fi
 ls build/wheels/pypdf-*.whl >/dev/null 2>&1 || python3 -m pip download -q pypdf --no-deps -d build/wheels
+ls build/wheels/pypdfium2-*win_amd64.whl >/dev/null 2>&1 || python3 -m pip download -q pypdfium2 --no-deps --platform win_amd64 --only-binary=:all: -d build/wheels
 # Защищённая копия программы (сжатие и запутывание скриптов) — build/app
 [ -d build/node/node_modules/terser ] || (mkdir -p build/node && cd build/node && npm install --silent --no-audit --no-fund terser@5.36.0)
 node protect.js
