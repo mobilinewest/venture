@@ -31,6 +31,7 @@ from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import netsec  # noqa: E402  (HTTPS, имя uchet.local, вход по Face ID)
+import tg_prices  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
@@ -83,7 +84,7 @@ SET_FIELDS = {
     "set:company": {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
-    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
+    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "priceChannels", "priceTgAuto", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
     "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "smCoef", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
@@ -705,6 +706,51 @@ def prices_loop(store):
                 rebuild_catalog(store)
         except Exception as e:  # noqa: BLE001
             log("prices_loop:", e)
+
+
+# ======================= Цены из Telegram-каналов =======================
+PRICE_LOCK = threading.Lock()
+
+
+def tg_prices_save(store, data):
+    store.set_meta("tgprices", data)
+    store.kat_ver = int(time.time())
+    store.notify()
+
+
+def update_tg_prices(store):
+    """Читает открытые каналы поставщиков. Возвращает текст ошибки, только если не открылся ни один."""
+    if not PRICE_LOCK.acquire(blocking=False):
+        return "Обновление уже идёт"
+    try:
+        chs = tg_prices.channel_names(store.settings().get("priceChannels"))
+        data = tg_prices.update(store.meta("tgprices", {}), chs)
+        tg_prices_save(store, data)
+        bad = [f"{c}: {v.get('error')}" for c, v in data["channels"].items() if not v.get("ok")]
+        log("Цены из Telegram:", len(data["items"]), "позиций;", "; ".join(bad) or "все каналы открылись")
+        return "; ".join(bad) if len(bad) == len(chs) else None
+    finally:
+        PRICE_LOCK.release()
+
+
+def tg_prices_loop(store):
+    time.sleep(30)
+    while True:
+        try:
+            if store.settings().get("priceTgAuto") is not False:
+                update_tg_prices(store)
+        except Exception as e:  # noqa: BLE001
+            log("tg_prices_loop:", e)
+        time.sleep(6 * 3600)
+
+
+def tg_prices_status(store):
+    d = store.meta("tgprices", {}) or {}
+    src = {}
+    for r in d.get("items", []):
+        src[r["src"]] = src.get(r["src"], 0) + 1
+    return {"at": d.get("at"), "channels": d.get("channels", {}), "sources": src,
+            "list": tg_prices.channel_names(store.settings().get("priceChannels"))}
 
 
 # ======================= Чат-помощник (Claude) =======================
@@ -1608,8 +1654,10 @@ def make_handler(store):
                 return self.send(200, HTML.read_bytes(), "text/html; charset=utf-8")
             if u.path == "/katalog.js":
                 f = HTML.parent / "katalog.js"
-                if f.exists():
-                    return self.send(200, f.read_bytes(), "application/javascript; charset=utf-8")
+                base = f.read_bytes() if f.exists() else b"window.KATALOG=null;"
+                extra = tg_prices.katalog_patch(store.meta("tgprices", {})).encode("utf-8")
+                if f.exists() or extra:
+                    return self.send(200, base + extra, "application/javascript; charset=utf-8")
                 return self.send(404, b"", "application/javascript")
             if u.path == "/api/ping":
                 return self.send(200, {"ok": True, "auth": True})
@@ -1687,6 +1735,8 @@ def make_handler(store):
                 return self.send(200, tg_status(store, me))
             if u.path == "/api/ai/status":
                 return self.send(200, ai_status(store))
+            if u.path == "/api/prices/status" and me:
+                return self.send(200, tg_prices_status(store))
             if u.path == "/api/status":
                 if "set:server" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
@@ -1820,6 +1870,25 @@ def make_handler(store):
                     return self.send(403, {"error": "Права меняет только администратор"})
                 err = store.save_roles(body.get("roles"))
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True, "roles": store.roles()})
+            if path in ("/api/prices/telegram", "/api/prices/manual", "/api/prices/forget"):
+                if "set:server" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав: цены обновляет администратор"})
+                if path == "/api/prices/telegram":
+                    err = update_tg_prices(store)
+                    return self.send(400 if err else 200, {"error": err} if err else {"ok": True, **tg_prices_status(store)})
+                with PRICE_LOCK:
+                    if path == "/api/prices/manual":
+                        data, n = tg_prices.add_manual(store.meta("tgprices", {}), body.get("source"), str(body.get("text") or "")[:200_000])
+                        if not n:
+                            return self.send(400, {"error": "Не нашлось строк с ценой. Пишите так: DS-2CD1043G0-I 35$"})
+                    else:
+                        data = store.meta("tgprices", {}) or {}
+                        keep = [r for r in data.get("items", []) if r["src"] != body.get("src")]
+                        n = len(data.get("items", [])) - len(keep)
+                        data = {**data, "items": keep}
+                    tg_prices_save(store, data)
+                log("Цены вручную:", path.rsplit("/", 1)[-1], n, "от", me["login"])
+                return self.send(200, {"ok": True, "count": n, **tg_prices_status(store)})
             if path in ("/api/backup/now", "/api/catalog/rebuild", "/api/rates/update", "/api/ai/config", "/api/dir/check"):
                 if "set:server" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
@@ -1987,7 +2056,7 @@ def main():
     global CHAT_DIR
     CHAT_DIR = Path(a.db).resolve().parent / "chat_files"   # файлы чата — рядом с базой
     store = Store(a.db)
-    for fn in (backup_loop, rates_loop, prices_loop, tg_loop):
+    for fn in (backup_loop, rates_loop, prices_loop, tg_loop, tg_prices_loop):
         threading.Thread(target=fn, args=(store,), daemon=True).start()
     threading.Thread(target=discovery_loop, args=(a.port,), daemon=True).start()
     global CERT_DIR, HTTP_PORT, HTTPS_PORT

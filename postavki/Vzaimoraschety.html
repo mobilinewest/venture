@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2027.01.08', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.09', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -314,7 +314,7 @@ const Store = {
       const resp=await fetch('api/changes?since='+this.rev+'&wait='+wait,{cache:'no-store'}); if(resp.status===401){ authLost(); return false; }
       if(!resp.ok) return false;
       const r=await resp.json();
-      if(r.kat && this.kat && r.kat!==this.kat) katReload(); if(r.kat) this.kat=r.kat;
+      if(r.kat!==undefined){ if(this.kat!==undefined && r.kat!==this.kat){ priceSt=null; katReload(); } this.kat=r.kat; }
       if(r.uv!==undefined){ if(this.uv!==undefined && r.uv!==this.uv){ refreshMe(); if(Chat.on) Chat.loadUsers(); } this.uv=r.uv; }
       if(r.chat!==undefined){ if(this.chatv!==undefined && r.chat!==this.chatv) Chat.pull(); this.chatv=r.chat; }
       if(!r.puts.length && !r.dels.length){ this.rev=r.rev; return true; }
@@ -2048,7 +2048,7 @@ function vCatalog(){
   const info = K ? `<div class="infobox">Каталог от ${esc(K.date)}: ${K.items.length} позиций (${Object.values(K.src).map(s=>esc(s.n)+' — '+s.cnt).join(', ')}), ${K.imgs.length} фото. «Наша цена» — цена с НДС из прайса (или USD × курс) плюс ваша наценка.</div>
    <div class="grid" style="max-width:720px"><label class="f">Курс USD, ${esc(st.currency||'сум')}<input class="num" ${canSet()?'':'disabled'} value="${catRate()}" onchange="S.settings.catRate=num(this.value);save();catRefresh()"></label>
    <label class="f">Наценка, %<input class="num" ${canSet()?'':'disabled'} value="${num(st.catMarkup)}" onchange="S.settings.catMarkup=num(this.value);save();catRefresh()"></label></div>` : '';
-  return `<h1>Каталог товаров и услуг</h1>${catTabs()}${info}${Q?`<div class="hint" style="margin-bottom:8px">Кнопка «+ В КП» добавляет позицию в открытое предложение № ${esc(Q.number)} (${esc(kpCusName(Q)||Q.title)}).</div>`:''}<div class="bar">${canRef('items')?'<button onclick="priceUpdate()">↻ Обновить цены номенклатуры из прайсов</button>':''}${Store.mode==='server'&&can('set:server')?'<button onclick="priceUpload()">⬆ Загрузить новый прайс-лист (Excel)…</button>':''}<span class="hint">${S.suppliers.filter(s=>s.priceSrc).map(s=>esc(s.name)+' → '+esc(s.priceSrc)).join(' · ')||'Привяжите поставщиков к прайсам: Поставщики → ✏️ → «Прайс-лист в каталоге».'}</span></div><div id="catWrap">${catBox('page')}</div>
+  return `<h1>Каталог товаров и услуг</h1>${catTabs()}${info}${priceBox()}${Q?`<div class="hint" style="margin-bottom:8px">Кнопка «+ В КП» добавляет позицию в открытое предложение № ${esc(Q.number)} (${esc(kpCusName(Q)||Q.title)}).</div>`:''}<div class="bar">${canRef('items')?'<button onclick="priceUpdate()">↻ Обновить цены номенклатуры из прайсов</button>':''}${Store.mode==='server'&&can('set:server')?'<button onclick="priceUpload()">⬆ Загрузить новый прайс-лист (Excel)…</button>':''}<span class="hint">${S.suppliers.filter(s=>s.priceSrc).map(s=>esc(s.name)+' → '+esc(s.priceSrc)).join(' · ')||'Привяжите поставщиков к прайсам: Поставщики → ✏️ → «Прайс-лист в каталоге».'}</span></div><div id="catWrap">${catBox('page')}</div>
   <p class="hint">Обновить каталог: положите новые прайсы Excel рядом с программой и запустите <b>python katalog_build.py прайс1.xlsx прайс2.xlsx …</b> — файл katalog.js пересоберётся (нужен Python и один раз команда <b>pip install openpyxl pillow</b>).</p>`;
 }
 function catItem(i){ const K=KAT(), r=K.items[i], ex=S.items.find(x=>x.name.toLowerCase()===r[2].toLowerCase()); if(ex){ if(!ex.img&&catImg(r)&&canRef('items')) ex.img=catImg(r); return [ex,false]; }
@@ -2938,6 +2938,32 @@ function priceUpdate(){
   window._pd=L; }
 function priceApply(){ const L=window._pd||[]; let n=0; document.querySelectorAll('.pu:checked').forEach(c=>{ const x=L[+c.dataset.i]; if(!x) return; x.it.priceBank=x.cost; x.it.salePrice=x.sale; x.it.catSrc=x.r[0]; x.it.catName=x.r[2]; n++; });
   save(); closeDlg(); toast(`Цены обновлены у ${n} товаров`); render(); }
+/* ---- цены из Telegram-каналов и внесённые вручную ---- */
+let priceSt=null, priceBusy=false, priceOpen=false;
+function priceBox(){
+  if(Store.mode!=='server') return `<div class="sec">Обновление цен</div><p class="hint">Цены из Telegram и ручной ввод работают в сетевом режиме (через сервер).</p>`;
+  if(!priceSt) priceLoad();
+  return `<div class="sec">Обновление цен</div><div class="bar">${canSet()?`<button class="pri" onclick="priceTg()" ${priceBusy?'disabled':''}>${priceBusy?'Читаю каналы…':'🔄 Обновить цены из Telegram'}</button><button onclick="priceManual()">✍ Внести цены вручную</button>`:'<span class="mut">Обновляет администратор.</span>'}</div><details style="margin-bottom:10px" ${priceOpen?'open':''} ontoggle="priceOpen=this.open"><summary>Telegram-каналы и результат обновления</summary><div id="priceSt">${priceStHtml()}</div></details>`; }
+function priceStHtml(){ const P=priceSt; if(!P) return '<p class="mut">Загружаю состояние…</p>';
+  const ch=(P.list||[]).map(n=>{ const c=(P.channels||{})[n], files=c?.files||[];
+    return `<tr><td><a href="https://t.me/${esc(n)}" target="_blank" rel="noopener">${esc(n)}</a></td><td>${!c?'<span class="mut">ещё не читался</span>':c.ok?(c.count?`<span class="pos">цен: ${c.count}</span>`:'<span class="neg">в тексте постов цен не найдено</span>'):`<span class="neg">не открылся: ${esc(c.error||'')}</span>`}</td><td>${c?fdt(c.at):''}</td>
+      <td>${files.map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a> <span class="mut">${esc(f.date)}</span>`).join('<br>')}</td></tr>`; }).join('');
+  const man=Object.entries(P.sources||{}).filter(([k])=>k.startsWith('Вручную'));
+  return `<div class="tw"><table><thead><tr><th>Канал</th><th>Результат</th><th>Когда</th><th>Прайсы файлами (скачайте и загрузите кнопкой выше)</th></tr></thead><tbody>${ch}</tbody></table></div>
+    ${man.length?`<p>${man.map(([k,n])=>`${esc(k)}: ${n} ${canSet()?`<button class="sm" data-src="${esc(k)}" onclick="priceForget(this.dataset.src)">удалить</button>`:''}`).join(' · ')}</p>`:''}
+    ${canSet()?`<label class="f">Каналы (по одному в строке; пусто — стандартный список)<textarea rows="3" onchange="S.settings.priceChannels=this.value;save().then(()=>{priceSt=null;render()})">${esc(S.settings.priceChannels??'')}</textarea></label>
+    <label class="chk"><input type="checkbox" ${S.settings.priceTgAuto!==false?'checked':''} onchange="S.settings.priceTgAuto=this.checked;save()"> Читать каналы автоматически каждые 6 часов</label>`:''}
+    <p class="hint">Берутся цены из текста постов за последние 90 дней. Файлы Excel и PDF из канала сервер сам скачать не может. Разбор текста бывает неточным — перед КП проверьте цену по дате и каналу.</p>`; }
+function priceShow(){ const e=$('#priceSt'); if(e) e.innerHTML=priceStHtml(); }
+async function priceLoad(){ try{ const r=await fetch('api/prices/status',{cache:'no-store'}); if(r.ok){ priceSt=await r.json(); priceShow(); } }catch(e){} }
+async function priceApi(url,body){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).catch(()=>null); const j=r?await r.json().catch(()=>({})):{};
+  if(!r||!r.ok){ toast(j.error||'Нет связи с сервером',1); return null; } priceSt=j; return j; }
+async function priceTg(){ priceBusy=true; render(); const j=await priceApi('api/prices/telegram'); priceBusy=false; priceOpen=true; if(!j) priceSt=null; else { katReload(); toast('Цены из Telegram обновлены — проверьте результат по каналам'); } render(); }
+function priceManual(){ openDlg('Внести цены вручную', `<label class="f">Поставщик<input id="pmSrc" placeholder="например, Darian"></label>
+    <label class="f">Цены, по одной позиции в строке<textarea id="pmText" rows="12" placeholder="DS-2CD1043G0-I 35$&#10;Коммутатор PoE 8 портов — 450 000 сум"></textarea></label><p class="hint">Можно скопировать текст поста из Telegram. Валюта обязательна: $, у.е. или сум. Повторный ввод той же позиции заменяет цену.</p>`,
+    '<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="priceManualSave()">Сохранить</button>'); }
+async function priceManualSave(){ const j=await priceApi('api/prices/manual',{source:$('#pmSrc').value,text:$('#pmText').value}); if(!j) return; closeDlg(); katReload(); toast(`Внесено цен: ${j.count}`); render(); }
+async function priceForget(src){ if(!confirm(`Удалить цены «${src}»?`)) return; if(await priceApi('api/prices/forget',{src})){ katReload(); render(); } }
 /* загрузка нового прайс-листа на сервер */
 async function priceUpload(){
   if(Store.mode!=='server') return openDlg('Новый прайс-лист','<p>Обновлять каталог из Excel умеет сервер. В офлайн-режиме положите прайсы рядом с программой и выполните <b>python katalog_build.py прайс1.xlsx …</b>, либо установите сервер (MobilineUchet-Server-Setup.exe).</p>','<button onclick="closeDlg()">Понятно</button>');
@@ -3881,7 +3907,7 @@ async function smRead(){
   const skipped=smProfileFilter(SE,before); if(skipped) toast(`Пропущено не по профилю: ${skipped}. Список — под спецификацией.`);
   SMBUSY=false; smSave(); render(); if(errs.length) toast(errs.join('; '),1); }
 /* --- отбор позиций из файлов проекта по профилю фирмы --- */
-const SM_PROF_ON=['cctv','scs','acs','net','srv','vks','tel'];
+const SM_PROF_ON=['cctv','scs','acs','ops','soue','call','net','srv','vks','tel'];
 const smProf=k=>{ const p=(S.settings.smProfile||{})[k]; return p===undefined?SM_PROF_ON.includes(k):!!p; };
 const SM_OUT_HEAD=/пожаротуш|лифт|электроснаб|электрооборуд|электроосвещ|силов|освещ|отоплен|вентиляц|кондиционир|водопровод|водоснаб|канализ|газоснаб|теплоснаб|теплов|архитектур|конструкц|общестроит|отделочн|сантех|технологич|благоустр/i;
 /* раздел проекта по заголовку: ключ системы, '~' — чужой раздел, '' — непонятно */
