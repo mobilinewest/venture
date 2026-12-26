@@ -14,6 +14,7 @@ const url = process.argv[2];
     const d = today(), c = S.customers[0], sp = S.suppliers[0], it = S.items[0], sv = S.services[0];
     S.quotes.push({ id: 'qx', number: 'КП-9', date: d, customerId: c.id, title: 't', status: 'draft', note: 'n', intro: 'i', terms: 't', eq: [{ name: 'Камера', qty: 1, unit: 'шт', price: 10, desc: 'd', img: '' }], works: [{ name: 'Монтаж', qty: 1, unit: 'усл', price: 5 }], opt: [{ name: 'o', qty: 1, unit: 'шт', price: 1 }], plan: blankPlan(), kpis: [{ v: '1', t: 'a' }, { v: '2', t: 'b' }] });
     smNew(); SE.id = 'ex'; SE.number = 'СМ-9'; SE.customerId = c.id; SE.object = 'o'; SE.spec.items = [{ name: 'Камера IP', qty: 2, unit: 'шт', kind: 'camera', sec: 's' }];
+    SE.questions = [{ id: 'q1', text: 't', ref: 'ii1', options: [{ label: 'l', qty: 2 }] }, { id: 'q2', text: 't2', done: 1, answer: 'a' }]; SE.notes = ['n']; SE.spec.items[0].iid = 'ii1';
     SE.rows = [{ sec: 'work', name: 'Монтаж камеры', unit: 'шт', qty: 1, price: 2, code: 'c1', note: 'n' }, { sec: 'mat', name: 'Кабель', unit: 'м', qty: 3, price: 4 }];
     SE.acts = [{ n: 1, date: d, period: 'p', q: { 0: 1 }, note: 'n' }]; if (!S.estimates.some(e => e.id === 'ex')) S.estimates.push(SE);
     S.contracts.push({ id: 'kx', number: '1', date: d, supplierId: sp.id, subject: 's', amount: 5, note: 'n', status: 'active', fileName: 'f.pdf', file: 'data:application/pdf;base64,JVBERi0=', fileExt: '.pdf' });

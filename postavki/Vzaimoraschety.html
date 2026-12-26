@@ -3969,7 +3969,7 @@ async function smRead(){
   if(pdfs.length){ const n=pdfs.reduce((a,r)=>a+pdfSpecItems(r),0); toast(n?`Из текста PDF без ИИ найдено позиций: ${n}. Проверьте спецификацию.`:'В тексте PDF не нашлось строк «наименование — ед. — количество»',!n); if(n) pdfs.done=1; }
   try{
     const ved=tables.filter(t=>isVed(t.rows)); if(ved.length) smFromTables(ved);
-    if(smAIok()&&blocks.length){ const r=await smAI(blocks); smApplySpec(r,'ai'); }
+    if(smAIok()&&blocks.length){ const r=await smAI(blocks); smApplySpec(r,before); }
     else if(ved.length||pdfs.done){}
     else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
     else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/Word.',1);
@@ -4069,13 +4069,15 @@ async function smAI(blocks){
   const kinds=Object.keys(SMK).filter(k=>k!=='cable'&&k!=='conduit');
   const tool={name:'spec',description:'Записать спецификацию проекта',input_schema:{type:'object',properties:{
     object:{type:'string',description:'Название объекта и адрес, если указаны'}, systems:{type:'array',items:{type:'string',enum:Object.keys(SMSYS)}},
-    items:{type:'array',description:'Оборудование и изделия',items:{type:'object',properties:{name:{type:'string',description:'Наименование и модель как в проекте'},qty:{type:'number'},unit:{type:'string'},
+    items:{type:'array',description:'Оборудование и изделия',items:{type:'object',properties:{source:{type:'string',description:'Откуда взято: файл, лист или страница'},name:{type:'string',description:'Наименование и модель как в проекте'},qty:{type:'number'},unit:{type:'string'},
       kind:{type:'string',enum:kinds},ports:{type:'number',description:'Для розеток: число портов'},how:{type:'string',enum:['spec','counted'],description:'spec — из спецификации/таблицы, counted — посчитано по условным знакам на плане'},
       sys:{type:'string',enum:Object.keys(SMSYS),description:'Раздел проекта (система), к которому относится позиция'},norm:{type:'string',description:'Шифр норматива ШНК, если он указан в проекте (например Ц1009-1-2 или 10-09-001-02)'}},required:['name','qty','kind','sys']}},
     cables:{type:'array',description:'Кабели, если в проекте указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:Object.keys(SMCAB)},meters:{type:'number'},sys:{type:'string',enum:Object.keys(SMSYS)}},required:['name','meters']}},
     conduits:{type:'array',description:'Гофра, кабель-канал, лоток, если указана длина',items:{type:'object',properties:{name:{type:'string'},kind:{type:'string',enum:['gofra','tray']},meters:{type:'number'},sys:{type:'string',enum:Object.keys(SMSYS)}},required:['name','meters']}},
     params:{type:'object',properties:{height:{type:'number',description:'Высота монтажа, м'},wall:{type:'string',enum:['concrete','brick','light']},avgRun:{type:'number',description:'Средняя длина линии до шкафа, м, если можно оценить по масштабу плана'}}},
-    notes:{type:'array',items:{type:'string'},description:'Что важно для монтажника'}, questions:{type:'array',items:{type:'string'},description:'Чего не хватает в проекте для точной сметы'}},required:['items']}};
+    notes:{type:'array',items:{type:'string'},description:'Коротко: что важно для монтажника и какие разделы пропущены'},
+    questions:{type:'array',description:'Только то, что меняет количество, состав оборудования или цену сметы',items:{type:'object',properties:{text:{type:'string',description:'Короткий вопрос заказчику: что расходится и где'},
+      item:{type:'number',description:'Номер позиции в items (с 0), если вопрос о ней'},options:{type:'array',description:'Варианты количества из проекта',items:{type:'object',properties:{label:{type:'string',description:'Откуда вариант, например «по спецификации»'},qty:{type:'number'}},required:['label','qty']}}},required:['text']}}},required:['items']}};
   const resp=await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:`Ты инженер-сметчик слаботочных систем (видеонаблюдение, СКС, Wi-Fi, СКУД, домофония, ОПС) в Узбекистане. Тебе дают проект: спецификации, планы этажей с условными обозначениями, структурные схемы, кабельные журналы.
 Составь спецификацию для сметы монтажа. Фирма занимается только слаботочными и ИТ-системами: видеонаблюдение, СКС, ЛВС, СКУД, серверы, компьютерная техника и ПО, ВКС, телефония (сигнализацию и оповещение тоже выписывай — программа отберёт сама). Разделы электроснабжения, освещения, отопления, вентиляции, водоснабжения и строительные не выписывай, а перечисли в notes, какие разделы пропущены. Правила:
 - Раздели всё по разделам проекта (sys): видеонаблюдение, локальная сеть/СКС, телефония, СКУД, пожарная/охранная сигнализация, оповещение (СОУЭ), вызывная сигнализация. Если лист чертежа или спецификация относится к одной системе — все её позиции в этот раздел.
@@ -4083,18 +4085,60 @@ async function smAI(blocks){
 - Если таблицы нет — посчитай условные знаки на планах по легенде (how=counted) и напиши в notes, что количество посчитано по плану.
 - Кабели и гофру добавляй в cables/conduits, только если длина указана в проекте. Не придумывай длины.
 - Ничего не выдумывай: чего нет в проекте — укажи в questions.
+- Читай внимательно все листы и все страницы каждой таблицы; перенесённые на следующую страницу строки не теряй и не дублируй.
+- Количество бери по старшинству источников: спецификация, затем ведомость объёмов, затем планы и схемы. Пояснительная записка может быть скопирована из другого объекта: количества из неё не бери.
+- Расхождения не скрывай: в позицию поставь количество по старшему источнику, а в questions дай вопрос с item и options (все найденные варианты с указанием источника).
+- Не задавай вопросов о том, что не влияет на смету, и о разделах, которые не выписываешь. Один вопрос — одно расхождение.
+- Перед ответом сверь: каждая строка спецификаций нашей части внесена один раз, суммы по одинаковым позициям сходятся.
 - Модели и названия пиши как в проекте. Итоговые строки не включай.
 Ответь вызовом инструмента spec.`,tools:[tool],messages:[{role:'user',content:[...blocks,{type:'text',text:'Составь спецификацию для сметы монтажа по этому проекту.'}]}]})});
   if(resp.status===401){ authLost(); throw new Error('нужно войти заново'); }
   const r=await resp.json().catch(()=>({error:'непонятный ответ сервера'})); if(!resp.ok) throw new Error(r.error||'ошибка ИИ');
-  const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u) throw new Error('ИИ не вернул спецификацию'); return u.input; }
-function smApplySpec(x){ const e=SE;
-  (x.items||[]).forEach(i=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return; e.spec.items.push({secSys:SMSYS[i.sys]?i.sys:'',name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how,sys:SMSYS[i.sys]?i.sys:'',norm:i.norm?normCanon(i.norm):undefined}); });
-  (x.cables||[]).forEach(c=>num(c.meters)>0&&e.spec.cables.push({secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:SMCAB[c.kind]?c.kind:smCabType(c.name),meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
-  (x.conduits||[]).forEach(c=>num(c.meters)>0&&e.spec.conduits.push({secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:c.kind==='tray'?'tray':'gofra',meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
+  if(r.error) throw new Error(r.error);
+  if(r.stop_reason==='max_tokens') throw new Error('Проект слишком большой: помощник не дочитал его до конца. Загрузите файлы по частям — ничего не добавлено.');
+  const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u||(r.stop_reason&&r.stop_reason!=='tool_use')) throw new Error('ИИ не вернул спецификацию целиком — ничего не добавлено, повторите'); return u.input; }
+function smApplySpec(x,before){ const e=SE, byAI=i=>i.ai||i.how, sk=e.spec.skipped||[];
+  if((e.spec.items.some(byAI)||sk.some(s=>byAI(s.o)))&&confirm('Проект уже читался. Заменить ранее прочитанное помощником (позиции, кабели, гофру, вопросы)?\nОК — заменить, «Отмена» — добавить к имеющемуся.')){
+    const old=e.spec.items.some(i=>byAI(i)&&!i.ai);      // сметы прежних версий: кабели тоже считаем прочитанными
+    for(const k of ['items','cables','conduits']){ const drop=i=>byAI(i)||(old&&k!=='items');
+      if(before) before[k]-=e.spec[k].slice(0,before[k]).filter(drop).length;      // отбор по профилю смотрит только на новые строки
+      e.spec[k]=e.spec[k].filter(i=>!drop(i)); }
+    e.spec.skipped=sk.filter(s=>!(byAI(s.o)||(old&&s.l!=='items'))); e.questions=[]; e.notes=[]; }
+  const ids=[];
+  (x.items||[]).forEach((i,n)=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return; ids[n]=uid(); e.spec.items.push({iid:ids[n],ai:1,source:i.source?String(i.source).slice(0,120):undefined,secSys:SMSYS[i.sys]?i.sys:'',name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how,sys:SMSYS[i.sys]?i.sys:'',norm:i.norm?normCanon(i.norm):undefined}); });
+  (x.cables||[]).forEach(c=>num(c.meters)>0&&e.spec.cables.push({ai:1,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:SMCAB[c.kind]?c.kind:smCabType(c.name),meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
+  (x.conduits||[]).forEach(c=>num(c.meters)>0&&e.spec.conduits.push({ai:1,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:c.kind==='tray'?'tray':'gofra',meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
   const p=x.params||{}; if(num(p.height)) e.params.height=num(p.height); if(['concrete','brick','light'].includes(p.wall)) e.params.wall=p.wall; if(num(p.avgRun)) e.params.avgRun=num(p.avgRun);
-  if(x.object&&!e.object) e.object=String(x.object); e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])]; e.questions=[...new Set([...(e.questions||[]),...(x.questions||[])])];
+  if(x.object&&!e.object) e.object=String(x.object); e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])];
+  const have=new Set(smQs(e).map(q=>q.text));
+  (x.questions||[]).forEach(q=>{ const t=String(typeof q==='string'?q:q.text||'').trim(); if(!t||have.has(t)) return; have.add(t);
+    e.questions.push({id:uid(), text:t, ref:ids[q.item], options:(q.options||[]).filter(o=>num(o.qty)>=0).slice(0,4).map(o=>({label:String(o.label||'').slice(0,60),qty:num(o.qty)}))}); });
   toast(`ИИ-агент нашёл позиций: ${(x.items||[]).length}. Проверьте спецификацию и нажмите «Рассчитать смету»`); }
+/* --- вопросы по проекту: решаются прямо в смете, без повторного обращения к ИИ --- */
+function smQs(e){ e.questions=(e.questions||[]).map(q=>typeof q==='string'?{id:uid(),text:q}:q); return e.questions; }
+const smOpenQs = e => (e.questions||[]).filter(q=>typeof q==='string'||!q.done);
+/* позиция, о которой вопрос: в спецификации или среди пропущенных не по профилю */
+function smQTarget(q){ if(!q.ref) return null; const i=SE.spec.items.find(x=>x.iid===q.ref); if(i) return {o:i}; const s=(SE.spec.skipped||[]).find(x=>x.o.iid===q.ref); return s?{o:s.o,skipped:true}:null; }
+function smQEdit(n,fn){ if(!can('kp:edit')) return noRight(); const q=smQs(SE)[n]; if(!q) return; const t=smQTarget(q); fn(q,t); smSave(); render();
+  if(SE.rows.length) toast((SE.acts||[]).length?'Спецификация изменена. По смете есть акты — проверьте их после «Рассчитать смету»':'Спецификация изменена — нажмите «Рассчитать смету»'); }
+const smQQty=(q,t,v,label)=>{ q.prev=t.o.qty; t.o.qty=v; q.done=1; q.answer=label; };
+function smQOpt(n,k){ smQEdit(n,(q,t)=>{ const o=q.options?.[k]; if(o&&t) smQQty(q,t,o.qty,o.label+': '+fq(o.qty)); }); }
+function smQValue(n,v){ v=v.trim(); if(!v) return; smQEdit(n,(q,t)=>{ const x=num(v.replace(/\s/g,'')); if(t&&/^[\d\s.,]+$/.test(v)) smQQty(q,t,x,'количество: '+fq(x)); else { q.done=1; q.answer=v; } }); }
+function smQDrop(n){ smQEdit(n,(q,t)=>{ if(t) smQQty(q,t,0,'позиция не нужна'); }); }
+function smQAdd(n){ smQEdit(n,q=>{ const iid=uid(); SE.spec.items.push({keep:1,iid,name:'',qty:1,unit:'шт',kind:'camera'}); q.added=iid; q.done=1; q.answer='добавлена строка в спецификацию — заполните её'; }); }
+function smQDone(n){ smQEdit(n,q=>{ q.done=1; q.answer='решено'; }); }
+function smQUndo(n){ smQEdit(n,(q,t)=>{ if(q.prev!==undefined&&t) t.o.qty=q.prev; if(q.added) SE.spec.items=SE.spec.items.filter(i=>!(i.iid===q.added&&!String(i.name).trim())); delete q.prev; delete q.added; delete q.answer; q.done=0; }); }
+function smQBox(e,ro){ const all=smQs(e), dis=ro?'disabled':'';
+  const row=(q,n)=>{ const t=smQTarget(q); return `<div class="smq" style="padding:8px 0;border-top:1px solid rgba(0,0,0,.08)"><div>${esc(q.text)}</div>
+    ${t?`<div class="hint">Позиция: ${esc(t.o.name)} — сейчас ${fq(t.o.qty)} ${esc(t.o.unit||'')}${t.skipped?' (в списке «не наш профиль»)':''}</div>`:''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;align-items:center">${t?(q.options||[]).map((o,k)=>`<button class="sm smqo" ${dis} onclick="smQOpt(${n},${k})">${fq(o.qty)} — ${esc(o.label)}</button>`).join(''):''}
+    <input class="smqv" ${dis} placeholder="${t?'своё количество':'ваш ответ'}" style="max-width:220px;padding:3px 6px" onkeydown="if(event.key==='Enter')this.blur()" onchange="smQValue(${n},this.value)">
+    ${t?`<button class="sm" ${dis} onclick="smQDrop(${n})">Позиция не нужна</button>`:`<button class="sm" ${dis} onclick="smQAdd(${n})">+ Добавить позицию</button>`}
+    <button class="sm" ${dis} onclick="smQDone(${n})">✓ Решено</button></div></div>`; };
+  const open=all.map((q,n)=>q.done?'':row(q,n)).join(''), done=all.map((q,n)=>q.done?`<div style="padding:6px 0;border-top:1px solid rgba(0,0,0,.08)">✓ ${esc(q.text)}<div class="hint">${esc(q.answer||'решено')} ${ro?'':`<button class="sm" onclick="smQUndo(${n})">Вернуть</button>`}</div></div>`:'').join('');
+  const cnt=smOpenQs(e).length;
+  return (cnt?`<div class="warnbox" id="smQBox"><b>Уточнить у заказчика (${cnt}):</b><div class="hint">Выберите вариант или впишите ответ — спецификация исправится сразу. Нерешённые вопросы печатаются внизу сметы.</div>${open}</div>`:'')
+    +(done?`<details class="card"><summary>Решённые вопросы: ${all.length-cnt}</summary>${done}</details>`:''); }
 /* --- экраны --- */
 function vSmList(){ const L=S.estimates.slice().sort((a,b)=>(b.created||0)-(a.created||0));
   return `<h1>Сметы на монтаж</h1><p class="hint">Загрузите файлы проекта (PDF, планы, спецификацию Excel/Word) — программа найдёт оборудование и посчитает работы, кабель, материалы и итог. Цены работ и материалов — ваши: поправьте один раз, программа запомнит.</p>
@@ -4117,8 +4161,8 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
      <button class="pri" ${SMBUSY||!SMF.length||ro?'disabled':''} onclick="smRead()">${SMBUSY?'⏳ Читаю проект…':'🤖 Распознать проект'}</button>
      <span class="mut">${SMF.length?SMF.map(f=>esc(f.name)).join(', '):e.files.length?'Ранее: '+e.files.map(esc).join(', ')+' (файлы не хранятся — добавьте снова, чтобы перечитать)':'Файлы не выбраны'}</span></div>
     ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен. Без него читаются: чертежи DXF, таблицы Excel/Word, текст PDF (спецификации и ведомости). Сканы и фото планов читает только ИИ — ключ задаётся в Настройках сервера.':'В локальном режиме читаются чертежи DXF и таблицы Excel/Word. Текст PDF читает сервер, сканы и фото — ИИ-агент в сетевом режиме.'}</p>`:''}
-    ${(e.notes||[]).length?`<div class="hint"><b>Заметки по проекту:</b><br>${e.notes.map(esc).join('<br>')}</div>`:''}
-    ${(e.questions||[]).length?`<div class="warnbox"><b>Уточнить у заказчика:</b><br>${e.questions.map(q=>'• '+esc(q)).join('<br>')}</div>`:''}</div>
+    ${smQBox(e,ro)}
+    ${(e.notes||[]).length?`<details class="hint"><summary><b>Заметки помощника по проекту (${e.notes.length})</b></summary>${e.notes.map(esc).join('<br>')}</details>`:''}</div>
    <h2>2. Спецификация оборудования</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:170px">Раздел</th><th style="width:190px">Вид (для работ)</th><th style="width:90px">Кол-во</th><th style="width:80px">Ед.</th><th style="width:70px">Портов</th><th></th></tr></thead><tbody>
     ${e.spec.items.map((i,n)=>`<tr><td>${n+1}${i.how==='counted'?' <span title="посчитано ИИ по плану — проверьте">👁</span>':''}</td><td><input value="${esc(i.name)}" onchange="SE.spec.items[${n}].name=this.value;smSave()"></td><td><select onchange="SE.spec.items[${n}].sys=this.value;smSave()"><option value="">авто</option>${Object.entries(SMSYS).map(([k,t])=>`<option value="${k}" ${i.sys===k?'selected':''}>${t}</option>`).join('')}</select></td><td><select onchange="SE.spec.items[${n}].kind=this.value;smSave();render()">${kOpts(i.kind)}</select>${i.noWork?'<div class="mut" style="font-size:11px">работы — по ведомости</div>':''}</td>
       <td><input class="num" value="${esc(i.qty)}" onchange="SE.spec.items[${n}].qty=num(this.value);smSave()"></td><td><input value="${esc(i.unit||'шт')}" onchange="SE.spec.items[${n}].unit=this.value;smSave()"></td>
@@ -4181,7 +4225,7 @@ function smPrint(){ const e=SE, P=e.params, T=smTotals(e), s=S.settings, c=cus(e
    <table><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>${body}
     ${T.over?`<tr><td colspan="5">Накладные и транспортные расходы ${num(P.overhead)}% от работ</td><td class="n">${fmt(T.over)}</td></tr>`:''}${T.disc?`<tr><td colspan="5">Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc)}</td></tr>`:''}
     ${P.vatMode==='add'?`<tr><td colspan="5">НДС ${T.vr}%</td><td class="n">${fmt(T.vat)}</td></tr>`:''}<tr><td colspan="5"><b>ВСЕГО по смете${P.vatMode==='in'?`, в т.ч. НДС ${T.vr}% — ${fmt(T.vat)}`:P.vatMode==='none'?' (без НДС)':''}</b></td><td class="n"><b>${fmt(T.tot)}</b></td></tr></table>
-   <p>Всего по смете: <b>${esc(words(T.tot))}</b>.</p>${(e.questions||[]).length?`<p style="font-size:11px">Смета предварительная: требует уточнения — ${e.questions.map(esc).join('; ')}.</p>`:''}
+   <p>Всего по смете: <b>${esc(words(T.tot))}</b>.</p>${smOpenQs(e).length?`<p style="font-size:11px">Смета предварительная: требует уточнения — ${smOpenQs(e).map(q=>esc(q.text||q)).join('; ')}.</p>`:''}
    <div class="sig"><div>Составил: ${esc(s.company||'')}<br><br>${esc(ME?.name||s.director||'')} ____________</div><div>Согласовано: ${esc(c?.name||'Заказчик')}<br><br>____________</div></div>`); }
 function smToKp(){ const e=SE, s=S.settings, d=today(), sy=new Set(e.rows.filter(r=>r.sec==='eq').map(r=>r.grp));
   const dir=sy.size>1?'combo':sy.has(SMSYS.cctv)?'cctv':sy.has(SMSYS.acs)?'acs':sy.size?'scs':'combo';

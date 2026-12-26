@@ -1146,7 +1146,7 @@ def ai_request_error(body):
     return None
 
 
-def ai_call(store, user, body):
+def ai_call(store, user, body, ping=None):
     """Один шаг диалога: браузер присылает историю и описание инструментов, сервер добавляет ключ и вызывает Claude.
     Инструменты (поиск по базе, создание документов) выполняет программа в браузере с правами пользователя."""
     err = ai_request_error(body)
@@ -1174,26 +1174,36 @@ def ai_call(store, user, body):
         return 400, {"error": "Пустой запрос"}
     tc = body.get("tool_choice")
     extra = {"tool_choice": tc} if isinstance(tc, dict) and tc.get("type") in ("auto", "any", "tool") else {}
-    return ai_raw(store, st, system, tools, messages, extra)
+    return ai_raw(store, st, system, tools, messages, extra, ping)
 
 
-def ai_raw(store, st, system, tools, messages, extra=None):
+def ai_raw(store, st, system, tools, messages, extra=None, ping=None):
     import anthropic  # noqa: PLC0415
     cfg = store.meta("ai", {}) or {}
     client = anthropic.Anthropic(api_key=cfg.get("key")) if cfg.get("key") else anthropic.Anthropic()
     try:
-        resp = client.beta.messages.create(
+        # чтение проекта: внимательнее и с большим запасом ответа, иначе в крупном проекте позиции теряются
+        deep = [t.get("name") for t in tools] == ["spec"]
+        params = dict(
             model=st["model"],
-            max_tokens=16000,
+            max_tokens=64000 if deep else 16000,
             system=system,
             tools=tools,
             messages=messages,
-            output_config={"effort": "medium"},
+            output_config={"effort": "high" if deep else "medium"},
             cache_control={"type": "ephemeral"},          # кэш неизменной части (инструкции и инструменты)
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",                          # при отказе модели запрос продолжит запасная модель
             **(extra or {}),
         )
+        if deep:                                                  # долгий ответ получаем потоком
+            with client.beta.messages.stream(**params) as stream:
+                for _ in stream:
+                    if ping:
+                        ping()
+                resp = stream.get_final_message()
+        else:
+            resp = client.beta.messages.create(**params)
     except anthropic.AuthenticationError:
         return 502, {"error": "Ключ Claude API неверный или отозван. Проверьте его в настройках."}
     except anthropic.PermissionDeniedError:
@@ -1863,6 +1873,16 @@ def make_handler(store):
         def log_message(self, *a):
             pass
 
+        def begin_slow(self):
+            """Заголовки ответа без длины: тело придёт позже, конец — закрытие соединения."""
+            self.close_connection = True
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
         def send(self, code, body, ctype="application/json; charset=utf-8", cookie=None):
             if isinstance(body, (dict, list)):
                 body = json.dumps(body, ensure_ascii=False)
@@ -2148,8 +2168,19 @@ def make_handler(store):
             if path == "/api/ai":
                 if "ai:use" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Помощник недоступен для вашей роли"})
-                code, res = ai_call(store, me, body)
-                return self.send(code, res)
+                started = [0.0]
+                def ping():
+                    if time.time() - started[0] < 5:
+                        return
+                    if not started[0]:
+                        self.begin_slow()
+                    started[0] = time.time()
+                    self.wfile.write(b" "); self.wfile.flush()
+                code, res = ai_call(store, me, body, ping)
+                if not started[0]:
+                    return self.send(code, res)
+                self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))   # статус уже 200, ошибка — в поле error
+                return None
             if path == "/api/pdfnorms":                   # официальный сборник ШНК в PDF → нормы
                 return self.send(*pdf_norms(body))
             if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ

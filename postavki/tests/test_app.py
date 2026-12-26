@@ -68,6 +68,10 @@ class App(unittest.TestCase):
         """Под каждой ролью открываются все экраны; урезанные данные не теряются при сохранении."""
         self.node_check("roles_checks.js")
 
+    def test_reading_project_and_questions(self):
+        """Ответ помощника: без потерь и повторов, вопросы решаются в смете."""
+        self.node_check("reading_checks.js")
+
     def test_prices_from_dollars(self):
         """Свой курс, надбавка за безнал и наценка."""
         self.node_check("price_checks.js")
