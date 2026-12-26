@@ -6,3 +6,7 @@ __pycache__/
 postavki_out/
 postavki/installer/build/
 postavki/installer/dist/
+# база, ключи и файлы чата — не в репозиторий
+certs/
+chat_files/
+uchet_*.json

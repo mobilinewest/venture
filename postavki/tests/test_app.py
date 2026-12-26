@@ -29,7 +29,7 @@ class App(unittest.TestCase):
         cls.srv.daemon_threads = True
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
         cls.url = f"http://127.0.0.1:{cls.srv.server_port}/"
-        r = cls.call("api/setup", {"login": "admin", "password": "secret1", "name": "Тест"})
+        r = cls.call("api/setup", {"login": "admin", "password": "secret-password-1", "name": "Тест"})
         cls.cookie = r.headers["Set-Cookie"].split(";")[0]
 
     @classmethod
@@ -53,17 +53,23 @@ class App(unittest.TestCase):
     def test_manual_price_reaches_catalog(self):
         got = json.load(self.call("api/prices/manual", {"source": "Darian", "text": "DS-TEST-777 35$"}, self.cookie))
         self.assertEqual(got["count"], 1)
-        self.assertIn("DS-TEST-777", self.call("katalog.js").read().decode())
+        self.assertIn("DS-TEST-777", self.call("katalog.js", cookie=self.cookie).read().decode())
         self.call("api/prices/forget", {"src": "Вручную: Darian"}, self.cookie)
-        self.assertNotIn("DS-TEST-777", self.call("katalog.js").read().decode())
+        self.assertNotIn("DS-TEST-777", self.call("katalog.js", cookie=self.cookie).read().decode())
 
-    def test_in_browser(self):
+    def node_check(self, script):
         node = shutil.which("node")
         if not node or subprocess.run([node, "-e", "require.resolve('playwright')"], capture_output=True).returncode:
             self.skipTest("нет node/playwright")
-        r = subprocess.run([node, str(HERE / "app_checks.js"), self.url], capture_output=True, text=True, timeout=180)
+        r = subprocess.run([node, str(HERE / script), self.url], capture_output=True, text=True, timeout=240)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    def test_roles_in_browser(self):
+        """Под каждой ролью открываются все экраны; урезанные данные не теряются при сохранении."""
+        self.node_check("roles_checks.js")
+
+    def test_in_browser(self):
+        self.node_check("app_checks.js")
 
 if __name__ == "__main__":
     unittest.main()

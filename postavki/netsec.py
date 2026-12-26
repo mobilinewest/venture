@@ -71,6 +71,21 @@ def host_names(extra=()):
 
 
 # ---------------------------------------------------------------- сертификаты
+def _local_only(extra_names=()):
+    """Центр сертификации действует только для имён и адресов локальной сети: даже с украденным ключом
+    им нельзя подделать чужой сайт."""
+    nets = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "100.64.0.0/10"]
+    nets = [ipaddress.ip_network(n) for n in nets]
+    nets += [ipaddress.ip_network(i + "/32") for i in local_ips() if not any(ipaddress.ip_address(i) in n for n in nets)]
+    names, ips = ["local", "localhost", socket.gethostname().lower()], []
+    for n in (x.strip().lower() for x in extra_names if x and x.strip()):
+        try:
+            ips.append(ipaddress.ip_network(n + "/32"))
+        except ValueError:
+            names.append(n)
+    return x509.NameConstraints([x509.DNSName(n) for n in dict.fromkeys(names)] + [x509.IPAddress(n) for n in nets + ips], None)
+
+
 def ensure_certs(cdir, extra_names=()):
     """Создаёт (или обновляет при смене имён/адресов) центр сертификации и сертификат сервера. Возвращает (crt, key) или None."""
     if not HAVE_CRYPTO:
@@ -91,6 +106,7 @@ def ensure_certs(cdir, extra_names=()):
                                           key_encipherment=False, data_encipherment=False, key_agreement=False,
                                           encipher_only=False, decipher_only=False), critical=True)
              .add_extension(x509.SubjectKeyIdentifier.from_public_key(k.public_key()), critical=False)
+             .add_extension(_local_only(extra_names), critical=True)
              .sign(k, hashes.SHA256()))
         ca_key.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
         ca_crt.write_bytes(c.public_bytes(serialization.Encoding.PEM))

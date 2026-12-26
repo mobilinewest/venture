@@ -1,7 +1,7 @@
 /* Учёт Mobiline West © ООО «Mobiline West». Служебный модуль приложения (PWA):
    программа и каталог берутся из сети; если сеть пропала — показывается последняя загруженная версия программы. */
-const CACHE = 'uchet-v2', SHELL = ['/', '/katalog.js', '/normy.js', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
+const CACHE = 'uchet-v3', SHELL = ['/', '/katalog.js', '/normy.js', '/manifest.webmanifest', '/icon-180.png', '/icon-192.png'];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);

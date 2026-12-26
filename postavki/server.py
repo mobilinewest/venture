@@ -22,6 +22,7 @@ import base64
 import io
 import re
 import socket
+import ssl
 import sqlite3
 import threading
 from datetime import datetime
@@ -93,6 +94,108 @@ PREFIX = {"receipt": "ПТ", "return": "ВП", "payment": "ОП", "refund": "В�
           "creturn": "ВК", "cpay": "ПП", "copening": "НД", "defect": "АБ", "writeoff": "РТ", "transfer": "ПМ", "stockopen": "ОТ"}
 
 
+# ---------- Проверка присылаемых данных ----------
+# Номера, даты и коды программа вставляет в страницу — разметка и кавычки в них означают попытку выполнить чужой скрипт.
+MIN_PASSWORD = 10
+BAD_ID = re.compile(r"[<>\"'&`\\\s]")
+BAD_CODE = re.compile(r"[<>\"`]")
+SAFE_DATA = re.compile(r"data:[\w.+\-/]{0,120};base64,[A-Za-z0-9+/=\s]*")
+SAFE_IMAGE = re.compile(r"data:image/[\w.+\-]{1,30};base64,[A-Za-z0-9+/=\s]*")
+NUMERIC = re.compile(r"[\d\s.,+\-]{0,32}")
+CODE_KEYS = {"status", "type", "pay", "dir", "vatMode", "date"}
+NUMBER_KEYS = {"qty", "price", "amount", "rate", "vatRate", "priceCash", "priceBank", "salePrice", "minQty"}
+IMAGE_KEYS = {"logo", "stamp", "sign"}
+
+
+def bad_field(coll, value, key="", depth=0):
+    """Имя первого поля с недопустимым содержимым или None."""
+    if depth > 12:
+        return key or "?"
+    if isinstance(value, dict):
+        for k, v in value.items():
+            r = bad_field(coll, v, str(k), depth + 1)
+            if r:
+                return r
+    elif isinstance(value, list):
+        for v in value:
+            r = bad_field(coll, v, key, depth + 1)
+            if r:
+                return r
+    elif isinstance(value, str) and value:
+        if key == "id" or key.endswith("Id"):
+            ok = len(value) <= 128 and not BAD_ID.search(value)
+        elif key in CODE_KEYS or key.endswith("Date"):
+            ok = len(value) <= 80 and not BAD_CODE.search(value)
+        elif key in NUMBER_KEYS:
+            ok = bool(NUMERIC.fullmatch(value))
+        elif key == "number":
+            ok = not re.search(r"[<>]", value)
+        elif key == "url" or key.endswith("Url"):
+            ok = not re.match(r"\s*(javascript|data|vbscript)\s*:", value, re.I)
+        elif key == "file" and coll == "contracts":
+            ok = bool(SAFE_DATA.fullmatch(value))
+        elif key == "fileExt":
+            ok = bool(re.fullmatch(r"\.?\w{0,10}", value))
+        elif key in IMAGE_KEYS and coll == "settings":
+            ok = bool(SAFE_IMAGE.fullmatch(value))
+        else:
+            ok = True
+        if not ok:
+            return key
+    return None
+
+
+# ---------- Что видит роль ----------
+MONEY_TYPES = {"payment", "refund", "opening", "cpay", "copening"}          # только деньги, на склад не влияют
+MONEY_FIELDS = {"price", "amount", "sum", "total", "fiscalNo", "fiscalSign", "fiscalDev", "fiscalUrl"}
+SERVER_SETTINGS = {"backupDir", "priceDir", "priceChannels", "kassaUrl", "kassaAuthHeader"}
+
+
+def full_reader(P):
+    return bool(P & {"backup", "restore"})                                  # копия базы должна быть полной
+
+
+def without_money(value):
+    if isinstance(value, dict):
+        return {k: without_money(v) for k, v in value.items() if k not in MONEY_FIELDS}
+    if isinstance(value, list):
+        return [without_money(v) for v in value]
+    return value
+
+
+def visible(P, coll, obj):
+    """Запись такой, какой её можно отдать роли с правами P (None — не отдавать).
+    Записи, которые роль может менять, не урезаются: программа присылает их обратно целиком."""
+    if full_reader(P):
+        return obj
+    stub = lambda *keys: {k: obj[k] for k in keys if k in obj}  # noqa: E731
+    if coll == "settings":
+        return obj if "set:server" in P else {k: v for k, v in obj.items() if k not in SERVER_SETTINGS}
+    if coll == "docs":
+        t = obj.get("type")
+        if "see:money" in P or f"doc:{t}" in P:
+            return obj
+        return None if t in MONEY_TYPES else without_money(obj)
+    if coll == "customers":
+        return obj if P & {"view:ref:customers", "edit:customers"} else stub("id", "name", "kind")
+    if coll == "suppliers":
+        return obj if P & {"view:ref:suppliers", "edit:suppliers", "doc:receipt"} else stub("id", "name")
+    if coll == "contracts":
+        if P & {"view:ref:contracts", "edit:contracts"}:
+            return obj
+        return stub("id", "number", "date", "supplierId", "customerId", "partyId", "side", "name", "status")
+    if coll in ("quotes", "estimates"):
+        return obj if P & {"view:kp", "kp:edit", "kp:del"} else None
+    return obj
+
+
+def doc_scope(P):
+    """Типы документов, о которых бот может рассказывать: None — все."""
+    if "view:journal" in P or full_reader(P):
+        return None
+    return {"service"} if "view:jobs" in P else set()
+
+
 class Store:
     def __init__(self, path):
         self.lock = threading.Lock()
@@ -128,6 +231,16 @@ class Store:
             for coll, js in self.db.execute("SELECT coll, json FROM obj WHERE deleted=0"):
                 data.setdefault(coll, []).append(json.loads(js))
             return {"rev": self.rev(), "data": data}
+
+    @staticmethod
+    def for_role(res, P):
+        """Убирает из ответа /api/all и /api/changes то, что роли видеть не положено."""
+        if "data" in res:
+            res["data"] = {c: [v for v in (visible(P, c, o) for o in L) if v is not None] for c, L in res["data"].items()}
+        else:
+            puts = ((p["coll"], visible(P, p["coll"], p["obj"])) for p in res["puts"])
+            res["puts"] = [{"coll": c, "obj": o} for c, o in puts if o is not None]
+        return res
 
     def notify(self):
         with self.changed:
@@ -184,6 +297,8 @@ class Store:
         P = perms if perms is not None else self.perms(role)
         if coll == "settings":
             old = self._get("settings", "main") or {}
+            if not full_reader(P) and "set:server" not in P:        # скрытых полей у роли нет — это не изменение
+                obj = {**obj, **{k: old[k] for k in SERVER_SETTINGS if k in old and k not in obj}}
             merged = dict(old)
             for k in set(obj) | set(old):
                 if k == "id":
@@ -229,6 +344,10 @@ class Store:
                 coll, obj = p.get("coll"), p.get("obj") or {}
                 oid = str(obj.get("id") or "")
                 if coll not in COLLS or not oid:
+                    continue
+                field = bad_field(coll, obj)
+                if field:
+                    rejected.append({"coll": coll, "id": oid[:128], "why": f"недопустимые символы в поле «{field[:40]}»"})
                     continue
                 obj = self.allowed_put(role, coll, obj, perms)
                 if obj is None:
@@ -385,7 +504,7 @@ class Store:
         with self.lock:
             return [self._user_row(r) for r in self.db.execute("SELECT id, login, name, role, emp_id, active FROM users ORDER BY login")]
 
-    def save_user(self, u, me_id=None):
+    def save_user(self, u, me_id=None, keep=None):
         login = str(u.get("login") or "").strip()
         role = u.get("role")
         if not re.fullmatch(r"[\w.\-@]{2,40}", login):
@@ -393,6 +512,9 @@ class Store:
         if role not in self.roles():
             return "Неизвестная роль"
         pw = u.get("password") or ""
+        if pw and len(pw) < MIN_PASSWORD:
+            return f"Пароль — не короче {MIN_PASSWORD} символов"
+        reset = None
         with self.lock:
             uid = u.get("id")
             other = self.db.execute("SELECT id FROM users WHERE login=? COLLATE NOCASE", (login,)).fetchone()
@@ -412,19 +534,22 @@ class Store:
                 self.db.execute("UPDATE users SET login=?, name=?, role=?, emp_id=?, active=? WHERE id=?",
                                 (login, u.get("name") or login, role, u.get("empId") or "", active, uid))
                 if pw:
-                    if len(pw) < 6: return "Пароль — не короче 6 символов"
                     salt = secrets.token_hex(16)
                     self.db.execute("UPDATE users SET salt=?, hash=? WHERE id=?", (salt, self.hash_pw(pw, salt), uid))
                 if not active or pw:
-                    self.db.execute("DELETE FROM sessions WHERE user_id=?" + (" AND user_id<>?" if uid == me_id else ""),
-                                    (uid, me_id) if uid == me_id else (uid,))
+                    self.db.execute("DELETE FROM sessions WHERE user_id=? AND token<>?", (uid, (keep if uid == me_id else None) or ""))
+                if pw and uid != me_id:                       # сброс пароля администратором отзывает и остальные входы
+                    self.db.execute("DELETE FROM passkeys WHERE user_id=?", (uid,))
+                    reset = uid
             else:
-                if len(pw) < 6:
-                    return "Пароль — не короче 6 символов"
+                if not pw:
+                    return f"Пароль — не короче {MIN_PASSWORD} символов"
                 uid = secrets.token_hex(8); salt = secrets.token_hex(16)
                 self.db.execute("INSERT INTO users (id, login, name, role, emp_id, salt, hash, active, created) VALUES (?,?,?,?,?,?,?,1,?)",
                                 (uid, login, u.get("name") or login, role, u.get("empId") or "", salt, self.hash_pw(pw, salt), time.time()))
             self.db.commit()
+        if reset:
+            self.set_meta("tg_links", {k: v for k, v in (self.meta("tg_links", {}) or {}).items() if v.get("uid") != reset})
         return None
 
     def delete_user(self, uid, me_id):
@@ -497,15 +622,22 @@ class Store:
         with self.lock:
             self.db.execute("DELETE FROM sessions WHERE token=?", (tok,)); self.db.commit()
 
-    def set_password(self, uid, old, new):
+    def set_password(self, uid, old, new, keep=""):
         with self.lock:
             r = self.db.execute("SELECT salt, hash FROM users WHERE id=?", (uid,)).fetchone()
         if not r or not hmac.compare_digest(self.hash_pw(old or "", r[0]), r[1]): return "Старый пароль неверен"
-        if len(new or "") < 6: return "Новый пароль — не короче 6 символов"
+        if len(new or "") < MIN_PASSWORD: return f"Новый пароль — не короче {MIN_PASSWORD} символов"
         salt = secrets.token_hex(16)
         with self.lock:
-            self.db.execute("UPDATE users SET salt=?, hash=? WHERE id=?", (salt, self.hash_pw(new, salt), uid)); self.db.commit()
+            self.db.execute("UPDATE users SET salt=?, hash=? WHERE id=?", (salt, self.hash_pw(new, salt), uid))
+            self.db.execute("DELETE FROM sessions WHERE user_id=? AND token<>?", (uid, keep))
+            self.db.commit()
         return None
+
+    def session_age(self, tok):
+        with self.lock:
+            r = self.db.execute("SELECT expires FROM sessions WHERE token=?", (tok,)).fetchone()
+        return time.time() - (r[0] - SESSION_TTL) if r else 1e12
 
 
 
@@ -992,9 +1124,29 @@ def pdf_norms(body):
     return 200, d
 
 
+AI_TOOL_NAMES = {"rows", "spec", "search_catalog", "find_customers", "debtors", "customer_statement", "supplier_balances", "stock",
+                 "find_documents", "sales_report", "list_quotes", "list_services", "create_job", "create_quote", "add_customer",
+                 "add_records", "open_section"}
+AI_DAILY = 400
+AI_DAY = {}
+
+
+def ai_request_error(body):
+    """Помощник — только для задач программы: свои инструменты, без серверных инструментов и огромных инструкций."""
+    tools = body.get("tools") or []
+    if not isinstance(tools, list) or any(not isinstance(t, dict) or t.get("type", "custom") != "custom" or t.get("name") not in AI_TOOL_NAMES for t in tools):
+        return "Неизвестный инструмент помощника"
+    if len(str(body.get("system") or "")) > 100_000 or len(json.dumps(tools)) > 100_000:
+        return "Слишком большой запрос к помощнику"
+    return None
+
+
 def ai_call(store, user, body):
     """Один шаг диалога: браузер присылает историю и описание инструментов, сервер добавляет ключ и вызывает Claude.
     Инструменты (поиск по базе, создание документов) выполняет программа в браузере с правами пользователя."""
+    err = ai_request_error(body)
+    if err:
+        return 400, {"error": err}
     st = ai_status(store)
     if not st["sdk"]:
         return 503, {"error": "На сервере не установлена библиотека anthropic. Выполните: pip install anthropic"}
@@ -1007,6 +1159,11 @@ def ai_call(store, user, body):
     if len(calls) >= 30:
         return 429, {"error": "Слишком много запросов к помощнику. Подождите минуту."}
     AI_CALLS[user["id"]] = calls + [now]
+    day = (user["id"], datetime.now().date())
+    limit = int(num((store.meta("ai", {}) or {}).get("dailyLimit"))) or AI_DAILY
+    if AI_DAY.get(day, 0) >= limit:
+        return 429, {"error": f"Исчерпан дневной лимит помощника ({limit} запросов)"}
+    AI_DAY[day] = AI_DAY.get(day, 0) + 1
     messages, tools, system = body.get("messages"), body.get("tools") or [], str(body.get("system") or "")
     if not isinstance(messages, list) or not messages:
         return 400, {"error": "Пустой запрос"}
@@ -1257,12 +1414,14 @@ def bot_stock(store, query="", limit=25):
     return out[:limit], len(out)
 
 
-def bot_docs(store, type_="", query="", limit=10):
+def bot_docs(store, type_="", query="", limit=10, types=None):
     a, docs, vat, _ = bot_data(store)
     cus = {c["id"]: c.get("name") for c in a.get("customers") or []}
     sup = {c["id"]: c.get("name") for c in a.get("suppliers") or []}
     q = query.strip().lower(); out = []
     for d in reversed(docs):
+        if types is not None and d.get("type") not in types:
+            continue
         if type_ and d.get("type") != type_:
             continue
         party = cus.get(d.get("customerId")) or sup.get(d.get("supplierId")) or ""
@@ -1312,6 +1471,8 @@ def tg_groups(store):
 def tg_group_add(store, chat):
     g = tg_groups(store); cid = str(chat.get("id"))
     old = g.get(cid, {})
+    if not old:
+        old = {"approved": False}          # получателем станет только после подтверждения администратором
     g[cid] = {**old, "title": str(chat.get("title") or cid)[:120], "type": chat.get("type"), "added": old.get("added") or time.time()}
     store.set_meta("tg_groups", g)
 
@@ -1328,12 +1489,22 @@ def tg_member(store, upd):
     if st in ("member", "administrator"):
         tg_group_add(store, chat)
         if chat.get("type") != "channel":
-            tg_send(store, chat["id"], "Группа подключена к программе учёта Mobiline West. Теперь сюда можно отправлять заявки и расчёты из программы.")
+            tg_send(store, chat["id"], "Группа добавлена в программу учёта Mobiline West. Отправка сюда заработает после подтверждения администратором.")
     elif st in ("left", "kicked"):
         tg_group_del(store, chat.get("id"))
 
 
 TG_KINDS = {"order": ("doc:receipt", "edit:suppliers", "view:ref:suppliers"), "debt": ("see:money",), "text": ("see:money", "doc:receipt")}
+
+
+def tg_party_allowed(perms, party):
+    """Можно ли этой роли закреплять и использовать группу такого контрагента."""
+    coll = (party or {}).get("coll")
+    if coll == "customers":
+        return "see:money" in perms
+    if coll == "suppliers":
+        return bool(perms & {"edit:suppliers", "doc:receipt", "see:money"})
+    return True
 
 
 def tg_post(store, me, body):
@@ -1347,6 +1518,14 @@ def tg_post(store, me, body):
     groups = tg_groups(store)
     if chat not in groups:
         return 400, {"error": "Группа не найдена. Добавьте бота в группу Telegram, и она появится в списке."}
+    if not groups[chat].get("approved", True):
+        return 403, {"error": "Группа ждёт подтверждения администратора (раздел «Рассылки в Telegram»)"}
+    bound = groups[chat].get("party")
+    want = body.get("party") if isinstance(body.get("party"), dict) else None
+    if not tg_party_allowed(perms, bound) or not tg_party_allowed(perms, want):
+        return 403, {"error": "Нет прав отправлять в группу этого контрагента"}
+    if kind == "debt" and bound and want and (bound.get("coll"), bound.get("id")) != (want.get("coll"), str(want.get("id"))):
+        return 400, {"error": f"Группа закреплена за другим контрагентом: {bound.get('name')}"}
     text = str(body.get("text") or "").strip()
     if not text:
         return 400, {"error": "Пустое сообщение"}
@@ -1383,8 +1562,12 @@ def tg_handle(store, msg):
             return tg_group_add(store, chat)
         if t in ("/bind", "/start", "/connect"):
             tg_group_add(store, chat)
-            return tg_send(store, cid, "Группа подключена к программе учёта. Сюда будут приходить заявки и расчёты.")
+            return tg_send(store, cid, "Группа добавлена в программу учёта. Отправка заработает после подтверждения администратором.")
         if t == "/unbind":
+            link = tg_links(store).get(str((msg.get("from") or {}).get("id")))
+            u = tg_user(store, link["uid"]) if link else None
+            if not u or "set:server" not in store.perms(u["role"]):
+                return tg_send(store, cid, "Отключить группу может только администратор программы.")
             tg_group_del(store, cid)
             return tg_send(store, cid, "Группа отключена от программы.")
         if chat.get("title") and cid in tg_groups(store) and tg_groups(store)[cid].get("title") != chat.get("title"):
@@ -1433,13 +1616,15 @@ def tg_handle(store, msg):
         lines = [f"{i + 1}. {r['customer']} — {money(r['debt'])}" + (f" (с {fdate(r['oldest'])}, {r['days']} дн.)" if r["oldest"] else "") for i, r in enumerate(rows)]
         return tg_send(store, cid, (f"Должники: {cnt}, всего {money(total)} сум\n\n" if not arg else "") + "\n".join(lines))
     if cmd == "/ostatki":
+        if "view:rep:stock" not in perms:
+            return tg_send(store, cid, "Остатки недоступны для вашей роли.")
         rows, cnt = bot_stock(store, arg)
         if not rows:
             return tg_send(store, cid, "Ничего не найдено на складе.")
         return tg_send(store, cid, f"Остатки ({cnt}):\n" + "\n".join(f"• {r['item']} — {r['good']:g} {r['unit']}" + (f", брак {r['defect']:g}" if r["defect"] else "") for r in rows)
                        + ("\n…" if cnt > len(rows) else ""))
     if cmd == "/docs":
-        rows = bot_docs(store, query=arg)
+        rows = bot_docs(store, query=arg, types=doc_scope(perms))
         return tg_send(store, cid, "Последние документы:\n" + "\n".join(f"• {fdate(r['date'])} {r['doc']} — {r['party']}" + (f" — {money(r['total'])}" if see_money and r["total"] else "") for r in rows) if rows else "Документов нет.")
     if cmd == "/svodka":
         return tg_send(store, cid, tg_summary_text(store, see_money))
@@ -1478,7 +1663,13 @@ TG_TOOLS = [
 ]
 
 
-def tg_tool(store, name, a, see_money):
+def tg_tools_for(P):
+    """Инструменты бота, доступные роли."""
+    rights = {"debtors": "see:money" in P, "summary": "see:money" in P, "stock": "view:rep:stock" in P, "documents": doc_scope(P) != set()}
+    return [{k: v for k, v in t.items() if k != "money"} for t in TG_TOOLS if rights.get(t["name"])]
+
+
+def tg_tool(store, name, a, see_money, P):
     if name == "debtors":
         rows, total, cnt = bot_debtors(store, str(a.get("query") or ""), int(num(a.get("min_days"))), 30)
         return {"debtors_count": cnt, "total": total, "rows": rows}
@@ -1486,7 +1677,7 @@ def tg_tool(store, name, a, see_money):
         rows, cnt = bot_stock(store, str(a.get("query") or ""), 40)
         return {"found": cnt, "rows": rows}
     if name == "documents":
-        rows = bot_docs(store, str(a.get("type") or ""), str(a.get("query") or ""), max(1, min(30, int(num(a.get("limit")) or 10))))
+        rows = bot_docs(store, str(a.get("type") or ""), str(a.get("query") or ""), max(1, min(30, int(num(a.get("limit")) or 10))), types=doc_scope(P))
         if not see_money:
             for r in rows: r.pop("total", None)
         return rows
@@ -1504,7 +1695,8 @@ def tg_ai(store, u, cid, text, see_money):
     if len(calls) >= 20:
         return "Слишком много вопросов подряд. Подождите минуту."
     AI_CALLS[u["id"]] = calls + [now]
-    tools = [{k: v for k, v in t.items() if k != "money"} for t in TG_TOOLS if see_money or not t.get("money")]
+    P = store.perms(u["role"])
+    tools = tg_tools_for(P)
     company = store.settings().get("company") or "Mobiline West"
     system = (f"Ты — ИИ-агент программы учёта фирмы «{company}» (Узбекистан) в Telegram. Пользователь: {u['name']}. Сегодня {datetime.now():%d.%m.%Y}. "
               "Отвечай на языке вопроса (русский или узбекский), коротко, простым текстом без Markdown и таблиц — это Telegram. "
@@ -1528,7 +1720,7 @@ def tg_ai(store, u, cid, text, see_money):
             try:
                 if c["name"] not in {t["name"] for t in tools}:
                     raise PermissionError("инструмент недоступен для роли пользователя")
-                out = tg_tool(store, c["name"], c.get("input") or {}, see_money)
+                out = tg_tool(store, c["name"], c.get("input") or {}, see_money, P)
             except Exception as e:  # noqa: BLE001
                 out = {"error": str(e)}
             res.append({"type": "tool_result", "tool_use_id": c["id"], "content": json.dumps(out, ensure_ascii=False)[:50000]})
@@ -1594,12 +1786,74 @@ def tg_safe(store, m):
             pass
 
 
-FAILS = {}
+class Guard:
+    """Ограничение перебора паролей: отдельно по адресу и по логину. Попытка засчитывается до проверки пароля."""
+    LIMITS = {"ip": (8, 300), "login": (10, 60)}
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.d = {}                                    # ключ -> [попыток, заблокирован до, последняя]
+
+    def reset(self):
+        with self.lock:
+            self.d.clear()
+
+    def take(self, *keys):
+        """0 — можно пробовать, иначе сколько секунд ждать."""
+        now = time.time()
+        with self.lock:
+            if len(self.d) > 5000:
+                self.d = {k: v for k, v in self.d.items() if now - v[2] < 3600}
+            for k in keys:
+                e = self.d.get(k)
+                if e and e[1] > now:
+                    return int(e[1] - now) + 1
+            for k in keys:
+                e = self.d.setdefault(k, [0, 0, now])
+                if now - e[2] > 3600:
+                    e[0] = 0
+                e[0] += 1
+                e[2] = now
+                limit, pause = self.LIMITS[k[0]]
+                if e[0] >= limit:
+                    e[1] = now + (pause if k[0] == "ip" or e[0] < 3 * limit else 300)
+                    if k[0] == "ip":
+                        e[0] = 0
+        return 0
+
+    def ok(self, ip, login=None):
+        """Вход удался: свой счётчик логина обнуляется, по адресу — только возвращается эта попытка."""
+        with self.lock:
+            if login:
+                self.d.pop(("login", login), None)
+            e = self.d.get(("ip", ip))
+            if e:
+                e[0] = max(0, e[0] - 1) if e[0] else 0
+                e[1] = 0
+
+
+GUARD = Guard()
+RASTER = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg", b"GIF87a": "image/gif", b"GIF89a": "image/gif"}
+
+
+def raster_type(data):
+    """Тип картинки по содержимому (не по словам отправителя); None — открывать в окне нельзя."""
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return next((t for sig, t in RASTER.items() if data.startswith(sig)), None)
+
+
+def is_this_computer(ip):
+    return ip in ("127.0.0.1", "::1") or ip in netsec.local_ips()
+
+
+CHAT_QUOTA_USER, CHAT_QUOTA_ALL = 1_000_000_000, 5_000_000_000
 
 
 def make_handler(store):
     class H(BaseHTTPRequestHandler):
         server_version = "MobilineUchet"
+        timeout = 120                                  # зависшее соединение не держит поток вечно
         sys_version = ""
         def log_message(self, *a):
             pass
@@ -1619,14 +1873,21 @@ def make_handler(store):
             self.send_header("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
             self.send_header("X-Copyright", "(c) 2025-2026 OOO Mobiline West. All rights reserved.")
             if cookie is not None:
-                self.send_header("Set-Cookie", f"sid={cookie}; Path=/; HttpOnly; SameSite=Strict" + ("; Max-Age=0" if cookie == "" else f"; Max-Age={SESSION_TTL}"))
+                self.send_header("Set-Cookie", f"{self.cookie_name()}={cookie}; Path=/; HttpOnly; SameSite=Strict" + ("; Secure" if self.secure() else "")
+                                 + ("; Max-Age=0" if cookie == "" else f"; Max-Age={SESSION_TTL}"))
             self.end_headers()
             self.wfile.write(body)
+
+        def secure(self):
+            return isinstance(self.connection, ssl.SSLSocket)
+
+        def cookie_name(self):
+            return "sids" if self.secure() else "sid"     # куки общие для портов — по HTTPS своё имя
 
         def token(self):
             for part in (self.headers.get("Cookie") or "").split(";"):
                 k, _, v = part.strip().partition("=")
-                if k == "sid": return v
+                if k == self.cookie_name(): return v
             return ""
 
         def user(self):
@@ -1640,9 +1901,17 @@ def make_handler(store):
         def me_payload(self, me):
             return {"user": me, "roles": store.roles()}
 
-        def body(self):
-            length = int(self.headers.get("Content-Length") or 0)
-            if length > 50_000_000: return None
+        def length(self):
+            try:
+                return int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return -1
+
+        def body(self, limit=50_000_000):
+            length = self.length()
+            if not 0 <= length <= limit:
+                self.close_connection = True
+                return None
             try:
                 return json.loads(self.rfile.read(length) or b"{}")
             except json.JSONDecodeError:
@@ -1653,14 +1922,20 @@ def make_handler(store):
             if not me:
                 return self.send(401, {"error": "auth"})
             from urllib.parse import unquote
+            self.close_connection = True               # при отказе тело не читаем
             room = unquote(self.headers.get("X-Room") or "")
             name = os.path.basename(unquote(self.headers.get("X-File-Name") or "file")).strip()[:200] or "file"
             ftype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0].strip()[:100]
-            length = int(self.headers.get("Content-Length") or 0)
+            length = self.length()
             if not store.chat_room_ok(room, me["id"]):
                 return self.send(403, {"error": "Нет доступа"})
             if not 0 < length <= CHAT_MAX:
                 return self.send(400, {"error": f"Файл пустой или больше {CHAT_MAX // 1_000_000} МБ"})
+            with store.lock:
+                mine, total = store.db.execute("SELECT COALESCE(SUM(CASE WHEN user_id=? THEN fsize END),0), COALESCE(SUM(fsize),0) "
+                                               "FROM chat WHERE file IS NOT NULL AND deleted=0", (me["id"],)).fetchone()
+            if mine + length > CHAT_QUOTA_USER or total + length > CHAT_QUOTA_ALL:
+                return self.send(400, {"error": "Закончилось место для файлов чата — удалите старые файлы"})
             data = self.rfile.read(length)
             fid = secrets.token_hex(16)
             CHAT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1696,6 +1971,8 @@ def make_handler(store):
             if u.path in ("/", "/index.html", "/Vzaimoraschety.html"):
                 return self.send(200, HTML.read_bytes(), "text/html; charset=utf-8")
             if u.path == "/katalog.js":
+                if not self.user():                      # цены — только вошедшим
+                    return self.send(401, b"", "application/javascript")
                 f = HTML.parent / "katalog.js"
                 base = f.read_bytes() if f.exists() else b"window.KATALOG=null;"
                 extra = tg_prices.katalog_patch(store.meta("tgprices", {})).encode("utf-8")
@@ -1725,14 +2002,14 @@ def make_handler(store):
                 return self.send(200, [{"id": k["id"], "name": k["name"], "created": k["created"], "used": k["used"], "rp": k["key"].get("rp")} for k in store.pk_list(me["id"])])
             if u.path == "/api/me":
                 return self.send(200, self.me_payload(me)) if me else self.send(401, {"setup": not store.has_users()})
-            if u.path == "/api/roles":
-                return self.send(200, {"roles": store.roles()})
             if not me:
                 return self.send(401, {"error": "auth"})
+            if u.path == "/api/roles":
+                return self.send(200, {"roles": store.roles()})
             if u.path == "/api/users":
                 return self.send(200, store.users()) if me["role"] == "admin" else self.send(403, {"error": "Нет прав"})
             if u.path == "/api/all":
-                return self.send(200, store.all())
+                return self.send(200, store.for_role(store.all(), store.perms(me["role"])))
             if u.path == "/api/changes":
                 q = parse_qs(u.query)
                 since = int((q.get("since") or ["0"])[0] or 0)
@@ -1740,6 +2017,7 @@ def make_handler(store):
                 res = store.changes(since, wait)
                 if wait and not self.user():              # пока ждали, пользователя отключили или сменили пароль
                     return self.send(401, {"error": "auth"})
+                res = store.for_role(res, store.perms(self.user()["role"] if wait else me["role"]))
                 res["kat"] = store.kat_ver
                 res["uv"] = getattr(store, "users_ver", 0)
                 res["chat"] = store.chat_ver
@@ -1761,9 +2039,11 @@ def make_handler(store):
                     return self.send(404, {"error": "Файл не найден"})
                 from urllib.parse import quote
                 data = (CHAT_DIR / fid).read_bytes()
-                inline = (r[2] or "").startswith("image/") and "dl" not in parse_qs(u.query)
+                image = raster_type(data)
+                inline = bool(image) and "dl" not in parse_qs(u.query)
                 self.send_response(200)
-                self.send_header("Content-Type", (r[2] if inline else "application/octet-stream") or "application/octet-stream")
+                self.send_header("Content-Type", image if inline else "application/octet-stream")
+                self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Content-Disposition", f"{'inline' if inline else 'attachment'}; filename*=UTF-8''{quote(r[1] or 'file')}")
                 self.send_header("Cache-Control", "private, max-age=86400")
@@ -1772,8 +2052,12 @@ def make_handler(store):
                 self.wfile.write(data)
                 return
             if u.path == "/api/tg/groups" and me:
+                P = store.perms(me["role"])
+                if not any(p in P for k in ("order", "debt") for p in TG_KINDS[k]):
+                    return self.send(403, {"error": "Нет прав"})
+                sent = [m for m in store.meta("tg_sent", []) or [] if "see:money" in P or m.get("kind") == "order"]
                 return self.send(200, {"groups": [{"chat": k, **v} for k, v in sorted(tg_groups(store).items(), key=lambda x: str(x[1].get("title")).lower())],
-                                       "sent": (store.meta("tg_sent", []) or [])[-50:][::-1]})
+                                       "sent": sent[-50:][::-1]})
             if u.path == "/api/tg/status" and me:
                 return self.send(200, tg_status(store, me))
             if u.path == "/api/ai/status":
@@ -1793,30 +2077,36 @@ def make_handler(store):
                 return self.upload_price()
             if path == "/api/chat/file":
                 return self.chat_upload()
-            body = self.body()
-            if body is None:
+            if path in ("/api/setup", "/api/login", "/api/logout", "/api/passkey/login/begin", "/api/passkey/login/finish"):
+                body = self.body(100_000)                 # без входа — только маленькие запросы
+            elif not self.user():
+                self.close_connection = True
+                return self.send(401, {"error": "auth"})
+            else:
+                body = self.body()
+            if not isinstance(body, dict):
                 return self.send(400, {"error": "bad json"})
             ip = self.client_address[0]
             if path == "/api/setup":                      # первый администратор — только пока нет пользователей
                 if store.has_users():
                     return self.send(403, {"error": "Администратор уже создан"})
+                if not is_this_computer(ip):
+                    return self.send(403, {"error": "Первого администратора создайте на самом компьютере-сервере"})
                 err = store.save_user({"login": body.get("login"), "name": body.get("name"), "role": "admin", "password": body.get("password")})
                 if err: return self.send(400, {"error": err})
                 uid = store.check_login(body.get("login"), body.get("password"))
                 tok = store.new_session(uid)
                 return self.send(200, self.me_payload(store.session_user(tok)), cookie=tok)
             if path == "/api/login":
-                f = FAILS.get(ip, [0, 0])
-                if f[1] > time.time():
-                    return self.send(429, {"error": f"Слишком много попыток. Подождите {int(f[1] - time.time()) // 60 + 1} мин."})
-                uid = store.check_login(body.get("login"), body.get("password"))
+                login = str(body.get("login") or "").strip().lower()[:80]
+                wait = GUARD.take(("ip", ip), ("login", login))
+                if wait:
+                    return self.send(429, {"error": f"Слишком много попыток. Подождите {wait // 60 + 1} мин."})
+                uid = store.check_login(body.get("login"), str(body.get("password") or ""))
                 if not uid:
-                    f[0] += 1
-                    if f[0] >= 8: f[:] = [0, time.time() + 300]
-                    FAILS[ip] = f
                     time.sleep(0.7)
                     return self.send(401, {"error": "Неверный логин или пароль"})
-                FAILS.pop(ip, None)
+                GUARD.ok(ip, login)
                 tok = store.new_session(uid)
                 return self.send(200, self.me_payload(store.session_user(tok)), cookie=tok)
             if path == "/api/logout":
@@ -1828,8 +2118,7 @@ def make_handler(store):
                 ch = netsec.new_challenge(); chal_put(ch, None)
                 return self.send(200, {"challenge": ch, "allow": [k["id"] for k in keys] if login else [], "any": bool(keys)})
             if path == "/api/passkey/login/finish":
-                f = FAILS.get(ip, [0, 0])
-                if f[1] > time.time():
+                if GUARD.take(("ip", ip)):
                     return self.send(429, {"error": "Слишком много попыток. Подождите несколько минут."})
                 k = store.pk_get(str(body.get("id") or ""))
                 try:
@@ -1840,11 +2129,8 @@ def make_handler(store):
                         raise netsec.WebAuthnError("Запрос устарел — попробуйте ещё раз")
                     cnt = netsec.login_finish(body, k["key"], ch, self.origin_ok)
                 except (netsec.WebAuthnError, ValueError, KeyError, TypeError) as e:
-                    f[0] += 1
-                    if f[0] >= 8: f[:] = [0, time.time() + 300]
-                    FAILS[ip] = f
                     return self.send(401, {"error": str(e) or "Вход не выполнен"})
-                FAILS.pop(ip, None)
+                GUARD.ok(ip)
                 store.pk_used(k["id"], cnt)
                 tok = store.new_session(k["user"])
                 log("Вход по Face ID / Windows Hello:", k["login"], "с", ip)
@@ -1863,6 +2149,8 @@ def make_handler(store):
                 return self.send(*pdf_norms(body))
             if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
                 return self.send(*pdf_text(body))
+            if path in ("/api/tg/link", "/api/passkey/reg/begin") and store.session_age(self.token()) > 900:
+                return self.send(403, {"error": "Для безопасности выйдите из программы, войдите паролем и повторите"})
             if path == "/api/tg/link":
                 code = tg_link_code(me)
                 bot = tg_status(store, me)["bot"]
@@ -1877,10 +2165,21 @@ def make_handler(store):
                 if c not in g:
                     return self.send(400, {"error": "Группа не найдена"})
                 pt = body.get("party") if isinstance(body.get("party"), dict) else None
+                P = store.perms(me["role"])
+                if not tg_party_allowed(P, pt) or not tg_party_allowed(P, g[c].get("party")):
+                    return self.send(403, {"error": "Нет прав назначать группу этому контрагенту"})
                 if pt and pt.get("coll") in ("suppliers", "customers") and pt.get("id"):
                     g[c]["party"] = {"coll": pt["coll"], "id": str(pt["id"])[:40], "name": str(pt.get("name") or "")[:120]}
                 else:
                     g[c].pop("party", None)
+                store.set_meta("tg_groups", g); return self.send(200, {"ok": True})
+            if path == "/api/tg/groups/approve":
+                if "set:server" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Группу подтверждает администратор"})
+                g = tg_groups(store); c = str(body.get("chat") or "")
+                if c not in g:
+                    return self.send(400, {"error": "Группа не найдена"})
+                g[c]["approved"] = True
                 store.set_meta("tg_groups", g); return self.send(200, {"ok": True})
             if path == "/api/tg/groups/del":
                 if "set:server" not in store.perms(me["role"]):
@@ -1986,18 +2285,57 @@ def make_handler(store):
                 code, res = kassa_call(store, me, path, body)
                 return self.send(code, res)
             if path == "/api/password":
-                err = store.set_password(me["id"], body.get("old"), body.get("new"))
+                err = store.set_password(me["id"], body.get("old"), body.get("new"), self.token())
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
             if path in ("/api/users", "/api/users/delete"):
                 if me["role"] != "admin":
                     return self.send(403, {"error": "Нет прав"})
-                err = store.save_user(body, me["id"]) if path == "/api/users" else store.delete_user(body.get("id"), me["id"])
+                err = store.save_user(body, me["id"], self.token()) if path == "/api/users" else store.delete_user(body.get("id"), me["id"])
                 store.users_ver = getattr(store, "users_ver", 0) + 1
                 store.notify()
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True})
             self.send(404, {"error": "not found"})
 
     return H
+
+
+def kassa_check_doc(store, perms, body):
+    """Чек должен совпадать с сохранённым документом: (200, чек) или (код, {error})."""
+    with store.lock:
+        d = store._get("docs", str(body.get("docId") or ""))
+        coll = "services" if d and d.get("type") == "service" else "items"
+        names = {}
+        for (js,) in store.db.execute("SELECT json FROM obj WHERE coll=? AND deleted=0", (coll,)):
+            o = json.loads(js); names[o.get("id")] = o.get("name") or ""
+        items_names = {}
+        for (js,) in store.db.execute("SELECT json FROM obj WHERE coll='items' AND deleted=0"):
+            o = json.loads(js); items_names[o.get("id")] = o.get("name") or ""
+    if not d or d.get("type") not in ("sale", "cpay", "service"):
+        return 400, {"error": "Документ не найден на сервере — сначала сохраните его"}
+    if f"doc:{d['type']}" not in perms:
+        return 403, {"error": "Нет прав пробивать чек по этому документу"}
+    r2 = lambda x: round(x + 1e-9, 2)  # noqa: E731
+    if d["type"] == "service":
+        lines = [(names.get(w.get("serviceId"), ""), num(w.get("qty")), num(w.get("price"))) for w in d.get("works") or []]
+        priced = [(l[1], l[2]) for l in lines] + [(num(m.get("qty")), num(m.get("price"))) for m in d.get("materials") or [] if num(m.get("price")) > 0]
+    else:
+        lines = [(items_names.get(l.get("itemId"), ""), num(l.get("qty")), num(l.get("price"))) for l in d.get("lines") or []]
+        priced = [(l[1], l[2]) for l in lines]
+    rate = num(d.get("rate"), 1) or 1
+    if d["type"] == "cpay":
+        total, lines = r2(num(d.get("amount")) * rate), []
+    else:
+        vat = num(d.get("vatRate"), num(store.settings().get("vat"), 12))
+        total = 0.0
+        for q, pr in priced:
+            base = r2(q * pr)
+            total += r2(base + r2(base * vat / 100)) if d.get("vatMode") == "excl" else base
+        total = r2(total * rate)
+    key = lambda name, q, pr: (name, round(q, 3), round(pr, 2))  # noqa: E731
+    sent = sorted(key(str(x.get("name") or ""), num(x.get("qty")), num(x.get("price"))) for x in body.get("items") or [] if isinstance(x, dict))
+    if sent != sorted(key(*l) for l in lines) or abs(num(body.get("total")) - total) > 1:
+        return 400, {"error": "Чек не совпадает с сохранённым документом — сохраните документ и повторите"}
+    return 200, {**body, "docId": d["id"], "number": d.get("number"), "date": d.get("date"), "type": d["type"], "total": total}
 
 
 def kassa_call(store, me, path, body):
@@ -2012,6 +2350,8 @@ def kassa_call(store, me, path, body):
         if body.get("removeToken"): cfg.pop("token", None)
         store.set_meta("kassa", cfg)
         return 200, {"ok": True}
+    if path == "/api/kassa/check" and "set:server" not in perms:
+        return 403, {"error": "Нет прав"}
     if st.get("kassaMode") != "http" or not str(st.get("kassaUrl") or "").strip():
         return 400, {"error": "В настройках не задан адрес API кассы"}
     url = str(st["kassaUrl"]).strip()
@@ -2019,6 +2359,10 @@ def kassa_call(store, me, path, body):
         return 400, {"error": "Адрес кассы должен начинаться с http:// или https://"}
     if path == "/api/kassa/send" and not any(p in perms for p in ("doc:sale", "doc:cpay", "doc:service")):
         return 403, {"error": "Нет прав пробивать чеки"}
+    if path == "/api/kassa/send":
+        code, body = kassa_check_doc(store, perms, body)
+        if code != 200:
+            return code, body
     import urllib.request, urllib.error  # noqa: PLC0415,E401
     hdr = {"Content-Type": "application/json", "Accept": "application/json"}
     if cfg.get("token"):

@@ -6,7 +6,8 @@ const assert = require('assert');
   const page = await (await browser.newContext()).newPage();
   const errors = []; page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
   await page.goto(process.argv[2]);
-  await page.fill('#au_login', 'admin'); await page.fill('#au_pw', 'secret1'); await page.click('#au_btn');
+  await page.waitForSelector('#au_login'); await page.waitForTimeout(300);
+  await page.fill('#au_login', 'admin'); await page.fill('#au_pw', 'secret-password-1'); await page.click('#au_btn');
   await page.waitForFunction(() => window.NORMY && typeof S !== 'undefined' && $('#auth').style.display !== 'flex');
   const r = await page.evaluate(() => {
     const out = {};
