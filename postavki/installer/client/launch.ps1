@@ -12,7 +12,7 @@ param([switch]$Find, [switch]$Change, [switch]$Tray)
 $here = Split-Path -Parent $PSCommandPath
 $ini = Join-Path $here "client.ini"
 Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms
-$ver = "2027.01.05"
+$ver = "2027.01.06"
 $logFile = Join-Path $env:LOCALAPPDATA "MobilineUchet\launch.log"
 function Log($m) {
     try {
@@ -149,13 +149,17 @@ public static class UchetWin {
 }
 "@
 
-$state = @{ hwnd = [IntPtr]::Zero; pids = @(); lastPids = [DateTime]::MinValue; started = Get-Date; hidden = $false; unread = 0; tipShown = $false; seenWindow = $false; lastErr = "" }
+$state = @{ hwnd = [IntPtr]::Zero; pids = @(); lastPids = [DateTime]::MinValue; started = Get-Date; hidden = $false; unread = 0; tipShown = $false; closedTip = $false; lastErr = ""; lastStart = [DateTime]::MinValue; lastTick = [DateTime]::MinValue }
 function Get-Pids {
     $flt = "Name='$exeName'"
-    @(Get-CimInstance Win32_Process -Filter $flt -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($prof) } | ForEach-Object { [int]$_.ProcessId })
+    @(Get-CimInstance Win32_Process -Filter $flt -ErrorAction Stop | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($prof) } | ForEach-Object { [int]$_.ProcessId })
 }
 function Show-App {
-    if (-not [UchetWin]::IsWindow($state.hwnd)) { Start-Process $b -ArgumentList ($bargs | Where-Object { $_ -ne "--start-minimized" }); return }
+    if (-not [UchetWin]::IsWindow($state.hwnd)) {
+        if (((Get-Date) - $state.lastStart).TotalSeconds -lt 10) { return }   # окно уже открывается
+        $state.lastStart = Get-Date; Log "открываю окно заново"
+        Start-Process $b -ArgumentList $bargs; return
+    }
     [void][UchetWin]::ShowWindow($state.hwnd, 9); [void][UchetWin]::ShowWindow($state.hwnd, 5); [void][UchetWin]::SetForegroundWindow($state.hwnd)
     $state.hidden = $false
     Log "окно показано"
@@ -188,30 +192,42 @@ foreach ($m in 5, 15, 30, 60, 0) {
 [void]$menu.Items.Add("Сменить адрес сервера…", $null, { Start-Process "wscript.exe" -ArgumentList "`"$(Join-Path $here 'launch.vbs')`" /change" })
 [void]$menu.Items.Add("Открыть журнал запуска (версия $ver)", $null, { Start-Process "notepad.exe" -ArgumentList "`"$logFile`"" })
 [void]$menu.Items.Add("-")
-[void]$menu.Items.Add("Выход", $null, { if ([UchetWin]::IsWindow($state.hwnd)) { [void][UchetWin]::PostMessage($state.hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; $notify.Visible = $false; [System.Windows.Forms.Application]::Exit() })
+[void]$menu.Items.Add("Выход", $null, { Log "выход через меню"; if ([UchetWin]::IsWindow($state.hwnd)) { [void][UchetWin]::PostMessage($state.hwnd, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }; $notify.Visible = $false; [System.Windows.Forms.Application]::Exit() })
 $notify.ContextMenuStrip = $menu
 $notify.add_MouseClick({ param($s, $e) if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) { if ($state.hidden -or -not [UchetWin]::IsWindowVisible($state.hwnd)) { Show-App } else { Hide-App "" } } })
 $notify.add_BalloonTipClicked({ Show-App })
 
 Log "браузер: $b"
+$state.lastStart = Get-Date
 Start-Process $b -ArgumentList $bargs
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 1000
 $timer.add_Tick({
     try {
-        if ($showEv.WaitOne(0)) { Show-App }
         $now = Get-Date
-        if (($now - $state.lastPids).TotalSeconds -ge 4) { $state.pids = Get-Pids; $state.lastPids = $now }
-        if (-not $state.pids.Count) {                 # окно программы закрыли — выходим (после запуска даём 30 с на открытие)
-            if ($state.seenWindow -or ($now - $state.started).TotalSeconds -gt 30) { $notify.Visible = $false; Log "выход: окно закрыто (было видно=$($state.seenWindow))"; [System.Windows.Forms.Application]::Exit() }
-            return
-        }
+        if ($state.lastTick -ne [DateTime]::MinValue -and ($now - $state.lastTick).TotalSeconds -gt 60) { Log "перерыв в работе $([int]($now - $state.lastTick).TotalSeconds) с (вероятно, компьютер спал)" }
+        $state.lastTick = $now
+        if ($showEv.WaitOne(0)) { Show-App }
+        # Сам запуск никогда не завершается: полный выход — только «Выход» в меню значка.
         if (-not [UchetWin]::IsWindow($state.hwnd)) {
-            $h = [UchetWin]::Find([int[]]$state.pids)
-            if ($h -ne [IntPtr]::Zero) {
-                $state.hwnd = $h; $state.seenWindow = $true; $state.hidden = $false; Log "окно найдено"
-                if ([UchetWin]::IsIconic($h)) { [void][UchetWin]::ShowWindow($h, 9); Log "окно открылось свёрнутым — разворачиваю" }
+            if ($state.hwnd -ne [IntPtr]::Zero) {       # окно пропало: закрыли крестиком или закрылся браузер
+                $wasHidden = $state.hidden
+                $state.hwnd = [IntPtr]::Zero; $state.hidden = $false
+                $notify.Text = "Учёт Mobiline West — щёлкните, чтобы открыть"
+                $left = try { @(Get-Pids).Count } catch { "ошибка WMI: $_" }
+                Log "окно пропало (было спрятано=$wasHidden, процессов браузера: $left)"
+                if (-not $state.closedTip) { $notify.ShowBalloonTip(4000, "Учёт Mobiline West", "Окно закрыто. Щёлкните значок, чтобы открыть. Выйти совсем: правая кнопка → «Выход».", "Info"); $state.closedTip = $true }
+            }
+            if (($now - $state.lastPids).TotalSeconds -lt 4) { return }
+            $state.lastPids = $now
+            $state.pids = @(Get-Pids)
+            if ($state.pids.Count) {
+                $h = [UchetWin]::Find([int[]]$state.pids)
+                if ($h -ne [IntPtr]::Zero) {
+                    $state.hwnd = $h; $state.hidden = $false; Log "окно найдено"
+                    if ([UchetWin]::IsIconic($h)) { [void][UchetWin]::ShowWindow($h, 9); Log "окно открылось свёрнутым — разворачиваю" }
+                }
             }
             return
         }
