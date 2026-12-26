@@ -34,6 +34,16 @@ const { chromium } = require('playwright');
     eq('цены сметы', SE.rows.map(r => r.price), [168000, 5, 7]); eq('подбор по курсу сметы', smPriceFor('Камера D').p, 168000);
     eq('общий курс и справочник не тронуты', [catRate(), catBank(), it.priceBank], [13000, 10, 143000]);
     type('#smBank', '0'); eq('нулевой процент', SE.rows[0].price, 140000);
+    // формула: $ × курс ÷ коэффициент; общая наценка сверху не добавляется
+    type('#smRate', '13000'); S.settings.catMarkup = 20; [...document.querySelectorAll('.smdiv')].find(b => b.textContent === '0,80').click();
+    KATALOG.items.push(['DARIAN', 0, 'Точка F', 50, null, '', '', null]); catIdx = catNames = null;
+    eq('50 $ × 13000 ÷ 0,80', smPriceFor('Точка F').p, 812500); eq('строка сметы', SE.rows[0].price, 162500);
+    eq('процент отключён', document.querySelector('#smBank').disabled, true); eq('пример', /812.500/.test(document.querySelector('#main').textContent), true);
+    type('#smDiv', '0,75'); eq('вручную', smPriceFor('Точка F').p, 866700);
+    type('#smDiv', '70'); eq('70 = 0,70', SE.params.bankDiv, 0.7);
+    type('#smDiv', '0'); eq('ноль не принят', SE.params.bankDiv, 0.7);
+    [...document.querySelectorAll('button.sm')].find(b => b.textContent === 'без коэф.').click(); eq('без коэффициента', [SE.params.bankDiv, document.querySelector('#smBank').disabled], ['', false]);
+    S.settings.catMarkup = 0;
     type('#smRate', ''); type('#smBank', ''); eq('без своих значений — справочник', smPriceFor('Камера D').p, it.salePrice);
     return bad;
   });

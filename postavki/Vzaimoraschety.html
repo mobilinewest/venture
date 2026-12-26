@@ -2035,11 +2035,13 @@ let catConv=null;
 function catConverted(src){ const K=KAT(); if(!catConv||catConv.K!==K){ const n={}; K.items.forEach(r=>{ if(r[3]==null||r[4]==null) return; const x=n[r[0]]=n[r[0]]||[0,0]; x[1]++; if(Math.abs(r[4]/r[3]/(K.rate||12500)-1)<0.01) x[0]++; });
   catConv={K, src:new Set(Object.keys(n).filter(k=>n[k][0]>=n[k][1]*0.95))}; } return catConv.src.has(src); }
 const catFromUsd = r => r[3]!=null && (r[4]==null || catConverted(r[0]));
+const catDiv = () => smFx ? num(smFx.bankDiv) : 0;            // формула сметы: $ × курс ÷ коэффициент
 const usdCash = r => r2(num(r[3])*catRate());
-const usdBank = r => r2(num(r[3])*catRate()*(1+catBank()/100));
+const usdBank = r => r2(catDiv() ? num(r[3])*catRate()/catDiv() : num(r[3])*catRate()*(1+catBank()/100));
 const catCash = r => catFromUsd(r) ? usdCash(r) : 0;                                       // наличными (только если цена в долларах)
 const catCost = r => catFromUsd(r) ? usdBank(r) : r[4]!=null ? num(r[4]) : 0;              // закупка по безналу, в сумах
-function catPrice(r){ const c=catCost(r); if(!c) return 0; const m=num(S.settings.catMarkup); if(!m && !catFromUsd(r)) return c; return Math.ceil(c*(1+m/100)/100)*100; }
+function catPrice(r){ const c=catCost(r); if(!c) return 0; const m=catDiv()&&catFromUsd(r)?0:num(S.settings.catMarkup); if(!m && !catFromUsd(r)) return c;   // в формуле наценка уже внутри коэффициента
+   return Math.ceil(c*(1+m/100)/100)*100; }
 /* курс, надбавка и наценка: один блок для каталога, выбора из прайса и сметы */
 function priceTerms(after){ const st=S.settings, ro=can('set:prices')?'':'disabled', cur=esc(st.currency||'сум');
   const set=k=>`S.settings.${k}=this.value.trim()===''?'':num(this.value);save();${after}`, bank=r2(100*catRate()*(1+catBank()/100));
@@ -3875,7 +3877,7 @@ function smTotals(e){ const P=e.params, sum=sec=>e.rows.filter(r=>r.sec===sec).r
   const vr=num(S.settings.vat)||12, vat=P.vatMode==='add'?Math.round(net*vr/100):P.vatMode==='in'?Math.round(net*vr/(100+vr)):0, tot=P.vatMode==='add'?net+vat:net;
   return {eq,mat,work,over,disc,net,vat,vr,tot}; }
 /* --- цены оборудования: справочник товаров → каталог прайсов --- */
-const smOwnFx = P => !!P && (num(P.usdRate)>0 || String(P.bankPct??'')!=='');
+const smOwnFx = P => !!P && (num(P.usdRate)>0 || num(P.bankDiv)>0 || String(P.bankPct??'')!=='');
 function smPriceFor(name){ const P=SE?.params; if(!smOwnFx(P)) return smPriceBase(name);
   smFx=P;
   try{ const n=String(name||'').trim().toLowerCase(), it=S.items.find(i=>i.name.toLowerCase()===n), K=KAT(), j=K?catByName(it?.catName||name):-1;
@@ -3884,12 +3886,17 @@ function smPriceFor(name){ const P=SE?.params; if(!smOwnFx(P)) return smPriceBas
   finally{ smFx=null; } }
 /* пересчитать уже рассчитанные строки оборудования, не трогая количество и ручные строки */
 function smReprice(){ let n=0; SE.rows.forEach(r=>{ if(r.src!=='auto'||r.key!=='eq'||r.note==='из проекта') return; const x=smPriceFor(r.name); if(x.p&&num(r.price)!==x.p){ r.price=x.p; r.note=x.src; n++; } }); return n; }
-function smFxSet(k,v){ if((SE.acts||[]).length&&!confirm('По смете уже есть акты: их суммы тоже изменятся. Продолжить?')) return render(); SE.params[k]=v.trim()===''?'':num(v); const n=smReprice(); smSave(); render(); toast(n?`Цены оборудования пересчитаны: ${n}`:SE.rows.length?'Нет строк оборудования с ценой в долларах':'Курс сохранён — нажмите «Рассчитать смету»'); }
-function smFxBox(P,ro){ const cur=esc(S.settings.currency||'сум'); smFx=P; const rate=catRate(), pct=catBank(); smFx=null; const bank=r2(100*rate*(1+pct/100)), m=num(S.settings.catMarkup);
-  return `<div class="card" style="margin-bottom:10px"><b>Курс и безнал для этой сметы</b><div class="grid" style="max-width:640px;margin-top:6px">
-    <label class="f">Курс доллара, ${cur}<input class="num" id="smRate" ${ro?'disabled':''} value="${esc(P.usdRate??'')}" placeholder="${fmt(catRate(),2)}" onchange="smFxSet('usdRate',this.value)"></label>
-    <label class="f">Процент за безналичный расчёт, %<input class="num" id="smBank" ${ro?'disabled':''} value="${esc(P.bankPct??'')}" placeholder="${catBank()}" onchange="smFxSet('bankPct',this.value)"></label></div>
-    <p class="hint" style="margin:6px 0 0">100 $ = ${fmt(r2(100*rate),0)} наличными, <b>${fmt(bank,0)}</b> по безналу, в смету пойдёт ${fmt(Math.ceil(bank*(1+m/100)/100)*100,0)} ${cur}${m?` (с наценкой ${m}%)`:''}. Действует только на эту смету и на цены, заданные в долларах.</p></div>`; }
+function smFxSet(k,v){ if((SE.acts||[]).length&&!confirm('По смете уже есть акты: их суммы тоже изменятся. Продолжить?')) return render(); let x=v.trim()===''?'':num(v);
+  if(k==='bankDiv'&&x!==''){ if(x>1&&x<=100) x=x/100; if(!(x>=0.1&&x<=1)){ toast('Коэффициент — число от 0,10 до 1, например 0,80',1); return render(); } }
+  SE.params[k]=x; const n=smReprice(); smSave(); render(); toast(n?`Цены оборудования пересчитаны: ${n}`:SE.rows.length?'Нет строк оборудования с ценой в долларах':'Курс сохранён — нажмите «Рассчитать смету»'); }
+function smFxBox(P,ro){ const cur=esc(S.settings.currency||'сум'), dis=ro?'disabled':''; smFx=P; const rate=catRate(), pct=catBank(), k=catDiv(), bank=usdBank([0,0,0,50]); smFx=null;
+  const m=num(S.settings.catMarkup), total=Math.ceil(bank*(1+(k?0:m)/100)/100)*100, kf=x=>x.toFixed(2).replace('.',',');
+  return `<div class="card" style="margin-bottom:10px"><b>Курс и безнал для этой сметы</b><div class="grid" style="max-width:900px;margin-top:6px;align-items:start">
+    <label class="f">Курс доллара, ${cur}<input class="num" id="smRate" ${dis} value="${esc(P.usdRate??'')}" placeholder="${fmt(catRate(),2)}" onchange="smFxSet('usdRate',this.value)"></label>
+    <div class="f"><label class="f">Коэффициент (делить на)<input class="num" id="smDiv" ${dis} value="${k?String(k).replace('.',','):''}" placeholder="например 0,75" onchange="smFxSet('bankDiv',this.value)"></label>
+      <div style="display:flex;gap:4px;margin-top:4px">${[0.7,0.8,0.9].map(x=>`<button class="sm smdiv ${k===x?'pri':''}" ${dis} onclick="smFxSet('bankDiv','${x}')">${kf(x)}</button>`).join('')}<button class="sm" ${dis} onclick="smFxSet('bankDiv','')">без коэф.</button></div></div>
+    <label class="f">Или процент за безнал, %<input class="num" id="smBank" ${dis||(k?'disabled':'')} value="${esc(P.bankPct??'')}" placeholder="${catBank()}" onchange="smFxSet('bankPct',this.value)"></label></div>
+    <p class="hint" style="margin:8px 0 0">Пример: 50 $ × ${fmt(rate,0)} ${k?'÷ '+kf(k):'× (1 + '+pct+'%)'+(m?' + наценка '+m+'%':'')} = <b>${fmt(total,0)}</b> ${cur} (вверх до 100). Действует только на эту смету и на цены, заданные в долларах.</p></div>`; }
 function smPriceBase(name){ const n=String(name||'').trim().toLowerCase(); if(!n) return {p:0};
   const it=S.items.find(i=>i.name.toLowerCase()===n)||S.items.find(i=>n.length>6&&(i.name.toLowerCase().includes(n)||n.includes(i.name.toLowerCase())));
   if(it&&num(it.salePrice)) return {p:num(it.salePrice), src:'справочник: '+it.name};
