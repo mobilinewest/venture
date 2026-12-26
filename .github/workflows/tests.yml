@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: "22"
       - name: Библиотеки Python
-        run: pip install cryptography openpyxl pillow pypdf anthropic
+        run: pip install cryptography openpyxl pillow pypdf pypdfium2 anthropic
       - name: Браузер для проверки экранов
         run: |
           npm install --no-save --no-package-lock playwright@1.63.0
