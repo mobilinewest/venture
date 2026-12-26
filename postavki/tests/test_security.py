@@ -122,6 +122,17 @@ class Injection(Base):
         st = self.store.settings()
         self.assertEqual((st["catRateOwn"], st["catBankPct"]), (13100, 12))
 
+    def test_drawing_sheets_follow_estimate_rights(self):
+        import base64
+        jpg = base64.b64encode(b"\xff\xd8\xff\xd9").decode()
+        self.assertEqual(self.api("api/roles", {"roles": {**self.store.roles(), "pricer": {"name": "Ценовик", "perms": ["set:prices"]}}})[0], 200)
+        worker = self.user("pricer")
+        self.assertEqual(self.api("api/planimg", {"est": "e1", "data": jpg}, worker)[0], 403)
+        code, res = self.api("api/planimg", {"est": "e1", "data": jpg})[:2]
+        self.assertEqual(code, 200, res)
+        self.assertEqual(self.api("api/planimg/" + res["id"], None, worker)[0], 403)
+        self.assertEqual(self.api("api/planimg", {"est": "e1", "data": base64.b64encode(b"<svg>").decode()})[0], 400)
+
     def test_svg_is_never_opened_inline(self):
         worker = self.user("employee")
         out = {}

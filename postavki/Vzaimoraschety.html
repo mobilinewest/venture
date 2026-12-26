@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2027.01.13', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.14', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -348,7 +348,7 @@ const Store = {
         const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else { a.push(obj); try{ notifyNew(coll,obj,false); }catch(e){} } });
       r.dels.forEach(({coll,id})=>{ if(S[coll]) S[coll]=S[coll].filter(x=>x.id!==id); });
       this.rev=r.rev; this.shadow=this.snap();
-      if($('#dlg').open || view==='kpedit') this.pendingRender=true; else render();
+      if($('#dlg').open || view==='kpedit' || (view==='smdrw'&&(DR.drag||DR.tmp))) this.pendingRender=true; else render();
       return true;
     }catch(e){ return false; }
   }
@@ -516,7 +516,7 @@ function render(){
   renderNav();
   const V={home:vHome, journal:vJournal, jobs:vJobs, debtors:vDebtors, 'act:cus':()=>vAct('cus'), 'act:sup':()=>vAct('sup'),
     'rep:settle':vSettle, 'rep:stock':vStock, 'rep:batches':vBatches, exch:vExch, tgsend:vTgSend, 'rep:move':vMove, 'rep:vat':vVat, 'rep:emp':vEmp, 'rep:sales':vSales,
-    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, smeta:vSmList, smedit:vSmEdit, normy:vNormy, 'act:both':vAct2, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
+    import:vImport, settings:vSettings, network:vNetwork, kp:vKpList, 'kp:new':vKpNew, kpedit:vKpEdit, smeta:vSmList, smedit:vSmEdit, smdrw:vDrw, normy:vNormy, 'act:both':vAct2, catalog:vCatalog, users:vUsers, account:vAccount, contracts:vContracts, 'act:goods':vActGoods, 'sup:goods':vSupGoods, chat:vChat, 'sup:contacts':vSupContacts};
   $('#main').innerHTML = backBar() + (view.startsWith('ref:') ? vRef(view.slice(4)) : (V[view]||vHome)());
   $('#dlItems').innerHTML = S.items.map(i=>`<option value="${esc(i.name)}">`).join('');
   $('#dlServices').innerHTML = S.services.map(i=>`<option value="${esc(i.name)}">`).join('');
@@ -779,7 +779,7 @@ function printForms(type){
 }
 function printHTML(title, body){
   const w=window.open('','_blank'); if(!w){ toast('Разрешите всплывающие окна для печати',1); return; }
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px Arial,sans-serif;margin:24px;color:#000}h2{margin:0 0 6px;font-size:18px;text-align:center}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #444;padding:4px 6px}th{background:#eee}td.n{text-align:right;white-space:nowrap}.sig{display:flex;justify-content:space-between;margin-top:40px;gap:30px}.sig div{flex:1;border-top:1px solid #000;padding-top:4px}.r{text-align:right}.req td{border:none;padding:2px 4px;vertical-align:top}.req{margin-top:0}</style></head><body>${wmHTML()}${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px Arial,sans-serif;margin:24px;color:#000}h2{margin:0 0 6px;font-size:18px;text-align:center}table{border-collapse:collapse;width:100%;margin-top:10px}th,td{border:1px solid #444;padding:4px 6px}th{background:#eee}td.n{text-align:right;white-space:nowrap}.sig{display:flex;justify-content:space-between;margin-top:40px;gap:30px}.sig div{flex:1;border-top:1px solid #000;padding-top:4px}.r{text-align:right}.req td{border:none;padding:2px 4px;vertical-align:top}.req{margin-top:0}</style></head><body>${wmHTML()}${body}<script>(()=>{const p=()=>setTimeout(()=>print(),300); document.readyState==='complete'?p():addEventListener('load',p);})()<\/script></body></html>`);
   w.document.close();
 }
 function reqBlock(p, label){
@@ -2155,7 +2155,7 @@ function canView(v){ if(!ME) return false; if(v==='ai') return can('ai:use'); if
   if(v==='contracts') return can('view:ref:contracts');
   if(v==='sup:goods'||v==='sup:contacts') return can('view:ref:suppliers')||canRef('suppliers');
   if(v==='settings') return can('set:prices')||can('set:company')||can('set:server')||can('backup')||can('restore');
-  if(v==='kpedit'||v==='smeta'||v==='smedit'||v==='normy') return can('view:kp'); if(v==='act:both') return can('view:act:sup')||can('view:act:cus'); if(v==='smeta:new') return can('kp:edit'); if(v==='kp:new') return can('kp:edit');
+  if(v==='kpedit'||v==='smeta'||v==='smedit'||v==='smdrw'||v==='normy') return can('view:kp'); if(v==='act:both') return can('view:act:sup')||can('view:act:cus'); if(v==='smeta:new') return can('kp:edit'); if(v==='kp:new') return can('kp:edit');
   return can('view:'+v); }
 const canDoc = type => can('doc:'+type);
 const canDelDoc = type => can('del:'+type);
@@ -3099,7 +3099,7 @@ function labelPrint(){
   w2.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Этикетки</title><style>@page{size:${w}mm ${h}mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif}
    .lb{width:${w}mm;height:${h}mm;padding:1.5mm 2mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;page-break-after:always}
    .ln{font-size:${h<30?7:9}pt;font-weight:bold;line-height:1.15;max-height:${h<30?2.4:3.6}em;overflow:hidden}.lp{font-size:${h<30?11:15}pt;font-weight:bold}.lp small{font-size:7pt}
-   .bc{width:100%;height:${h<30?7:10}mm;display:block}.bc rect{fill:#000}.lc{font-size:7pt;text-align:center;letter-spacing:1px}</style></head><body>${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+   .bc{width:100%;height:${h<30?7:10}mm;display:block}.bc rect{fill:#000}.lc{font-size:7pt;text-align:center;letter-spacing:1px}</style></head><body>${body}<script>(()=>{const p=()=>setTimeout(()=>print(),300); document.readyState==='complete'?p():addEventListener('load',p);})()<\/script></body></html>`);
   w2.document.close(); }
 
 /* --- чек на термопринтер 58/80 мм --- */
@@ -3119,7 +3119,7 @@ function printCheque(id){
    <div class="c qr">${qr}</div><div class="c">${esc(s.chequeFooter||'Спасибо за покупку!')}</div>`;
   const w=window.open('','_blank'); if(!w) return toast('Разрешите всплывающие окна для печати',1);
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Чек ${esc(d.number)}</title><style>@page{size:${wmm}mm auto;margin:0}body{margin:0;width:${wmm}mm;padding:2mm ${wmm>60?4:2}mm;font:${wmm>60?10:8.5}pt/1.3 "Courier New",monospace;color:#000}
-   hr{border:0;border-top:1px dashed #000;margin:4px 0}.c{text-align:center}.rw{display:flex;justify-content:space-between;gap:6px}.tt{font-weight:bold;font-size:1.2em}.it{margin-top:3px}.qr svg{width:${wmm>60?32:26}mm;height:auto;margin:4px auto}</style></head><body>${body}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+   hr{border:0;border-top:1px dashed #000;margin:4px 0}.c{text-align:center}.rw{display:flex;justify-content:space-between;gap:6px}.tt{font-weight:bold;font-size:1.2em}.it{margin-top:3px}.qr svg{width:${wmm>60?32:26}mm;height:auto;margin:4px auto}</style></head><body>${body}<script>(()=>{const p=()=>setTimeout(()=>print(),300); document.readyState==='complete'?p():addEventListener('load',p);})()<\/script></body></html>`);
   w.document.close(); }
 
 /* --- онлайн-касса --- */
@@ -4092,24 +4092,27 @@ async function smAI(blocks){
 - Перед ответом сверь: каждая строка спецификаций нашей части внесена один раз, суммы по одинаковым позициям сходятся.
 - Модели и названия пиши как в проекте. Итоговые строки не включай.
 Ответь вызовом инструмента spec.`,tools:[tool],messages:[{role:'user',content:[...blocks,{type:'text',text:'Составь спецификацию для сметы монтажа по этому проекту.'}]}]})});
+  return smToolResult(resp); }
+async function smToolResult(resp){
   if(resp.status===401){ authLost(); throw new Error('нужно войти заново'); }
   const r=await resp.json().catch(()=>({error:'непонятный ответ сервера'})); if(!resp.ok) throw new Error(r.error||'ошибка ИИ');
   if(r.error) throw new Error(r.error);
   if(r.stop_reason==='max_tokens') throw new Error('Проект слишком большой: помощник не дочитал его до конца. Загрузите файлы по частям — ничего не добавлено.');
-  const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u||(r.stop_reason&&r.stop_reason!=='tool_use')) throw new Error('ИИ не вернул спецификацию целиком — ничего не добавлено, повторите'); return u.input; }
-function smApplySpec(x,before){ const e=SE, byAI=i=>i.ai||i.how, sk=e.spec.skipped||[];
+  const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u||(r.stop_reason&&r.stop_reason!=='tool_use')) throw new Error('ИИ не дал ответ целиком — ничего не добавлено, повторите'); return u.input; }
+function smApplySpec(x,before){ const e=SE, byAI=i=>i.ai||i.how, sk=e.spec.skipped||[], prev=drwRows(e);
   if((e.spec.items.some(byAI)||sk.some(s=>byAI(s.o)))&&confirm('Проект уже читался. Заменить ранее прочитанное помощником (позиции, кабели, гофру, вопросы)?\nОК — заменить, «Отмена» — добавить к имеющемуся.')){
     const old=e.spec.items.some(i=>byAI(i)&&!i.ai);      // сметы прежних версий: кабели тоже считаем прочитанными
     for(const k of ['items','cables','conduits']){ const drop=i=>byAI(i)||(old&&k!=='items');
       if(before) before[k]-=e.spec[k].slice(0,before[k]).filter(drop).length;      // отбор по профилю смотрит только на новые строки
       e.spec[k]=e.spec[k].filter(i=>!drop(i)); }
     e.spec.skipped=sk.filter(s=>!(byAI(s.o)||(old&&s.l!=='items'))); e.questions=[]; e.notes=[]; }
-  const ids=[];
+  const ids=[], was=drwRows(e);
   (x.items||[]).forEach((i,n)=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return; ids[n]=uid(); e.spec.items.push({iid:ids[n],ai:1,source:i.source?String(i.source).slice(0,120):undefined,secSys:SMSYS[i.sys]?i.sys:'',name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how,sys:SMSYS[i.sys]?i.sys:'',norm:i.norm?normCanon(i.norm):undefined}); });
   (x.cables||[]).forEach(c=>num(c.meters)>0&&e.spec.cables.push({ai:1,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:SMCAB[c.kind]?c.kind:smCabType(c.name),meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
   (x.conduits||[]).forEach(c=>num(c.meters)>0&&e.spec.conduits.push({ai:1,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:c.kind==='tray'?'tray':'gofra',meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}));
   const p=x.params||{}; if(num(p.height)) e.params.height=num(p.height); if(['concrete','brick','light'].includes(p.wall)) e.params.wall=p.wall; if(num(p.avgRun)) e.params.avgRun=num(p.avgRun);
-  if(x.object&&!e.object) e.object=String(x.object); e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])];
+  if(x.object&&!e.object) e.object=String(x.object); drwRemap(e,[...prev,...was]);
+  e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])];
   const have=new Set(smQs(e).map(q=>q.text));
   (x.questions||[]).forEach(q=>{ const t=String(typeof q==='string'?q:q.text||'').trim(); if(!t||have.has(t)) return; have.add(t);
     e.questions.push({id:uid(), text:t, ref:ids[q.item], options:(q.options||[]).filter(o=>num(o.qty)>=0).slice(0,4).map(o=>({label:String(o.label||'').slice(0,60),qty:num(o.qty)}))}); });
@@ -4169,7 +4172,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
       <td>${i.kind==='outlet'?`<input class="num" value="${esc(i.ports||1)}" onchange="SE.spec.items[${n}].ports=num(this.value);smSave()">`:''}</td><td><button class="sm del" onclick="SE.spec.items.splice(${n},1);smSave();render()">✕</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Пусто — распознайте проект или добавьте строки вручную</td></tr>'}</tbody></table></div>
     ${(e.spec.works||[]).length?`<p class="hint"><b>Работы из ресурсной ведомости:</b> ${e.spec.works.length} норм ШНК (${[...new Set(e.spec.works.map(w=>SMSYS[w.sys]||'без раздела'))].join(', ')}). <button class="sm" onclick="SE.spec.works=[];smSave();render()">убрать</button></p>`:''}
     ${smProfPanel(e,ro)}
-    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({keep:1,name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[],works:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
+    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({keep:1,name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?'<button onclick="drwOpen()">📐 Чертёж по этажам</button>':''}${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[],works:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
     ${e.spec.cables.length||e.spec.conduits.length?`<p class="hint"><b>Длины из проекта:</b> ${[...e.spec.cables.map(c=>esc(c.name||SMM[SMCAB[c.kind]]?.n)+' — '+fq(c.meters)+' м'),...e.spec.conduits.map(c=>esc(c.name||'')+' — '+fq(c.meters)+' м')].join('; ')} <button class="sm" onclick="SE.spec.cables=[];SE.spec.conduits=[];smSave();render()">убрать</button></p>`:''}
     ${apsPanel(e,ro)}
     <h3>Условия монтажа</h3><div class="grid"><label class="f">Расценки работ<select onchange="SE.params.method=this.value;smSave();render()"><option value="price" ${P.method!=='norm'?'selected':''}>Ваши цены за единицу</option><option value="norm" ${P.method==='norm'?'selected':''}>По нормативам ШНК (чел.-ч, маш.-ч)</option></select></label>${pin('avgRun','Средняя длина линии до шкафа, м')}${pin('reserve','Запас кабеля, %')}
@@ -4198,7 +4201,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
        ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
        ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
       ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
-      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smActsDlg()">📑 Акты выполненных работ (процентовка)</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
+      <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button onclick="drwOpen()">📐 Чертёж по этажам</button><button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smActsDlg()">📑 Акты выполненных работ (процентовка)</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
   return h; }
 function smPrice(i,v){ const r=SE.rows[i]; r.price=num(v); if(r.norm){ delete r.norm; r.note='цена введена вручную'; } if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=num(v); } smSave(); render(); }
 function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog.js не найден',1); const r=SE.rows[i];
@@ -4416,6 +4419,187 @@ function smPrintRes(){ const e=SE, T=smResTotals(e), s=S.settings, rows=(()=>{ c
     ${T.mlab?`<tr><td>3</td><td>Затраты труда машинистов (учтены в цене маш.-ч)</td><td>чел.-ч</td><td class="n">${fq(r2(T.mlab*100)/100)}</td><td></td><td></td></tr>`:''}${sum}
     <tr><td colspan="5"><b>Итого по ресурсам</b></td><td class="n"><b>${fmt(T.labC+Object.values(T.res).reduce((a,t)=>a+t.c,0))}</b></td></tr></table>
    <div class="sig"><div>Составил: ${esc(s.company||'')}<br><br>${esc(ME?.name||'')} ____________</div><div>Проверил: ____________</div></div>`); }
+
+/* ==================== ЧЕРТЁЖ ПО СМЕТЕ (ПО ЭТАЖАМ) ==================== */
+/* Подложка — страница или фото плана из проекта; поверх неё только наше: точки оборудования из спецификации, шкаф, трассы.
+   Координаты — в точках картинки. Трассы предлагает программа: от точки к магистрали (или прямым углом к шкафу). */
+const DRW_P = {camera:'К',ptz:'К',nvr:'NVR',monitor:'МН',outlet:'Р',patch:'ПП',rack:'ШК',switch:'SW',ups:'ИБП',ap:'W',controller:'КТ',reader:'С',lock:'З',button:'В',turnstile:'Т',intercom:'Д',psu:'БП',detector:'И',panel:'ППК',speaker:'ГР',phone:'ТФ',callbtn:'КВ',other:'О'};
+const DRW_C = {cctv:'#2453c8',scs:'#16a34a',tel:'#0f766e',acs:'#d97706',ops:'#dc2626',soue:'#7c3aed',call:'#be185d',net:'#475569',srv:'#334155',vks:'#0369a1',common:'#475569'};
+let DR={f:0,tool:'sel',item:null,sys:'',drag:null,tmp:null,hist:[],zoom:1};
+const drwSys = i => SMSYS[i.sys]&&i.sys!=='common' ? i.sys : (SMK[i.kind]?.sys||'common');
+const drwItems = () => SE.spec.items.filter(i=>DRW_P[i.kind]&&num(i.qty)>0&&!/^(м|метр|кг|компл|упак)/i.test(i.unit||''));
+const drwFloor = () => SE.plan.floors[DR.f];
+const drwPlaced = iid => SE.plan.floors.reduce((a,f)=>a+f.pts.filter(p=>p.iid===iid).length,0);
+function drwOpen(){ smSave(); SE.plan=SE.plan&&SE.plan.floors?SE.plan:{floors:[]};
+  if(can('kp:edit')){ drwItems().forEach(i=>{ if(!i.iid) i.iid=uid(); }); smSave(); }
+  DR={f:0,tool:'sel',item:null,sys:'',drag:null,tmp:null,hist:[],zoom:1}; NAVH.push({v:view,a:viewArg}); view='smdrw'; viewArg=SE.id; render(); }
+/* после повторного чтения проекта строки новые: переносим точки по наименованию, виду и разделу */
+const drwRows = e => (e.spec.items||[]).filter(i=>i.iid).map(i=>({iid:i.iid,key:[String(i.name).trim().toLowerCase(),i.kind,i.sys||''].join('|')}));
+function drwRemap(e,old){ if(!e.plan?.floors) return; const now=new Set(e.spec.items.map(i=>i.iid)), byKey=new Map(drwRows(e).map(r=>[r.key,r.iid])), key=new Map(old.map(r=>[r.iid,r.key]));
+  e.plan.floors.forEach(f=>f.pts.forEach(p=>{ if(now.has(p.iid)) return; const to=byKey.get(key.get(p.iid)); if(to) p.iid=to; })); }
+const drwLost = () => { const ids=new Set(SE.spec.items.map(i=>i.iid)); return SE.plan.floors.reduce((a,f)=>a+f.pts.filter(p=>!ids.has(p.iid)).length,0); };
+function drwDropLost(){ const ids=new Set(SE.spec.items.map(i=>i.iid)); if(!confirm('Убрать с чертежей точки, позиций которых больше нет в смете?')) return; SE.plan.floors.forEach(f=>f.pts=f.pts.filter(p=>ids.has(p.iid))); DR.hist=[]; drwDone(); }
+/* картинки листов лежат на сервере; здесь — кэш загруженных */
+const DRIMG = {};
+const drwSrc = f => f.src || DRIMG[f.bg] || '';
+async function drwLoad(f){ if(!f.bg||DRIMG[f.bg]) return; const r=await fetch('api/planimg/'+encodeURIComponent(f.bg)); if(!r.ok) throw new Error('лист не загрузился'); const b=await r.blob();
+  DRIMG[f.bg]=await new Promise((ok,no)=>{ const x=new FileReader(); x.onload=()=>ok(x.result); x.onerror=no; x.readAsDataURL(b); }); }
+/* вид линии: шлейфом идут извещатели, оповещатели и кнопки вызова; считыватели, замки и кнопки — к контроллеру */
+const DRW_LOOP = new Set(['detector','speaker','callbtn']), DRW_TOCTL = new Set(['reader','lock','button']);
+/* позиции точек по порядку: К1, К2… сквозь все этажи */
+function drwLabels(){ const byId=new Map(SE.spec.items.map(i=>[i.iid,i])), n={}, out=new Map();
+  SE.plan.floors.forEach(f=>f.pts.forEach(p=>{ const i=byId.get(p.iid); if(!i) return; const k=DRW_P[i.kind]||'О'; n[k]=(n[k]||0)+1; out.set(p.id,{label:k+n[k],item:i,sys:drwSys(i)}); })); return out; }
+/* трасса точки: перпендикуляром на магистраль и по ней к шкафу; без магистрали — прямым углом */
+function drwRoute(f,p){ const i=SE.spec.items.find(x=>x.iid===p.iid);
+  if(i&&DRW_TOCTL.has(i.kind)){ const C=f.pts.filter(q=>SE.spec.items.find(x=>x.iid===q.iid)?.kind==='controller').sort((a,b)=>Math.abs(a.x-p.x)+Math.abs(a.y-p.y)-Math.abs(b.x-p.x)-Math.abs(b.y-p.y))[0]; if(C) return [[p.x,p.y],[C.x,p.y],[C.x,C.y]]; }
+  if(!f.hub) return null; const T=[[f.hub.x,f.hub.y],...(f.trunk||[])];
+  if(T.length<2) return [[p.x,p.y],[f.hub.x,p.y],[f.hub.x,f.hub.y]];
+  let best=null; for(let k=1;k<T.length;k++){ const [ax,ay]=T[k-1], [bx,by]=T[k], dx=bx-ax, dy=by-ay, u=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1))), x=ax+dx*u, y=ay+dy*u, d=Math.hypot(p.x-x,p.y-y); if(!best||d<best.d) best={d,k,x,y}; }
+  return [[p.x,p.y],[best.x,best.y],...T.slice(0,best.k).reverse()]; }
+const drwPathLen = a => a.reduce((s,q,k)=>k?s+Math.hypot(q[0]-a[k-1][0],q[1]-a[k-1][1]):0,0);
+/* строки кабельного журнала: длина есть, только если на этаже задан масштаб */
+function drwCables(){ const L=drwLabels(), out=[];
+  SE.plan.floors.forEach(f=>f.pts.forEach(p=>{ const d=L.get(p.id); if(!d) return; const c=SMK[d.item.kind]?.line; if(!c) return; const r=drwRoute(f,p); if(!r) return;
+    const loop=DRW_LOOP.has(d.item.kind), lines=d.item.kind==='outlet'?Math.max(1,num(d.item.ports)||1):1;
+    const len=!loop&&f.scale?Math.ceil(drwPathLen(r)*f.scale+num(SE.plan.drop??3)+(f.hubKind==='riser'?num(f.riser):0)):0;
+    for(let k=1;k<=lines;k++) out.push({floor:f.name,label:d.label+(lines>1?'.'+k:''),sys:d.sys,cable:c,len,loop}); })); return out; }
+function drwSVG(f,o={}){ const L=drwLabels(), R=Math.max(f.w,f.h)/95*(num(SE.plan.size)||1), show=s=>!o.sys||o.sys===s;
+  const src=drwSrc(f); let s=/^data:image\//.test(src)?`<image href="${esc(src)}" x="0" y="0" width="${num(f.w)}" height="${num(f.h)}" opacity="${o.fade??.45}" preserveAspectRatio="none"/>`:`<rect width="${num(f.w)}" height="${num(f.h)}" fill="#fff" stroke="#ccc"/>`;
+  (f.cov||[]).forEach((c,k)=>s+=`<rect data-cov="${k}" x="${num(c.x)}" y="${num(c.y)}" width="${num(c.w)}" height="${num(c.h)}" fill="#fff"${o.edit?` stroke="#bbb" stroke-dasharray="${R/2}" stroke-width="${R/12}"`:''}/>`);
+  if(f.hub&&(f.trunk||[]).length) s+=`<polyline points="${[f.hub,...f.trunk.map(q=>({x:q[0],y:q[1]}))].map(q=>num(q.x)+','+num(q.y)).join(' ')}" fill="none" stroke="#475569" stroke-width="${R/3}" stroke-opacity=".35" stroke-linecap="round" stroke-linejoin="round"/>`;
+  f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)||!SMK[d.item.kind]?.line) return; const r=drwRoute(f,p); if(r) s+=`<polyline class="drwr" points="${r.map(q=>num(q[0])+','+num(q[1])).join(' ')}" fill="none" stroke="${DRW_C[d.sys]}" stroke-width="${R/5}" stroke-dasharray="${R/2} ${R/4}"/>`; });
+  if(f.hub) s+=`<g data-hub="1"><rect x="${num(f.hub.x)-R}" y="${num(f.hub.y)-R}" width="${R*2}" height="${R*2}" fill="#111"/><text x="${num(f.hub.x)}" y="${num(f.hub.y)+R*.35}" font-size="${R}" text-anchor="middle" fill="#fff" font-weight="700" font-family="Arial">${f.hubKind==='riser'?'СТ':'ШК'}</text></g>`;
+  f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)) return; const c=DRW_C[d.sys];
+    s+=`<g data-pt="${esc(p.id)}"><circle cx="${num(p.x)}" cy="${num(p.y)}" r="${R}" fill="#fff" stroke="${c}" stroke-width="${R/5}"/><text x="${num(p.x)}" y="${num(p.y)+R*.32}" font-size="${R*(d.label.length>3?.68:.9)}" text-anchor="middle" fill="${c}" font-weight="700" font-family="Arial">${d.label}</text></g>`; });
+  if(o.tmp) s+=o.tmp;
+  return s; }
+function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===viewArg)); if(!e) return '<h1>Смета не найдена</h1>';
+  e.plan=e.plan&&e.plan.floors?e.plan:{floors:[]}; const F=e.plan.floors, ro=!can('kp:edit'); DR.f=Math.min(DR.f,Math.max(0,F.length-1)); const f=F[DR.f];
+  const items=drwItems(), dis=ro?'disabled':'';
+  const tb=(t,l,h)=>`<button class="sm ${DR.tool===t?'pri':''}" data-tool="${t}" title="${h}" onclick="drwTool('${t}')">${l}</button>`;
+  let h=`<h1>Чертёж по смете ${esc(e.number)}</h1><div class="bar" style="flex-wrap:wrap"><button onclick="drwBack()">← К смете</button>
+    ${ro?'':`<button class="pri" onclick="$('#drwFile').click()">+ Этаж из файла проекта (PDF, фото)</button><input type="file" id="drwFile" hidden accept=".pdf,.jpg,.jpeg,.png,.webp" onchange="drwAddFile(this.files[0])">
+    <button onclick="drwAddBlank()">+ Пустой лист</button>`}
+    <span class="sp"></span>${F.length?`<button onclick="drwPrintDlg()">🖨 Печать чертежа</button>`:''}</div>`;
+  if(!F.length) return h+`<div class="card"><p>Добавьте по листу на каждый этаж: выберите файл проекта и отметьте нужные страницы планов. Листы других разделов (электрика, отопление и т. п.) просто не добавляйте.</p>
+    <p class="hint">Затем расставьте оборудование из сметы, отметьте шкаф и проведите магистраль — трассы к точкам программа построит сама.</p></div>`;
+  h+=`<div class="bar" style="flex-wrap:wrap">${F.map((x,k)=>`<button class="sm ${k===DR.f?'pri':''}" onclick="DR.f=${k};DR.hist=[];render()">${esc(x.name)}</button>`).join('')}</div>
+  <div class="bar" style="flex-wrap:wrap">${ro?'':tb('sel','✋ Двигать','Перетащите точку или шкаф')+tb('del','✕ Удалить','Щёлкните точку или белую заплатку')+tb('hub','■ Шкаф','Щёлкните, где стоит шкаф')+tb('trunk','〰 Магистраль','Щёлкайте по коридору от шкафа')+tb('cov','▭ Закрыть лишнее','Обведите прямоугольником то, что не нужно')+tb('cal','📏 Масштаб','Два щелчка по размеру на плане')+
+    `<button class="sm" onclick="drwUndo()">↶ Отменить</button>${(f.trunk||[]).length?`<button class="sm" onclick="drwDo(f=>f.trunk=[])">Убрать магистраль</button>`:''}`}
+    <span class="sp"></span><button class="sm" onclick="drwZoom(1/1.4)">−</button><button class="sm" onclick="drwZoom(1.4)">＋</button></div>
+  <div class="bar">${ro?'':`<button class="sm del" onclick="drwDelFloor()">Удалить этот лист</button>`}${f.bg&&!DRIMG[f.bg]?'<span class="mut">Подложка загружается…</span>':''}</div>
+  <div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
+   <div id="drwWrap" style="flex:1 1 560px;overflow:auto;max-height:75vh;border:1px solid #ddd;background:#fff"><svg id="drwSvg" viewBox="0 0 ${num(f.w)} ${num(f.h)}" style="width:${DR.zoom*100}%;display:block;touch-action:none" xmlns="http://www.w3.org/2000/svg">${drwSVG(f,{edit:!ro})}</svg></div>
+   <div class="card" style="flex:0 1 330px;margin:0">
+    <label class="f">Название листа<input value="${esc(f.name)}" ${dis} onchange="drwDo(f=>f.name=this.value.trim()||f.name)"></label>
+    <p class="hint">${f.scale?`Масштаб задан — длины трасс считаются.`:'Масштаб не задан (📏) — длины трасс не считаются.'}</p>
+    <label class="f">Метка ■ на этом листе<select ${dis} onchange="drwDo(f=>f.hubKind=this.value)"><option value="">Шкаф</option><option value="riser" ${f.hubKind==='riser'?'selected':''}>Стояк (шкаф на другом этаже)</option></select></label>
+    ${f.hubKind==='riser'?`<label class="f">Длина по стояку до шкафа, м<input class="num" value="${num(f.riser)||''}" ${dis} onchange="drwDo(f=>f.riser=num(this.value))"></label>`:''}
+    <b>Оборудование по смете</b><div class="hint">Нажмите позицию и щёлкайте по плану.</div>
+    <div id="drwList">${items.map((i,k)=>{ const n=drwPlaced(i.iid), need=num(i.qty), left=need-n; return `<button class="sm drwi ${DR.item===i.iid&&DR.tool==='add'?'pri':''}" ${dis} style="display:block;width:100%;text-align:left;margin:3px 0;white-space:normal" onclick="drwPick(${k})"><span style="color:${DRW_C[drwSys(i)]}">●</span> ${esc(i.name)}<br><span class="mut">в смете ${fq(need)} · на чертеже ${n}${left>0?` · осталось ${fq(left)}`:left<0?` · лишних ${fq(-left)}`:' · всё'}</span></button>`; }).join('')||'<p class="mut">В спецификации нет оборудования для размещения.</p>'}</div>
+    ${drwLost()?`<div class="warnbox">Точек без позиции в смете: ${drwLost()}. ${ro?'':'<button class="sm" onclick="drwDropLost()">Убрать их</button>'}</div>`:''}
+    ${!ro&&Store.mode==='server'&&smAIok()&&drwSrc(f)?`<button class="sm" style="margin-top:8px" onclick="drwAI(this)">🤖 Найти точки на этом листе (помощник)</button><div class="hint">Положение будет приблизительным — проверьте и поправьте.</div>`:''}
+    <label class="f" style="margin-top:8px">Размер значков<input type="range" min="0.4" max="2.5" step="0.1" value="${num(e.plan.size)||1}" ${dis} onchange="SE.plan.size=+this.value;smSave();drwRender()"></label>
+   </div></div>`;
+  const C=drwCables(); if(C.length){ const tot={}; C.forEach(c=>{ const t=tot[c.cable]||(tot[c.cable]={n:0,len:0,no:0,loop:0}); if(c.loop){ t.loop++; return; } t.n++; t.len+=c.len; if(!c.len) t.no++; });
+    h+=`<p class="hint"><b>Трассы:</b> ${Object.entries(tot).map(([k,t])=>`${esc(CABLE[k]?.n||SMM[SMCAB[k]]?.n||k)}: ${t.n} лин.${t.len?`, ${fq(t.len)} м${t.no?` (без ${t.no} на листах без масштаба)`:''}`:''}${t.loop?`, шлейфом ${t.loop} приб.`:''}`).join(' · ')}. Смета от чертежа не меняется.</p>`; }
+  if(F.some(x=>x.bg&&!DRIMG[x.bg])&&!DR.loading){ DR.loading=true; Promise.all(F.map(drwLoad)).then(()=>{ DR.loading=false; if(view==='smdrw') render(); },e=>{ toast(e.message,1); }); }
+  const old=$('#drwWrap'), at=old&&[old.scrollLeft,old.scrollTop]; setTimeout(()=>{ const w=$('#drwWrap'); if(w&&at) [w.scrollLeft,w.scrollTop]=at; drwBind(); });
+  return h; }
+function drwDelFloor(){ if(!can('kp:edit')) return noRight(); const f=drwFloor(); if(!confirm('Удалить лист «'+f.name+'» со всеми точками?')) return;
+  SE.plan.floors.splice(DR.f,1); DR.f=0; DR.hist=[]; smSave(); render();
+  if(f.bg) fetch('api/planimg/del',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:f.bg})}).catch(()=>{}); }
+function drwBack(){ view='smedit'; viewArg=SE.id; render(); }
+function drwRender(){ const sv=$('#drwSvg'); if(sv) sv.innerHTML=drwSVG(drwFloor(),{edit:can('kp:edit'),tmp:DR.tmp}); }
+function drwZoom(k){ DR.zoom=Math.max(1,Math.min(6,DR.zoom*k)); const sv=$('#drwSvg'); if(sv) sv.style.width=DR.zoom*100+'%'; }
+function drwTool(t){ DR.tool=t; DR.item=null; DR.tmp=null; render(); }
+function drwPick(k){ DR.tool='add'; DR.item=drwItems()[k]?.iid; DR.tmp=null; render(); }
+function drwKeep(){ DR.hist.push(JSON.stringify(drwFloor(),(k,v)=>k==='src'?undefined:v)); if(DR.hist.length>60) DR.hist.shift(); }
+function drwDone(){ smSave(); render(); }
+function drwDo(fn){ if(!can('kp:edit')) return noRight(); drwKeep(); fn(drwFloor()); drwDone(); }
+function drwUndo(){ if(!DR.hist.length) return toast('Нечего отменять'); const f=drwFloor(); SE.plan.floors[DR.f]={...JSON.parse(DR.hist.pop()),...(f.src?{src:f.src}:{})}; drwDone(); }
+function drwBind(){ const sv=$('#drwSvg'); if(!sv||!can('kp:edit')) return;
+  const at=e=>{ const p=sv.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const r=p.matrixTransform(sv.getScreenCTM().inverse()), f=drwFloor(); return {x:Math.round(Math.max(0,Math.min(f.w,r.x))),y:Math.round(Math.max(0,Math.min(f.h,r.y)))}; };
+  sv.onpointerdown=e=>{ if(e.button) return; const f=drwFloor(), q=at(e), pt=e.target.closest('[data-pt]')?.dataset.pt, hub=e.target.closest('[data-hub]'), cov=e.target.closest('[data-cov]')?.dataset.cov;
+    if(DR.tool==='add'){ const i=SE.spec.items.find(x=>x.iid===DR.item); if(!i) return; if(drwPlaced(i.iid)>=num(i.qty)) return toast('По смете все уже расставлены',1); drwDo(f=>f.pts.push({id:uid(),iid:i.iid,...q})); }
+    else if(DR.tool==='del'){ if(pt) drwDo(f=>f.pts=f.pts.filter(p=>p.id!==pt)); else if(hub) drwDo(f=>{ f.hub=null; f.trunk=[]; }); else if(cov!==undefined) drwDo(f=>f.cov.splice(+cov,1)); }
+    else if(DR.tool==='hub') drwDo(f=>f.hub=q);
+    else if(DR.tool==='trunk'){ if(!f.hub) return toast('Сначала поставьте шкаф',1); const T=[[f.hub.x,f.hub.y],...(f.trunk||[])], [lx,ly]=T[T.length-1];
+      drwDo(f=>(f.trunk=f.trunk||[]).push(Math.abs(q.x-lx)>Math.abs(q.y-ly)?[q.x,ly]:[lx,q.y])); }
+    else if(DR.tool==='cov'){ DR.drag={cov:q}; sv.setPointerCapture(e.pointerId); }
+    else if(DR.tool==='cal'){ if(!DR.tmp){ DR.cal=q; DR.tmp=`<circle cx="${q.x}" cy="${q.y}" r="${f.w/250}" fill="#E30613"/>`; drwRender(); return; }
+      const d=Math.hypot(q.x-DR.cal.x,q.y-DR.cal.y), m=num(prompt('Сколько метров между этими точками на самом деле?')); DR.tmp=null; if(m>0&&d>0){ drwDo(f=>f.scale=m/d); } else drwRender(); }
+    else if(pt||hub){ drwKeep(); DR.drag={pt,hub:!!hub}; sv.setPointerCapture(e.pointerId); } };
+  sv.onpointermove=e=>{ const g=DR.drag; if(!g) return; const q=at(e), f=drwFloor();
+    if(g.cov){ DR.tmp=`<rect x="${Math.min(g.cov.x,q.x)}" y="${Math.min(g.cov.y,q.y)}" width="${Math.abs(q.x-g.cov.x)}" height="${Math.abs(q.y-g.cov.y)}" fill="#fff" fill-opacity=".8" stroke="#E30613" stroke-width="${f.w/900}"/>`; g.to=q; }
+    else { const o=g.hub?f.hub:f.pts.find(p=>p.id===g.pt); if(o){ o.x=q.x; o.y=q.y; g.moved=true; } } drwRender(); };
+  sv.onpointerup=()=>{ const g=DR.drag; DR.drag=null; if(!g) return; DR.tmp=null;
+    if(g.cov){ const a=g.cov, b=g.to; if(b&&Math.abs(b.x-a.x)>8&&Math.abs(b.y-a.y)>8) drwDo(f=>(f.cov=f.cov||[]).push({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)})); else drwRender(); }
+    else if(g.moved) drwDone(); else DR.hist.pop(); }; }
+/* --- добавление листов --- */
+function drwAddBlank(){ drwNewFloor({src:'',w:2400,h:1700}); }
+async function drwNewFloor(x){ let bg='';
+  if(x.src&&Store.mode==='server'){ const r=await fetch('api/planimg',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({est:SE.id,data:x.src.split(',')[1]})}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||'лист не сохранился'); bg=j.id; DRIMG[bg]=x.src; }
+  const n=SE.plan.floors.length+1; SE.plan.floors.push({id:uid(),name:x.name||n+' этаж',...(bg?{bg}:{src:x.src}),w:x.w,h:x.h,pts:[],hub:null,trunk:[],cov:[],scale:0}); DR.f=n-1; DR.hist=[]; smSave(); render(); }
+async function drwAddFile(file){ if(!file) return;
+  try{
+    if(/\.pdf$/i.test(file.name)){ if(Store.mode!=='server') throw new Error('PDF открывается в сетевом режиме (через сервер). Без сервера добавьте фото или снимок плана.');
+      if(file.size>36e6) throw new Error('PDF больше 36 МБ');
+      toast('Открываю PDF…'); DR.pdf=b64of(await file.arrayBuffer()); DR.pdfName=file.name; const r=await drwPages();
+      const want=t=>/план|этаж/i.test(t);
+      openDlg('Какие страницы взять', `<p class="hint">Отметьте планы этажей наших систем: каждая страница станет отдельным листом.</p><div style="display:flex;flex-wrap:wrap;gap:10px">${r.pages.map(p=>`<label style="width:200px;border:1px solid #ddd;padding:6px"><input type="checkbox" class="drwpg" value="${num(p.page)}"> стр. ${num(p.page)}${want(p.text)?' · <b>похоже на план</b>':''}<br><img src="${esc(p.src)}" style="max-width:100%"></label>`).join('')}</div>${r.total>60?'<p class="hint">Показаны первые 60 страниц.</p>':''}`,
+        `<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="drwTake()">Добавить отмеченные</button>`); }
+    else { const url=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=no; r.readAsDataURL(file); });
+      const im=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error('не картинка')); i.src=url; });
+      const k=Math.min(1,(Store.mode==='server'?4600:2000)/Math.max(im.width,im.height)), cv=document.createElement('canvas'); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k);
+      const c=cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height); c.filter='grayscale(1)'; c.drawImage(im,0,0,cv.width,cv.height);
+      await drwNewFloor({src:cv.toDataURL('image/jpeg',.65),w:cv.width,h:cv.height}); }
+  }catch(e){ toast(file.name+': '+e.message,1); } }
+async function drwPages(pages){ const r=await fetch('api/pdfpages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:DR.pdf,pages})}); const j=await r.json().catch(()=>({error:'непонятный ответ сервера'})); if(!r.ok) throw new Error(j.error||'ошибка'); return j; }
+async function drwTake(){ const want=[...document.querySelectorAll('.drwpg:checked')].map(x=>+x.value); if(!want.length) return toast('Отметьте хотя бы одну страницу',1);
+  if(want.length>12) return toast('Не больше 12 страниц за раз',1);
+  closeDlg(); toast('Готовлю листы…');
+  try{ for(const n of want){ const p=(await drwPages([n])).pages[0]; if(p) await drwNewFloor({src:p.src,w:p.w,h:p.h}); } DR.pdf=null; }catch(e){ toast(e.message,1); } }
+/* --- помощник находит точки: лист режется на 4 части с перекрытием, чтобы значки были крупными --- */
+async function drwAI(btn){ let f=drwFloor(); const estId=SE.id, floorId=f.id, want=drwItems().map(i=>({i,left:num(i.qty)-drwPlaced(i.iid)})).filter(x=>x.left>0);
+  if(!want.length) return toast('Всё оборудование уже расставлено');
+  btn.disabled=true; btn.textContent='🤖 Читаю лист…';
+  try{
+    const im=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=no; i.src=drwSrc(f); });
+    const tw=Math.round(f.w*.4), th=Math.round(f.h*.4), tiles=[0,.3,.6].flatMap(gy=>[0,.3,.6].map(gx=>[Math.round(f.w*gx),Math.round(f.h*gy)])).map(([x,y])=>{ const k=Math.min(1,1800/Math.max(tw,th),Math.sqrt(4500*784/(tw*th))*.97), cv=document.createElement('canvas'); cv.width=Math.round(tw*k); cv.height=Math.round(th*k); cv.getContext('2d').drawImage(im,x,y,tw,th,0,0,cv.width,cv.height); return {x,y,k,w:cv.width,h:cv.height,b64:cv.toDataURL('image/jpeg',.8).split(',')[1]}; });
+    const tool={name:'layout',description:'Отметить оборудование на плане',input_schema:{type:'object',properties:{points:{type:'array',items:{type:'object',properties:{item:{type:'number'},tile:{type:'number'},x:{type:'number'},y:{type:'number'}},required:['item','tile','x','y']}},
+      cabinet:{type:'object',properties:{tile:{type:'number'},x:{type:'number'},y:{type:'number'}}}},required:['points']}};
+    const content=[]; tiles.forEach((t,k)=>content.push({type:'text',text:`Фрагмент ${k}, ${t.w}×${t.h} пикселей:`},{type:'image',source:{type:'base64',media_type:'image/jpeg',data:t.b64}}));
+    content.push({type:'text',text:'Найди на этом плане этажа оборудование из списка по условным обозначениям (смотри легенду, если она есть). Фрагменты перекрываются: каждый прибор отметь один раз. Координаты — в пикселях фрагмента, от левого верхнего угла. Отмечай только то, что действительно видишь на плане; не угадывай и не расставляй по комнатам от себя. Если виден телекоммуникационный шкаф — укажи cabinet.\nСписок (номер: наименование, раздел):\n'+want.map((x,n)=>`${n}: ${x.i.name} — ${SMSYS[drwSys(x.i)]}`).join('\n')});
+    const r=await smToolResult(await fetch('api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system:'Ты читаешь чертежи слаботочных систем и отмечаешь положение оборудования на плане. Отвечай вызовом инструмента layout.',tools:[tool],messages:[{role:'user',content}]})}));
+    const place=q=>{ const t=tiles[q?.tile]; if(!t||!(q.x>=0&&q.x<=t.w&&q.y>=0&&q.y<=t.h)) return null; return {x:Math.round(t.x+q.x/t.k),y:Math.round(t.y+q.y/t.k)}; };
+    // пока помощник читал, могли открыть другой лист или смету, а обновление с сервера — заменить объект
+    const est=S.estimates.find(x=>x.id===estId), at_=est?.plan?.floors.findIndex(x=>x.id===floorId); if(!(at_>=0)) throw new Error('лист удалён, пока помощник его читал');
+    SE=est; DR.f=at_; f=drwFloor(); viewArg=estId; view='smdrw';
+    const near=Math.max(f.w,f.h)/120; let added=0, extra=0; drwKeep();
+    (r.points||[]).forEach(q=>{ const w=want[q.item], at=place(q); if(!w||!at) return; if(f.pts.some(p=>p.iid===w.i.iid&&Math.hypot(p.x-at.x,p.y-at.y)<near)) return;
+      if(drwPlaced(w.i.iid)>=num(w.i.qty)){ extra++; return; } f.pts.push({id:uid(),iid:w.i.iid,...at}); added++; });
+    const hub=!f.hub&&place(r.cabinet); if(hub) f.hub=hub;
+    drwDone(); toast(`Помощник отметил точек: ${added}${extra?`; ещё ${extra} сверх сметы не добавлены`:''}. Проверьте положение.`);
+  }catch(e){ toast(e.message,1); btn.disabled=false; btn.textContent='🤖 Найти точки на этом листе (помощник)'; } }
+/* --- печать --- */
+function drwPrintDlg(){ const sys=[...new Set([...drwLabels().values()].map(d=>d.sys))];
+  openDlg('Печать чертежа', `<label class="f">Что печатать<select id="drwSys"><option value="">Все системы на одном листе</option><option value="*">Каждая система отдельным листом</option>${sys.map(s=>`<option value="${s}">${SMSYS[s]}</option>`).join('')}</select></label><p class="hint">Лист альбомный; формат (A4, A3) выберите в окне печати.</p>`,
+    `<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="drwPrint($('#drwSys').value)">Печать</button>`); }
+function drwPrint(sel){ if($('#dlg').open) closeDlg(); if(SE.plan.floors.some(f=>f.bg&&!DRIMG[f.bg])){ Promise.all(SE.plan.floors.map(drwLoad)).then(()=>toast('Листы загружены — нажмите «Печать» ещё раз'),e=>toast(e.message,1)); return; } const e=SE, s=S.settings, c=cus(e.customerId), L=drwLabels(), pages=[];
+  e.plan.floors.forEach(f=>{ const have=[...new Set(f.pts.map(p=>L.get(p.id)?.sys).filter(Boolean))]; (sel==='*'?have:[sel]).forEach(sys=>{
+    const on=f.pts.map(p=>L.get(p.id)).filter(d=>d&&(!sys||d.sys===sys)); if(sys&&!on.length) return;
+    const by=new Map(); on.forEach(d=>{ const g=by.get(d.item)||{sys:d.sys,l:[]}; g.l.push(d.label); by.set(d.item,g); });
+    const cab=[...new Set(on.map(d=>SMK[d.item.kind]?.line).filter(Boolean))];
+    pages.push(`<div class="pg"><div class="hd"><b>${esc(f.name)}${sys?' · '+SMSYS[sys]:''}</b><span>${esc(e.object||e.title||'')}</span></div>
+      <svg viewBox="0 0 ${num(f.w)} ${num(f.h)}" xmlns="http://www.w3.org/2000/svg">${drwSVG(f,{sys,fade:.4})}</svg>
+      <table><tr><th>Обозначения</th><th>Наименование</th><th>Система</th><th>Кол-во</th></tr>${[...by].map(([i,g])=>`<tr><td style="color:${DRW_C[g.sys]}"><b>${g.l.join(', ')}</b></td><td>${esc(i.name)}</td><td>${SMSYS[g.sys]}</td><td class="n">${g.l.length}</td></tr>`).join('')}</table>
+      <p>${cab.length?'Пунктир — предлагаемая трасса кабеля ('+cab.map(k=>esc(CABLE[k]?.n||SMM[SMCAB[k]]?.n||k)).join(', ')+'); уточнить на месте. ':''}■ ${f.hubKind==='riser'?'СТ — стояк':'ШК — шкаф'}.</p>
+      <table class="tb"><tr><td>Заказчик: ${esc(c?.name||'—')}</td><td>Смета № ${esc(e.number)} от ${fd(e.date)}</td><td>Составил: ${esc(s.company||'')}</td></tr><tr><td colspan="3">Схема размещения оборудования и прокладки кабеля для монтажа. Не заменяет проектную документацию. Подпись: ______________</td></tr></table></div>`); }); });
+  const C=drwCables();
+  if(C.length) pages.push(`<div class="pg"><div class="hd"><b>Кабельный журнал</b><span>${esc(e.object||e.title||'')}</span></div><table><tr><th>Лист</th><th>Точка</th><th>Система</th><th>Кабель</th><th>Длина, м</th></tr>${C.filter(x=>!sel||sel==='*'||x.sys===sel).map(x=>`<tr><td>${esc(x.floor)}</td><td>${x.label}</td><td>${SMSYS[x.sys]}</td><td>${esc(CABLE[x.cable]?.n||SMM[SMCAB[x.cable]]?.n||x.cable)}</td><td class="n">${x.loop?'шлейф, порядок обхода уточнить':x.len?fq(x.len):'—'}</td></tr>`).join('')}</table><p>Длины — по чертежу плюс ${fq(num(e.plan.drop??3))} м на подъём и опуск; без запаса. «—»: на листе не задан масштаб.</p></div>`);
+  if(!pages.length) return toast('На чертеже пока нет оборудования',1);
+  printHTML('Чертёж по смете '+e.number, `<style>@page{size:landscape;margin:8mm}body{margin:8px}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}.pg svg{display:block;width:100%;max-height:150mm;border:1px solid #444}.hd{display:flex;justify-content:space-between;margin-bottom:4px;font-size:15px}.pg table{margin-top:6px;font-size:10px}.pg th,.pg td{padding:2px 5px}.pg p{font-size:10px;margin:4px 0}</style>`+pages.join('')); }
 
 /* ==================== ЧЕРТЕЖИ DXF И PDF БЕЗ ИИ ==================== */
 /* DXF (AutoCAD: Файл → Сохранить как → DXF): считаем условные знаки (блоки) и длину трасс по слоям */
