@@ -198,9 +198,8 @@ class Accounts(Base):
 
     def test_ai_list_matches_the_program(self):
         html = (HERE.parent / "Vzaimoraschety.html").read_text("utf-8")
-        block = html[html.index("function aiTools("):]
-        block = block[:block.index("\nfunction ", 10)] if "\nfunction " in block[10:] else block
-        names = set(re.findall(r"\{name:'([a-z_]+)'", block))
+        # описания инструментов чата: {name, desc, …}; кавычки зависят от того, исходный это файл или собранный
+        names = set(re.findall(r"""\bname:\s*['"]([a-z_]+)['"],\s*desc""", html))
         self.assertGreater(len(names), 10)
         self.assertEqual(names - server.AI_TOOL_NAMES, set())
 
