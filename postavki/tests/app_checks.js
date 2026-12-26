@@ -8,7 +8,7 @@ const assert = require('assert');
   await page.goto(process.argv[2]);
   await page.waitForSelector('#au_login'); await page.waitForTimeout(300);
   await page.fill('#au_login', 'admin'); await page.fill('#au_pw', 'secret-password-1'); await page.click('#au_btn');
-  await page.waitForFunction(() => window.NORMY && typeof S !== 'undefined' && $('#auth').style.display !== 'flex');
+  await page.waitForFunction(() => window.NORMY && typeof S !== 'undefined' && S && $('#auth').style.display !== 'flex');
   const r = await page.evaluate(() => {
     const out = {};
     out.norms = Object.keys(NORMY.n).length;
