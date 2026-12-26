@@ -20,23 +20,43 @@ const url = process.argv[2];
     sp.goods = [{ kind: 'item', itemId: it.id, name: it.name, unit: 'шт', resp: 'r', phone: 'p' }]; sp.contacts = [{ dir: 'd', name: 'n', phone: 'p', post: 'x', email: 'e', tg: 't' }]; sp.bank = 'b'; sp.address = 'a';
     c.lots = [{ exch: 'xarid', proc: 'shop', lot: '1', date: d, contract: 'c' }]; c.contacts = [{ name: 'n', phone: 'p', post: 'x' }]; c.address = 'a';
 
-    // ловушка: вырывается и из текста, и из значения атрибута
-    const skip = new Set(['id', 'type', 'status', 'pay', 'vatMode', 'dir', 'kind', 'sec', 'role', 'exch', 'proc', 'side']);
-    const trap = p => `z" data-inj="${p}" x="'><img data-p="${p}" src="data:,">`;
-    const poison = (o, path, depth) => {
-      if (Array.isArray(o)) return o.forEach((v, i) => { if (typeof v === 'string') o[i] = v + trap(path); else poison(v, path, depth + 1); });
+    const plan = S.quotes[0].plan, dt = Object.keys(DEV);
+    plan.devs = dt.slice(0, 6).map((t, i) => ({ id: 'd' + i, t, x: 2 + i * 2, y: 3, rot: 10, fov: 90, range: 8, model: 'm', itemId: '' }));
+    plan.walls = [{ id: 'w1', x1: 0, y1: 0, x2: 10, y2: 0, mat: 'brick' }]; plan.ops = [{ id: 'o1', kind: 'door', x1: 1, y1: 0, x2: 2, y2: 0 }, { id: 'o2', kind: 'window', x1: 3, y1: 0, x2: 4, y2: 0 }];
+    plan.labels = [{ id: 'l1', x: 4, y: 4, text: 'Зал', fs: 0.6 }]; plan.bg = { src: 'data:image/png;base64,AAAA', x: 0, y: 0, w: 20, ar: 0.5, op: 0.5 };
+    // ловушка: вырывается из текста, из значения атрибута и из строки внутри onclick
+    const trap = p => `z" data-inj="${p}" x="'><img data-p="${p}" src="data:,">');window.__js=1;//`;
+    const SPECIAL = ['kind', 'sec', 'role', 'exch', 'proc', 'side', 'type', 'from', 'to'];
+    const isDate = k => /^date$|Date$/.test(k), isId = k => k === 'id' || k.endsWith('Id');
+    const poison = (o, path, depth, pass) => {
+      if (Array.isArray(o)) return o.forEach((v, i) => { if (typeof v === 'string' && pass === 'strings') o[i] = v + trap(path); else if (typeof v === 'number' && pass === 'numbers') o[i] = v + trap(path); else poison(v, path, depth + 1, pass); });
       if (!o || typeof o !== 'object' || depth > 8) return;
       for (const k in o) { const v = o[k];
-        if (typeof v === 'object') poison(v, path + '.' + k, depth + 1);
-        else if (!skip.has(k) && !k.endsWith('Id') && !/^(date|from|to)$|Date$/.test(k)) { if (typeof v === 'string' || ['qty', 'price', 'amount', 'rate', 'vatRate', 'minQty', 'priceCash', 'priceBank', 'salePrice'].includes(k)) o[k] = String(v ?? '') + trap(path + '.' + k); } }
+        if (v && typeof v === 'object') { poison(v, path + '.' + k, depth + 1, pass); continue; }
+        if (isId(k) || (depth === 0 && ['type', 'status', 'pay'].includes(k))) continue;          // по ним программа выбирает, что рисовать
+        const hit = pass === 'strings' ? typeof v === 'string' && !SPECIAL.includes(k) && !['status', 'pay', 'vatMode', 'dir'].includes(k) && !isDate(k)
+          : pass === 'numbers' ? typeof v === 'number' : k === pass;
+        if (hit) o[k] = v + trap(path + '.' + k); }
     };
-    for (const coll of ['docs', 'customers', 'suppliers', 'items', 'services', 'warehouses', 'employees', 'currencies', 'quotes', 'contracts', 'estimates']) (S[coll] || []).forEach(o => poison(o, coll, 0));
-    for (const k of ['company', 'inn', 'address', 'phone', 'bank', 'account', 'mfo', 'oked', 'director', 'accountant', 'currency', 'kpWarranty', 'kpDelivery', 'kpPay', 'kpQr', 'chequeFooter', 'kassaUrl', 'backupDir', 'priceDir', 'logo', 'stamp', 'sign', 'lockMin', 'kpValid', 'vat']) S.settings[k] = String(S.settings[k] ?? '') + trap('settings.' + k);
-    S.settings.kpPrices = { ['Камера' + trap('settings.kpPrices.key')]: 5 }; S.settings.resPrices = { ['r' + trap('settings.resPrices.key')]: { price: '1' + trap('settings.resPrices') } };
-    scrubAll(S);                                  // так же поступает программа с данными сервера и копий
+    const COLLS_ALL = ['docs', 'customers', 'suppliers', 'items', 'services', 'warehouses', 'employees', 'currencies', 'quotes', 'contracts', 'estimates'];
+    const pristine = JSON.stringify(S);
+    const prepare = pass => {
+      S = JSON.parse(pristine);
+      for (const coll of COLLS_ALL) (S[coll] || []).forEach(o => poison(o, coll, 0, pass));
+      if (pass === 'strings') {
+        for (const k of ['company', 'inn', 'address', 'phone', 'bank', 'account', 'mfo', 'oked', 'director', 'accountant', 'currency', 'kpWarranty', 'kpDelivery', 'kpPay', 'kpQr', 'chequeFooter', 'kassaUrl', 'backupDir', 'priceDir', 'logo', 'stamp', 'sign', 'lockMin', 'kpValid', 'vat']) S.settings[k] = String(S.settings[k] ?? '') + trap('settings.' + k);
+        S.settings.kpPrices = { ['Камера' + trap('settings.kpPrices.key')]: 5 }; S.settings.resPrices = { ['r' + trap('settings.resPrices.key')]: { price: '1' + trap('settings.resPrices') } };
+      }
+      if (pass === 'numbers') poison(S.settings, 'settings', 1, pass);
+      scrubAll(S);                                // так же поступает программа с данными сервера и копий
+    };
 
     const hits = new Set();
-    const collect = (where, root) => root.querySelectorAll('[data-p],[data-inj]').forEach(e => hits.add(where + ' <- ' + (e.getAttribute('data-p') || e.getAttribute('data-inj'))));
+    const collect = (where, root) => {
+      root.querySelectorAll('[data-p],[data-inj]').forEach(e => hits.add(where + ' <- ' + (e.getAttribute('data-p') || e.getAttribute('data-inj'))));
+      root.querySelectorAll('*').forEach(e => [...e.attributes].filter(a => a.name.startsWith('on')).forEach(a => {
+        if (a.value.replace(/"(\\.|[^"\\])*"/g, '""').includes('__js=1')) hits.add(where + ' <- в обработчике ' + a.name + ': ' + a.value.slice(0, 60)); }));
+    };
     const printed = [];
     window.open = () => ({ document: { write: h => printed.push(h), close() {} }, focus() {}, print() {}, close() {}, location: {} });
     window.confirm = () => false; window.prompt = () => null;
@@ -49,14 +69,20 @@ const url = process.argv[2];
       if (document.querySelector('#dlg').open) closeDlg();
     };
     window.go = v => { nav(v); if (v !== 'ai' && !v.startsWith('new:') && !document.querySelector('#main h1')) throw new Error('пустой экран'); };
+    const PASSES = ['strings', 'numbers', ...SPECIAL];
     const views = ['home', 'journal', 'jobs', 'debtors', 'act:cus', 'act:sup', 'act:both', 'act:goods', 'rep:settle', 'rep:stock', 'rep:batches', 'rep:move', 'rep:vat', 'rep:emp', 'rep:sales', 'exch', 'tgsend', 'import', 'settings', 'network', 'kp', 'kp:new', 'smeta', 'normy', 'catalog', 'users', 'account', 'contracts', 'sup:goods', 'sup:contacts', 'chat', 'ref:customers', 'ref:suppliers', 'ref:items', 'ref:services', 'ref:warehouses', 'ref:employees', 'ref:currencies'];
+    const baseSkipped = [];
+    for (const pass of PASSES) {
+      prepare(pass); skipped.clear(); const c = S.customers[0], sp = S.suppliers[0], it = S.items[0];
+      const before = hits.size;
     for (const v of views) await step('экран ' + v, () => go(v));
     rf = { from: '2000-01-01', to: '2999-01-01' };
     for (const v of views) await step('экран ' + v + ' (весь период)', () => go(v));
     for (const x of S.docs) await step('документ ' + x.type, () => editDoc(x.id));
     for (const [coll] of [['customers'], ['suppliers'], ['items'], ['services'], ['warehouses'], ['employees'], ['currencies']]) for (const x of S[coll].slice(0, 3)) await step('карточка ' + coll, () => editRef(coll, x.id));
     for (const x of S.contracts) await step('договор', () => contractEdit(x.id));
-    for (const q of S.quotes) { await step('КП', () => kpOpen(q.id)); for (const n of [2, 3, 4, 5]) await step('КП шаг ' + n, () => { kpStep = n; render(); }); await step('КП печать', () => kpPrintQ(q.id)); }
+    for (const q of S.quotes) { await step('КП', () => kpOpen(q.id)); for (const n of [2, 3, 4, 5]) await step('КП шаг ' + n, () => { kpStep = n; render(); }); await step('КП печать', () => kpPrintQ(q.id));
+      for (const o of [...(q.plan?.devs || []), ...(q.plan?.walls || []), ...(q.plan?.ops || []), ...(q.plan?.labels || [])]) await step('план: выбранный объект', () => { kpOpen(q.id); kpStep = 3; render(); PE.sel = o.id; peDraw(); peSide(); }); }
     await step('смета', () => smOpen('ex'));
     await step('смета печать', () => smPrint()); await step('смета ресурсы', () => smPrintRes()); await step('смета ЛРС', () => smPrintLS());
     await step('смета формы', () => smFormDlg()); await step('смета акты', () => smActsDlg()); await step('смета акт', () => smActEdit(1)); await step('смета акт печать', () => smActPrint(1));
@@ -66,9 +92,11 @@ const url = process.argv[2];
     await step('этикетки', () => labelDlg([{ itemId: it.id, qty: 1 }])); await step('этикетки печать', () => labelPrint());
     await step('уведомление', () => { const x = { ...S.docs[0], authorId: 'other' }; notifyNew('docs', x); notifyNew('quotes', { ...S.quotes[0], authorId: 'other' }); });
     await step('телеграм', () => { TGG = { groups: [{ chat: '-1', title: 'g' + trap('tg.title'), approved: false, party: { coll: 'customers', id: c.id, name: 'n' + trap('tg.party') } }], sent: [{ ts: 1, user: 'u' + trap('tg.user'), title: 't' + trap('tg.title2'), kind: 'order', text: 'x' + trap('tg.text') }] }; for (const m of ['order', 'debt', 'bulk']) { TGX.mode = m; view = 'tgsend'; document.querySelector('#main').innerHTML = vTgSend(); collect('телеграм ' + m, document.body); } });
-    return { hits: [...hits], skipped: [...skipped], count: views.length };
+      if (pass === 'strings') baseSkipped.push(...skipped);
+    }
+    return { hits: [...hits], skipped: baseSkipped };
   });
-  console.log('не выполнено:', found.skipped.join(' | '));
-  if (found.hits.length) { console.log('разметка стала HTML в ' + found.hits.length + ' местах:\n' + found.hits.join('\n')); process.exitCode = 1; }
+  if (found.skipped.length) { console.log('не открылось при проверке:', found.skipped.join(' | ')); process.exitCode = 1; }
+  if (found.hits.length) { console.log('разметка стала HTML в ' + found.hits.length + ' местах:\n' + [...new Map(found.hits.map(h => [h.split(' <- ')[1], h])).values()].join('\n')); process.exitCode = 1; }
   await browser.close();
 })().catch(e => { console.log(e.stack.slice(0, 900)); process.exit(1); });

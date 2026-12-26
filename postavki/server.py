@@ -106,18 +106,18 @@ NUMBER_KEYS = {"qty", "price", "amount", "rate", "vatRate", "priceCash", "priceB
 IMAGE_KEYS = {"logo", "stamp", "sign"}
 
 
-def bad_field(coll, value, key="", depth=0):
+def bad_field(coll, value, key="", depth=0, in_plan=False):
     """Имя первого поля с недопустимым содержимым или None."""
     if depth > 12:
         return key or "?"
     if isinstance(value, dict):
         for k, v in value.items():
-            r = bad_field(coll, v, str(k), depth + 1)
+            r = bad_field(coll, v, str(k), depth + 1, in_plan or k == "plan")
             if r:
                 return r
     elif isinstance(value, list):
         for v in value:
-            r = bad_field(coll, v, key, depth + 1)
+            r = bad_field(coll, v, key, depth + 1, in_plan)
             if r:
                 return r
     elif isinstance(value, str) and value:
@@ -125,6 +125,10 @@ def bad_field(coll, value, key="", depth=0):
             ok = len(value) <= 128 and not BAD_ID.search(value)
         elif key in CODE_KEYS or key.endswith("Date") or (key == "type" and depth == 1):
             ok = len(value) <= 80 and not BAD_CODE.search(value)
+        elif key == "n":                       # номер акта подставляется в код кнопок
+            ok = bool(re.fullmatch(r"\d{1,9}", value))
+        elif (in_plan and key not in ("text", "model", "name")):
+            ok = not re.search(r"""[<>"'`]""", value)
         elif key in NUMBER_KEYS or key == "type":        # «10 м» и «19"» в сметах — обычные значения
             ok = not re.search(r"[<>]", value) if key == "type" else not BAD_CODE.search(value)
         elif key == "img":

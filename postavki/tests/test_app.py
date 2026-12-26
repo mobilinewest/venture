@@ -61,7 +61,7 @@ class App(unittest.TestCase):
         node = shutil.which("node")
         if not node or subprocess.run([node, "-e", "require.resolve('playwright')"], capture_output=True).returncode:
             self.skipTest("нет node/playwright")
-        r = subprocess.run([node, str(HERE / script), self.url], capture_output=True, text=True, timeout=240)
+        r = subprocess.run([node, str(HERE / script), self.url], capture_output=True, text=True, timeout=600)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_roles_in_browser(self):

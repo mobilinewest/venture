@@ -110,6 +110,9 @@ class Injection(Base):
             obj = {"id": coll + "1", "number": "1", "rows": [{"type": 'Шкаф 19"', "qty": "10 м", "price": "1 200,50 сум", "img": "data:image/png;base64,AAAA"}]}
             self.assertFalse(self.put(coll, obj).get("rejected"), obj)
         self.assertTrue(self.put("quotes", {"id": "q2", "eq": [{"img": '"><script>'}]}).get("rejected"))
+        self.assertTrue(self.put("estimates", {"id": "e2", "acts": [{"n": "<img src=x onerror=alert(1)>"}]}).get("rejected"))
+        self.assertTrue(self.put("quotes", {"id": "q3", "plan": {"w": '1"><img src=x>'}}).get("rejected"))
+        self.assertFalse(self.put("quotes", {"id": "q4", "plan": {"w": 30, "labels": [{"text": 'Щит 19"'}]}}).get("rejected"))
 
     def test_svg_is_never_opened_inline(self):
         worker = self.user("employee")
