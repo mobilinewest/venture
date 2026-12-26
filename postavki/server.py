@@ -708,6 +708,56 @@ def prices_loop(store):
             log("prices_loop:", e)
 
 
+def save_price(store, name, data):
+    """Кладёт прайс Excel в папку прайсов; прежний прайс того же поставщика убирает в «Архив»."""
+    st = store.settings()
+    if not str(st.get("priceDir") or "").strip():   # иначе каталог пересоберётся из одного этого файла
+        raise ValueError("Сначала в Настройках → «Каталог из прайсов» укажите папку, где лежат ВСЕ прайс-листы: каталог собирается из всех файлов этой папки.")
+    d = resolve_dir(st["priceDir"])
+    d.mkdir(parents=True, exist_ok=True)
+    try:
+        sys.path.insert(0, str(HERE)); import katalog_build  # noqa: PLC0415
+        src = katalog_build.source_name(name)
+        arch = d / "Архив"
+        for old in d.glob("*.xls*"):
+            if old.name != name and katalog_build.source_name(old.name) == src:
+                arch.mkdir(exist_ok=True); old.replace(arch / f"{datetime.now():%Y-%m-%d}_{old.name}")
+    except Exception as e:  # noqa: BLE001
+        log("Архив прайсов:", e)
+    (d / name).write_bytes(data)
+    return d
+
+
+def tg_price_file(store, msg):
+    """Прайс Excel, пересланный боту: сохранить и пересобрать каталог. Возвращает ответ пользователю."""
+    doc = msg.get("document") or {}
+    name = re.sub(r'[\\/:*?"<>|]+', " ", str(doc.get("file_name") or "")).strip().lstrip("~.$ ")
+    if not name.lower().endswith(".xlsx"):
+        return "Прайс принимается файлом Excel .xlsx. PDF и старый .xls откройте на компьютере и сохраните как .xlsx."
+    if int(doc.get("file_size") or 0) > 20_000_000:
+        return "Telegram не даёт ботам скачивать файлы больше 20 МБ. Загрузите этот прайс в программе: Каталог → «Загрузить новый прайс-лист»."
+    chat = (msg.get("forward_origin") or {}).get("chat") or msg.get("forward_from_chat") or {}
+    channel = str(chat.get("username") or "")
+    if channel and channel.lower() not in name.lower():
+        name = f"{channel} {name}"          # по каналу программа узнаёт поставщика
+    try:
+        path = tg_req(store, "getFile", {"file_id": doc.get("file_id")})["file_path"]
+        base = (os.environ.get("TG_API_BASE") or "https://api.telegram.org").rstrip("/")
+        with urllib.request.urlopen(f"{base}/file/bot{tg_token(store)}/{path}", timeout=120) as r:
+            data = r.read(20_000_001)
+        if not data.startswith(b"PK"):
+            return "Это не файл Excel (.xlsx)."
+        save_price(store, name, data)
+    except ValueError as e:
+        return str(e)
+    except Exception as e:  # noqa: BLE001 — в тексте ошибки может быть адрес с токеном бота
+        log("Прайс из Telegram:", type(e).__name__)
+        return "Не удалось скачать файл из Telegram, пришлите ещё раз."
+    log("Прайс из Telegram:", name)
+    err = rebuild_catalog(store, force=True)
+    return f"Файл сохранён, но каталог не пересобран: {err}" if err else f"Прайс «{name}» принят, цены в каталоге обновлены."
+
+
 # ======================= Цены из Telegram-каналов =======================
 PRICE_LOCK = threading.Lock()
 
@@ -1393,6 +1443,10 @@ def tg_handle(store, msg):
         return tg_send(store, cid, "Последние документы:\n" + "\n".join(f"• {fdate(r['date'])} {r['doc']} — {r['party']}" + (f" — {money(r['total'])}" if see_money and r["total"] else "") for r in rows) if rows else "Документов нет.")
     if cmd == "/svodka":
         return tg_send(store, cid, tg_summary_text(store, see_money))
+    if str((msg.get("document") or {}).get("file_name") or "").lower().endswith((".xlsx", ".xls")):
+        if "set:server" not in perms:
+            return tg_send(store, cid, "Прайс-листы может загружать только администратор.")
+        return tg_send(store, cid, tg_price_file(store, msg))
     if not text:
         return tg_send(store, cid, "Файлы удобнее отправлять ИИ-агенту в программе (кнопка 📎).\n\n" + TG_HELP)
     if cmd.startswith("/"):
@@ -1629,21 +1683,10 @@ def make_handler(store):
             if not 0 < length <= 80_000_000:
                 return self.send(400, {"error": "Файл пустой или больше 80 МБ"})
             data = self.rfile.read(length)
-            st = store.settings()
-            if not str(st.get("priceDir") or "").strip():   # иначе каталог пересоберётся из одного этого файла
-                return self.send(400, {"error": "Сначала в Настройках → «Каталог из прайсов» укажите папку, где лежат ВСЕ прайс-листы: каталог собирается из всех файлов этой папки."})
-            d = resolve_dir(st["priceDir"])
-            d.mkdir(parents=True, exist_ok=True)
-            try:                                          # прежний прайс того же поставщика убираем в архив
-                sys.path.insert(0, str(HERE)); import katalog_build  # noqa: PLC0415
-                src = katalog_build.source_name(name)
-                arch = d / "Архив"
-                for old in d.glob("*.xls*"):
-                    if old.name != name and katalog_build.source_name(old.name) == src:
-                        arch.mkdir(exist_ok=True); old.replace(arch / f"{datetime.now():%Y-%m-%d}_{old.name}")
-            except Exception as e:  # noqa: BLE001
-                log("Архив прайсов:", e)
-            (d / name).write_bytes(data)
+            try:
+                d = save_price(store, name, data)
+            except ValueError as e:
+                return self.send(400, {"error": str(e)})
             threading.Thread(target=rebuild_catalog, args=(store, True), daemon=True).start()
             log("Загружен прайс:", name, "от", me["login"])
             return self.send(200, {"ok": True, "file": name, "dir": str(d)})

@@ -2949,11 +2949,11 @@ function priceStHtml(){ const P=priceSt; if(!P) return '<p class="mut">Загр�
     return `<tr><td><a href="https://t.me/${esc(n)}" target="_blank" rel="noopener">${esc(n)}</a></td><td>${!c?'<span class="mut">ещё не читался</span>':c.ok?(c.count?`<span class="pos">цен: ${c.count}</span>`:'<span class="neg">в тексте постов цен не найдено</span>'):`<span class="neg">не открылся: ${esc(c.error||'')}</span>`}</td><td>${c?fdt(c.at):''}</td>
       <td>${files.map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.name)}</a> <span class="mut">${esc(f.date)}</span>`).join('<br>')}</td></tr>`; }).join('');
   const man=Object.entries(P.sources||{}).filter(([k])=>k.startsWith('Вручную'));
-  return `<div class="tw"><table><thead><tr><th>Канал</th><th>Результат</th><th>Когда</th><th>Прайсы файлами (скачайте и загрузите кнопкой выше)</th></tr></thead><tbody>${ch}</tbody></table></div>
+  return `<div class="tw"><table><thead><tr><th>Канал</th><th>Результат</th><th>Когда</th><th>Прайсы файлами (перешлите боту или скачайте и загрузите)</th></tr></thead><tbody>${ch}</tbody></table></div>
     ${man.length?`<p>${man.map(([k,n])=>`${esc(k)}: ${n} ${canSet()?`<button class="sm" data-src="${esc(k)}" onclick="priceForget(this.dataset.src)">удалить</button>`:''}`).join(' · ')}</p>`:''}
     ${canSet()?`<label class="f">Каналы (по одному в строке; пусто — стандартный список)<textarea rows="3" onchange="S.settings.priceChannels=this.value;save().then(()=>{priceSt=null;render()})">${esc(S.settings.priceChannels??'')}</textarea></label>
     <label class="chk"><input type="checkbox" ${S.settings.priceTgAuto!==false?'checked':''} onchange="S.settings.priceTgAuto=this.checked;save()"> Читать каналы автоматически каждые 6 часов</label>`:''}
-    <p class="hint">Берутся цены из текста постов за последние 90 дней. Файлы Excel и PDF из канала сервер сам скачать не может. Разбор текста бывает неточным — перед КП проверьте цену по дате и каналу.</p>`; }
+    <p class="hint">Берутся цены из текста постов за последние 90 дней. Прайс файлом (Excel) из канала <b>перешлите вашему боту в Telegram</b> — он сам добавит его в каталог (нужна привязка бота в «Моём профиле» и папка прайсов в Настройках). Разбор текста бывает неточным — перед КП проверьте цену по дате и каналу.</p>`; }
 function priceShow(){ const e=$('#priceSt'); if(e) e.innerHTML=priceStHtml(); }
 async function priceLoad(){ try{ const r=await fetch('api/prices/status',{cache:'no-store'}); if(r.ok){ priceSt=await r.json(); priceShow(); } }catch(e){} }
 async function priceApi(url,body){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).catch(()=>null); const j=r?await r.json().catch(()=>({})):{};

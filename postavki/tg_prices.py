@@ -6,8 +6,11 @@
 Берётся только текст постов: вложенные файлы (Excel, PDF) эта страница не отдаёт, но их названия запоминаются,
 чтобы показать пользователю, что в канале вышел новый прайс файлом.
 """
+import http.client
 import json
 import re
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
@@ -19,7 +22,8 @@ KEEP_DAYS = 90      # цены старше этого срока в катал�
 NUM = r"\d{1,3}(?:[ \u00a0.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?"
 USD = re.compile(rf"(?:\$\s*(?P<a>{NUM}))|(?:(?P<b>{NUM})\s*(?:\$|usd\b|у\.?\s?е\.?(?![а-я])|y\.?e\.?(?![a-z])))", re.I)
 UZS = re.compile(rf"(?P<a>{NUM})\s*(?P<m>млн\.?|mln\.?)?\s*(?:сум\w*|сўм\w*|so['ʻ’`]?m\w*|uzs\b)", re.I)
-LABEL = re.compile(r"^[\W_]*(?:цена|narx\w*|нарх\w*|price|стоимость|опт\w*|розниц\w*|перечислени\w*|нал\w*)[\W_]*$", re.I)
+SPEC = re.compile(r"^\s*(?:[•▪◦‣·]|[A-Za-zА-Яа-яʻ’' ()]{2,25}:(?:\s|$))")
+LABEL = re.compile(r"^[\W_]*(?:\d+\s*(?:dona|шт|ta)\b.*|(?:optom|kod|код)\b.*|pri+ce\w*|цена|narx\w*|нарх\w*|price|стоимость|опт\w*|розниц\w*|перечислени\w*|нал\w*)[\W_]*$", re.I)
 
 
 def number(s):
@@ -33,28 +37,34 @@ def number(s):
 
 def clean_name(s):
     s = re.sub(r"[^\w\s.,/()\[\]+\-\"'«»№%*x×:]", " ", s)          # эмодзи и украшения
-    s = re.sub(r"(?i)\b(цена|narxi?|нархи?|price|стоимость)\b\s*[:\-–—]?\s*$", "", s.strip(" \t-–—:=.•*|,"))
+    s = re.sub(r"(?i)\b(цена|narxi?|нархи?|pri+ce|стоимость)\b\s*[:\-–—]?\s*$", "", s.strip(" \t-–—:=.•*|,"))
     return re.sub(r"\s+", " ", s).strip(" \t-–—:=.•*|,(")
 
 
 def parse_prices(text):
     """[(наименование, usd|None, uzs|None)] из текста поста или вставленного списка."""
-    out, title = [], ""
+    out, title, fresh = [], "", True   # fresh — после цены следующая строка начинает новый товар
     for line in str(text or "").splitlines():
-        line = line.strip()
+        line = re.sub(r"(?i)^\W*(?:nomi|название|наименование|модель|model)\s*:\s*", "", line.strip())
         if not line:
             continue
         u, s = USD.search(line), UZS.search(line)
         if not u and not s:
             name = clean_name(line)
-            # заголовком товара считаем строку с моделью (буквы и цифры) — она же годится для «Цена: 45$» ниже
-            if re.search(r"[A-Za-zА-Яа-я]", name) and (re.search(r"\d", name) or not title) and not LABEL.match(name):
-                title = name[:150]
+            # название товара для «Цена: 45$» ниже: первая строка поста; характеристики («• …», «Память: …») им не считаем
+            if re.search(r"[A-Za-zА-Яа-я]", name) and not SPEC.match(line) and not LABEL.match(name) \
+                    and (fresh or not title or (re.search(r"\d", name) and not re.search(r"\d", title))):
+                title, fresh = name[:150], False
             continue
         cut = min(m.start() for m in (u, s) if m)
         name = clean_name(line[:cut])
         if len(re.findall(r"[A-Za-zА-Яа-я]", name)) < 3 or LABEL.match(name):
             name = title
+        elif title and name != title and len(name.split()) == 1 and not re.search(r"\d", name):
+            name = f"{title} ({name})"                                  # «Black 100$» под названием товара
+        fresh = True
+        if not re.search(r"\d", name) and len(name.split()) > 7:
+            continue                                                    # это предложение из рекламы, а не товар
         if len(name) < 3:
             continue
         usd = number(u.group("a") or u.group("b")) if u else None
@@ -116,8 +126,16 @@ def parse_page(html):
 
 def download(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode("utf-8", "replace")
+    for attempt in (1, 2, 3):          # t.me иногда обрывает соединение
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8", "replace")
+        except (urllib.error.HTTPError, ValueError):
+            raise
+        except (OSError, http.client.HTTPException):
+            if attempt == 3:
+                raise
+            time.sleep(2 * attempt)
 
 
 def fetch_channel(name, fetch=download, today=None):
@@ -128,7 +146,7 @@ def fetch_channel(name, fetch=download, today=None):
         page = parse_page(fetch(f"https://t.me/s/{name}" + (f"?before={before}" if before else "")))
         if not page:
             if not posts:
-                raise ValueError("на странице канала нет постов — канал закрыт, переименован или это не канал")
+                raise ValueError("у канала нет открытой веб-страницы — пересылайте его прайс-файлы боту или вносите цены вручную")
             break
         for p in page:
             posts[p["id"]] = p

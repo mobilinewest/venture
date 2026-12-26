@@ -144,8 +144,10 @@ def source_name(path):
     b = os.path.basename(path)
     b = re.sub(r'^[0-9a-f]{8}-', '', b)       # служебный префикс загрузки
     b = re.sub(r'\.xlsx?$', '', b, flags=re.I)
-    for k, v in (('kss', 'KSS'), ('darian', 'DARIAN'), ('age', 'Age Computers')):
+    for k, v in (('kss', 'KSS'), ('kamol', 'KSS'), ('darianlaptop', 'DARIAN Laptop'), ('darian', 'DARIAN'), ('prosonic', 'Prosonic'), ('agecomputer', 'Age Computers'), ('age', 'Age Computers')):
         if k in b.lower(): return v
+    b = re.sub(r'\d{1,2}[._-]\d{1,2}[._-]\d{2,4}|\(\d+\)', ' ', b)     # дата в названии не делает прайс другим поставщиком
+    b = re.sub(r'\s+', ' ', b)
     return re.sub(r'[_]+', ' ', b).strip()[:30] or 'Прайс'
 
 def build(paths, out):
