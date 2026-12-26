@@ -1,0 +1,69 @@
+"""Сервер и программа целиком: временная база на 127.0.0.1, без фоновых задач и без интернета."""
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import server  # noqa: E402
+
+
+class App(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        d = pathlib.Path(cls.tmp.name)
+        server.CHAT_DIR, server.CERT_DIR, server.log = d / "chat", d / "certs", lambda *a: None
+        cls.store = server.Store(str(d / "test.sqlite"))
+        handler = server.make_handler(cls.store)
+        handler.log_message = lambda *a: None
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        cls.srv.daemon_threads = True
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.url = f"http://127.0.0.1:{cls.srv.server_port}/"
+        r = cls.call("api/setup", {"login": "admin", "password": "secret1", "name": "Тест"})
+        cls.cookie = r.headers["Set-Cookie"].split(";")[0]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        cls.tmp.cleanup()
+
+    @classmethod
+    def call(cls, path, body=None, cookie=""):
+        req = urllib.request.Request(cls.url + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Cookie": cookie})
+        return urllib.request.urlopen(req, timeout=20)
+
+    def test_prices_need_login(self):
+        for path, body in (("api/prices/status", None), ("api/prices/manual", {"text": "X1 5$"})):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.call(path, body)
+            self.assertIn(e.exception.code, (401, 403, 404))
+
+    def test_manual_price_reaches_catalog(self):
+        got = json.load(self.call("api/prices/manual", {"source": "Darian", "text": "DS-TEST-777 35$"}, self.cookie))
+        self.assertEqual(got["count"], 1)
+        self.assertIn("DS-TEST-777", self.call("katalog.js").read().decode())
+        self.call("api/prices/forget", {"src": "Вручную: Darian"}, self.cookie)
+        self.assertNotIn("DS-TEST-777", self.call("katalog.js").read().decode())
+
+    def test_in_browser(self):
+        node = shutil.which("node")
+        if not node or subprocess.run([node, "-e", "require.resolve('playwright')"], capture_output=True).returncode:
+            self.skipTest("нет node/playwright")
+        r = subprocess.run([node, str(HERE / "app_checks.js"), self.url], capture_output=True, text=True, timeout=180)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
