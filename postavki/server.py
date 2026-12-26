@@ -86,7 +86,7 @@ SET_FIELDS = {
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
     "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "priceChannels", "priceTgAuto", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
-    "set:prices": {"catRate", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "smCoef", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
+    "set:prices": {"catRate", "catRateOwn", "catBankPct", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "smCoef", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
 SESSION_TTL = 14 * 24 * 3600

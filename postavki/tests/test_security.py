@@ -114,6 +114,14 @@ class Injection(Base):
         self.assertTrue(self.put("quotes", {"id": "q3", "plan": {"w": '1"><img src=x>'}}).get("rejected"))
         self.assertFalse(self.put("quotes", {"id": "q4", "plan": {"w": 30, "labels": [{"text": 'Щит 19"'}]}}).get("rejected"))
 
+    def test_price_manager_keeps_own_rate_and_surcharge(self):
+        self.store.sync([{"coll": "settings", "obj": {"id": "main", "catRate": 12000}}], [], "admin")
+        self.assertEqual(self.api("api/roles", {"roles": {**self.store.roles(), "pricer": {"name": "Ценовик", "perms": ["set:prices"]}}})[0], 200)
+        r = self.put("settings", {"id": "main", "catRate": 12000, "catRateOwn": 13100, "catBankPct": 12}, self.user("pricer"))
+        self.assertFalse(r.get("rejected"), r)
+        st = self.store.settings()
+        self.assertEqual((st["catRateOwn"], st["catBankPct"]), (13100, 12))
+
     def test_svg_is_never_opened_inline(self):
         worker = self.user("employee")
         out = {}

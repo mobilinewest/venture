@@ -44,7 +44,7 @@ const url = process.argv[2];
       S = JSON.parse(pristine);
       for (const coll of COLLS_ALL) (S[coll] || []).forEach(o => poison(o, coll, 0, pass));
       if (pass === 'strings') {
-        for (const k of ['company', 'inn', 'address', 'phone', 'bank', 'account', 'mfo', 'oked', 'director', 'accountant', 'currency', 'kpWarranty', 'kpDelivery', 'kpPay', 'kpQr', 'chequeFooter', 'kassaUrl', 'backupDir', 'priceDir', 'logo', 'stamp', 'sign', 'lockMin', 'kpValid', 'vat']) S.settings[k] = String(S.settings[k] ?? '') + trap('settings.' + k);
+        for (const k of ['company', 'inn', 'address', 'phone', 'bank', 'account', 'mfo', 'oked', 'director', 'accountant', 'currency', 'kpWarranty', 'kpDelivery', 'kpPay', 'kpQr', 'chequeFooter', 'kassaUrl', 'backupDir', 'priceDir', 'logo', 'stamp', 'sign', 'lockMin', 'kpValid', 'vat', 'catRate', 'catRateOwn', 'catBankPct', 'catMarkup']) S.settings[k] = String(S.settings[k] ?? '') + trap('settings.' + k);
         S.settings.kpPrices = { ['Камера' + trap('settings.kpPrices.key')]: 5 }; S.settings.resPrices = { ['r' + trap('settings.resPrices.key')]: { price: '1' + trap('settings.resPrices') } };
       }
       if (pass === 'numbers') poison(S.settings, 'settings', 1, pass);

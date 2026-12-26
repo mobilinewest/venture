@@ -68,6 +68,10 @@ class App(unittest.TestCase):
         """Под каждой ролью открываются все экраны; урезанные данные не теряются при сохранении."""
         self.node_check("roles_checks.js")
 
+    def test_prices_from_dollars(self):
+        """Свой курс, надбавка за безнал и наценка."""
+        self.node_check("price_checks.js")
+
     def test_no_injected_markup_anywhere(self):
         """Ловушка во всех полях: ни один экран и печатная форма не превращают её в разметку."""
         self.node_check("xss_checks.js")
