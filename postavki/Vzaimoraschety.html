@@ -3959,23 +3959,39 @@ function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i
 /* --- чтение файлов проекта --- */
 async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$/i.test(f.name)){ toast(f.name+': формат DWG закрыт — в AutoCAD: Файл → Сохранить как → DXF (или в PDF) и загрузите его',1); continue; }
     if(/\.dxf$/i.test(f.name)){ await dxfOpen(f); continue; } SMF.push(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
+/* независимая сверка: строки «наименование — ед. — количество» из текста PDF против перечня помощника */
+function smTextCheck(texts){ const e=SE, keep=SE; if(!texts.length) return;
+  const found=texts.flatMap(t=>{ const tmp={spec:{items:[],cables:[],conduits:[]}}; SE=tmp; try{ pdfSpecItems(t.rows); }finally{ SE=keep; } return tmp.spec.items.map(i=>({...i,file:t.f})); });
+  const have=[...e.spec.items,...(e.spec.skipped||[]).filter(s=>s.l==='items').map(s=>s.o)].map(o=>({name:o.name,orig:o.orig,o})), done=new Set();
+  found.sort((a,b)=>b.qty-a.qty).forEach(x=>{ if(done.has(smKey(x))||smSkip('items',{...x})) return; done.add(smKey(x));
+    const hit=smFindOld(have,{name:x.name});
+    if(!hit){ if(!(e.unmerged||[]).some(u=>smKey(u)===smKey(x))) (e.unmerged=e.unmerged||[]).push({name:x.name.slice(0,200),qty:x.qty,unit:x.unit,kind:x.kind,sys:x.sys==='~'?'':x.sys,source:'по тексту PDF «'+x.file+'»'}); return; }
+    if(x.qty>num(hit.o.qty)&&e.spec.items.includes(hit.o)&&!(e.shrunk||[]).some(z=>z.iid===hit.o.iid)){ hit.o.iid=hit.o.iid||uid(); (e.shrunk=e.shrunk||[]).push({list:'items',iid:hit.o.iid,name:hit.o.name,qty:num(hit.o.qty),was:x.qty,why:'по тексту PDF'}); } }); }
 async function smRead(){
-  if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; render(); const tables=[], errs=[], before=smCounts(SE);
+  if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; SMNOW=''; render(); const tables=[], errs=[], est=SE.id, list=SMF.slice();
   const isVed=rows=>rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2;
-  const pdfs=[], parts=[];
-  for(const f of SMF){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
-      if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(!smAIok()) pdfs.push(pr); } }
+  const pdfs=[], parts=[], texts=[];
+  for(const f of list){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
+      if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(!smAIok()) pdfs.push(pr); else texts.push({f:f.name,rows:pr}); } }
       if(smAIok()&&!(t?.rows&&isVed(t.rows))) parts.push(...await smParts(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
-  if(pdfs.length){ const n=pdfs.reduce((a,r)=>a+pdfSpecItems(r),0); toast(n?`Из текста PDF без ИИ найдено позиций: ${n}. Проверьте спецификацию.`:'В тексте PDF не нашлось строк «наименование — ед. — количество»',!n); if(n) pdfs.done=1; }
+  let read=null; try{ if(smAIok()&&parts.length) read=await smReadParts(parts,errs); }catch(er){ errs.push(er.message); }
+  // пока шло чтение, могли открыть другую смету — результат идёт в ту, для которой читали
+  const open=SE, target=S.estimates.find(x=>x.id===est); SMBUSY=false; SMNOW='';
+  if(!target){ render(); return toast('Смета, для которой читался проект, удалена',1); }
+  SE=target; const before=smCounts(SE);
   try{
     const ved=tables.filter(t=>isVed(t.rows)); if(ved.length) smFromTables(ved);
-    if(smAIok()&&parts.length){ const r=await smReadParts(parts,errs); if(r) smApplySpec(r.spec,r.files); }
+    if(pdfs.length){ const n=pdfs.reduce((a,r)=>a+pdfSpecItems(r),0); toast(n?`Из текста PDF без ИИ найдено позиций: ${n}. Проверьте спецификацию.`:'В тексте PDF не нашлось строк «наименование — ед. — количество»',!n); if(n) pdfs.done=1; }
+    if(smAIok()&&parts.length){ if(read) smApplySpec(read.spec,read.files); }
     else if(ved.length||pdfs.done){}
     else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
-    else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/Word.',1);
-  }catch(er){ errs.push(er.message); }
-  const skipped=smProfileFilter(SE,before); if(skipped) toast(`Пропущено не по профилю: ${skipped}. Список — под спецификацией.`);
-  SMBUSY=false; SMNOW=''; smSave(); render(); if(errs.length) toast(errs.join('; '),1); }
+    else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/CSV/Word или DXF-чертёж.',1);
+    const skipped=smProfileFilter(SE,before); if(skipped) toast(`Пропущено не по профилю: ${skipped}. Список — под спецификацией.`);
+    if(read) smTextCheck(texts);
+    smSave(); }
+  catch(er){ errs.push(er.message); }
+  if(open&&open.id!==est) SE=open;
+  render(); if(errs.length) toast(errs.join('; '),1); }
 /* --- отбор позиций из файлов проекта по профилю фирмы --- */
 const SM_PROF_ON=['cctv','scs','acs','ops','soue','call','net','srv','vks','tel'];
 const smProf=k=>{ const p=(S.settings.smProfile||{})[k]; return p===undefined?SM_PROF_ON.includes(k):!!p; };
@@ -4072,30 +4088,48 @@ async function smParts(f){
     if(resp.ok&&j.parts?.length) return j.parts.map(p=>({file:f.name,label:`${f.name}, стр. ${p.from}–${p.to}`,blocks:[{type:'document',source:{type:'base64',media_type:'application/pdf',data:p.data},title:`${f.name} стр. ${p.from}-${p.to}`}]})); }
   return [{file:f.name,label:f.name,blocks:await fileBlocks(f)}]; }
 const smKey = i => String(i.name||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim();
+/* один и тот же кабель или труба под чуть разными названиями: тип, раздел и цифры в названии */
+const smRunDig = c => (String(c.name||'').toLowerCase().replace(/е/g,'e').replace(/а/g,'a').replace(/(\d)\s*[хx×]\s*(?=\d)/g,'$1x').replace(/(\d),(\d)/g,'$1.$2').match(/\d+(?:\.\d+)?(?:x\d+(?:\.\d+)?)*[ae]?/g)||[]);
+const smRunKind = (c,list) => list==='conduits'?(c.kind==='tray'?'tray':'gofra'):SMCAB[c.kind]?c.kind:smCabType(c.name);
+function smSameRun(a,b,list){ if(smKey(a)===smKey(b)&&a.name) return true; if(smRunKind(a,list)!==smRunKind(b,list)) return false;
+  const sa=a.sys||a.secSys||'', sb=b.sys||b.secSys||''; if(sa&&sb&&sa!==sb) return false;
+  const x=smRunDig(a), y=smRunDig(b); return x.every(d=>y.includes(d))||y.every(d=>x.includes(d)); }
+const smNow = t => { SMNOW=t; const el=document.getElementById('smBusy'); if(el) el.textContent=t; };   // без render(): не стирать то, что печатают
 /* каждая часть читается отдельно и перепроверяется; если частей несколько — сводится в один перечень */
-async function smReadParts(parts,errs){ const got=[], bad=new Set();
-  for(let k=0;k<parts.length;k++){ const p=parts[k]; SMNOW=`Читаю ${k+1} из ${parts.length}: ${p.label}…`; render();
-    try{ const r=await smAI(p.blocks);
-      SMNOW=`Перепроверяю, не пропущено ли что-то: ${p.label}…`; render();
-      try{ const m=await smAI(p.blocks,{found:r.items||[]}), have=new Set((r.items||[]).map(smKey));
-        r.items=[...(r.items||[]),...(m.items||[]).filter(i=>!have.has(smKey(i)))]; r.cables=[...(r.cables||[]),...(m.cables||[]).filter(c=>!(r.cables||[]).some(x=>smKey(x)===smKey(c)))];
+async function smReadParts(parts,errs){ const got=[], bad=new Set(), seen=new Set();
+  for(let k=0;k<parts.length;k++){ const p=parts[k]; smNow(`Читаю ${k+1} из ${parts.length}: ${p.label}…`);
+    try{ const r=await smAI(p.blocks); r.items=r.items||[]; r.cables=r.cables||[]; r.conduits=r.conduits||[];
+      smNow(`Перепроверяю, не пропущено ли что-то: ${p.label}…`);
+      try{ const m=await smAI(p.blocks,{found:r});
+        (m.items||[]).forEach(i=>{ if(!smFindOld(r.items,i)) r.items.push(i); });
+        ['cables','conduits'].forEach(l=>(m[l]||[]).forEach(c=>{ if(!r[l].some(x=>smSameRun(x,c,l))) r[l].push(c); }));
         r.questions=[...(r.questions||[]),...(m.questions||[]).map(q=>({...q,item:undefined}))]; }catch(er){ errs.push(p.label+': перепроверка не прошла — '+er.message); }
-      got.push({p,r}); }
+      got.push({p,r}); seen.add(p.file); }
     catch(er){ bad.add(p.file); errs.push(p.label+': '+er.message+' (прежние позиции этого файла сохранены)'); } }
   if(!got.length) return null;
-  const files=[...new Set(got.map(g=>g.p.file))].filter(x=>!bad.has(x));
-  if(got.length===1){ const r=got[0].r; (r.items||[]).forEach(i=>i.file=got[0].p.file); (r.cables||[]).forEach(c=>c.file=got[0].p.file); (r.conduits||[]).forEach(c=>c.file=got[0].p.file); return {spec:r,files}; }
-  SMNOW='Свожу перечни из всех частей…'; render();
+  const files={read:[...seen],full:[...seen].filter(x=>!bad.has(x))};
+  const tag=g=>{ ['items','cables','conduits'].forEach(l=>(g.r[l]||[]).forEach(i=>i.file=g.p.file)); return g.r; };
+  if(got.length===1) return {spec:tag(got[0]),files};
+  smNow('Свожу перечни из всех частей…');
   const raw=[]; got.forEach(g=>(g.r.items||[]).forEach(i=>raw.push({...i,id:raw.length,file:g.p.file,part:g.p.label})));
-  const rest={cables:got.flatMap(g=>(g.r.cables||[]).map(c=>({...c,file:g.p.file,part:g.p.label}))), conduits:got.flatMap(g=>(g.r.conduits||[]).map(c=>({...c,file:g.p.file,part:g.p.label}))),
-    notes:got.flatMap(g=>g.r.notes||[]), questions:got.flatMap(g=>(g.r.questions||[]).map(q=>({...q,item:q.item===undefined?undefined:raw.find(x=>x.part===g.p.label&&smKey(x)===smKey((g.r.items||[])[q.item]||{}))?.id})))};
-  const m=await smAI([{type:'text',text:'Перечни, выписанные из частей ОДНОГО проекта (JSON):\n'+JSON.stringify({items:raw,...rest})}],{merge:true});
-  const used=new Set(); (m.items||[]).forEach(i=>{ (i.from||[]).forEach(n=>used.add(n)); i.file=raw[i.from?.[0]]?.file; });
-  (m.cables||[]).forEach(c=>c.file=rest.cables.find(x=>smKey(x)===smKey(c))?.file); (m.conduits||[]).forEach(c=>c.file=rest.conduits.find(x=>smKey(x)===smKey(c))?.file);
-  const have=new Set((m.items||[]).map(smKey));
+  const rows=l=>got.flatMap(g=>(g.r[l]||[]).map(c=>({...c,file:g.p.file,part:g.p.label})));
+  const rest={cables:rows('cables'), conduits:rows('conduits'), notes:got.flatMap(g=>g.r.notes||[]),
+    questions:got.flatMap(g=>(g.r.questions||[]).map(q=>({...q,item:q.item===undefined?undefined:raw.find(x=>x.part===g.p.label&&smKey(x)===smKey((g.r.items||[])[q.item]||{}))?.id})))};
+  let m;
+  try{ m=await smAI([{type:'text',text:'Перечни, выписанные из частей ОДНОГО проекта (JSON):\n'+JSON.stringify({items:raw,...rest})}],{merge:true}); }
+  catch(er){ errs.push('Свести части не удалось ('+er.message+') — строки добавлены как есть, проверьте повторы');
+    return {spec:{items:raw,...rest,notes:[...rest.notes,'Перечни частей проекта не сведены: возможны повторяющиеся строки.'],params:got[0].r.params,object:got[0].r.object},files}; }
+  m.items=m.items||[];
+  const used=new Set(); m.shrunk=[];
+  m.items.forEach(i=>{ const src=(i.from||[]).map(n=>raw[n]).filter(Boolean); src.forEach(x=>used.add(x.id)); i.file=src[0]?.file||raw.find(x=>smKey(x)===smKey(i))?.file;
+    const max=Math.max(0,...src.map(x=>num(x.qty))); if(num(i.qty)<max) m.shrunk.push({name:i.name,qty:num(i.qty),was:max}); });
+  const have=new Set(m.items.map(smKey));
   m.unmerged=raw.filter(x=>!used.has(x.id)&&!have.has(smKey(x)));       // ничего не должно пропасть при сведении молча
-  if(!m.cables?.length) m.cables=rest.cables; if(!m.conduits?.length) m.conduits=rest.conduits;
-  m.notes=[...(m.notes||[])]; m.questions=[...(m.questions||[])];
+  ['cables','conduits'].forEach(l=>{ m[l]=m[l]||[]; m[l].forEach(c=>{ const src=rest[l].filter(x=>smSameRun(x,c,l)); c.file=src[0]?.file;
+      const max=Math.max(0,...src.map(x=>num(x.meters))); if(num(c.meters)<max) m.shrunk.push({list:l,name:c.name||c.kind,qty:num(c.meters),was:max}); });
+    rest[l].forEach(c=>{ if(!m[l].some(x=>smSameRun(x,c,l))) m.unmerged.push({...c,list:l}); }); });
+  m.questions=(m.questions||[]).map(q=>{ if(q.item===undefined) return q; const n=m.items.indexOf(m.items[q.item]); return {...q,item:n<0?undefined:n}; });
+  m.notes=[...(m.notes||[])];
   return {spec:m,files}; }
 async function smAI(blocks,opt={}){
   const kinds=Object.keys(SMK).filter(k=>k!=='cable'&&k!=='conduit');
@@ -4127,7 +4161,7 @@ async function smAI(blocks,opt={}){
 - Перед ответом сверь: каждая строка спецификаций нашей части внесена один раз, суммы по одинаковым позициям сходятся.
 - Модели и названия пиши как в проекте. Итоговые строки не включай.
 Ответь вызовом инструмента spec.`,tools:[tool],messages:[{role:'user',content:[...blocks,{type:'text',text:opt.merge?'Сведи эти перечни в один. Одно и то же оборудование из разных частей (спецификация, планы, схемы одного объекта) не складывай, а возьми количество по старшему источнику; разные этажи и разные листы планов с разными приборами складывай. Ни одну позицию не выбрасывай: у каждой строки укажи from — id всех исходных строк, вошедших в неё. Расхождения оформи вопросами.'
-      : opt.found?'Вот что уже выписано из этой части проекта (JSON): '+JSON.stringify(opt.found.map(i=>({name:i.name,qty:i.qty,unit:i.unit,sys:i.sys})))+'\nПерепроверь все листы, таблицы, легенды, схемы и планы и верни ТОЛЬКО пропущенное: в items и cables — чего в этом списке нет. Если ничего не пропущено, верни пустой items.'
+      : opt.found?'Вот что уже выписано из этой части проекта (JSON): '+JSON.stringify({items:opt.found.items.map(i=>({name:i.name,qty:i.qty,unit:i.unit,sys:i.sys})),cables:opt.found.cables.map(c=>({name:c.name,kind:c.kind,meters:c.meters,sys:c.sys})),conduits:opt.found.conduits.map(c=>({name:c.name,kind:c.kind,meters:c.meters,sys:c.sys}))})+'\nПерепроверь все листы, таблицы, легенды, схемы и планы и верни ТОЛЬКО пропущенное: в items и cables — чего в этом списке нет. Если ничего не пропущено, верни пустой items.'
       : 'Составь спецификацию для сметы монтажа по этому проекту.'}]}]})});
   return smToolResult(resp); }
 async function smToolResult(resp){
@@ -4138,53 +4172,72 @@ async function smToolResult(resp){
   const u=(r.content||[]).find(b=>b.type==='tool_use'); if(!u||(r.stop_reason&&r.stop_reason!=='tool_use')) throw new Error('ИИ не дал ответ целиком — ничего не добавлено, повторите'); return u.input; }
 /* похожесть названий при повторном чтении: то же название, тот же код модели или почти те же слова */
 const smCodes = t => String(t||'').toUpperCase().match(/[A-ZА-Я]{1,}[A-ZА-Я0-9]*(?:[-\/][A-ZА-Я0-9]+)+|[A-Z]{2,}\d{2,}[A-Z0-9]*/g)||[];
-function smFindOld(pool,x){ const k=smKey(x); let hit=pool.find(o=>smKey(o)===k); if(hit) return hit;
-  const words=t=>new Set(smKey({name:t}).split(' ').filter(w=>w.length>2)), a=words(x.name), codes=smCodes(x.name).join();
-  let best=0; pool.forEach(o=>{ if((o.kind||'')!==(x.kind||'')||(x.sys&&o.sys&&o.sys!==x.sys)) return; const other=smCodes(o.name).join(); if(codes&&other&&codes!==other) return;
-    const b=words(o.name), both=[...a].filter(w=>b.has(w)).length, s=both/((a.size+b.size-both)||1)+(codes&&codes===other?.5:0); if(s>best&&s>=.6){ best=s; hit=o; } });
+function smFindOld(pool,x){ const k=smKey(x), names=o=>[o.name,o.orig].filter(Boolean).map(name=>({name}));   // orig — название до выбора модели
+  let hit=pool.find(o=>names(o).some(n=>smKey(n)===k)); if(hit) return hit;
+  const words=t=>new Set(smKey(t).split(' ').filter(w=>w.length>2)), nums=t=>(smKey(t).match(/\d+/g)||[]).join(), a=words(x), codes=smCodes(x.name).join();
+  let best=0; pool.forEach(o=>{ if((o.kind||'')!==(x.kind||'')||(x.sys&&o.sys&&o.sys!==x.sys)) return; names(o).forEach(n=>{ const other=smCodes(n.name).join(); if(codes&&other&&codes!==other) return;
+    if(nums(x)&&nums(n)&&nums(x)!==nums(n)) return;                        // «24 порта» и «48 портов» — разные
+    const b=words(n), both=[...a].filter(w=>b.has(w)).length, s=both/((a.size+b.size-both)||1)+(codes&&codes===other?.5:0); if(s>best&&s>=.6){ best=s; hit=o; } }); });
   return hit; }
 function smApplySpec(x,files){ const e=SE;
-  const mine=i=>(i.ai||i.how)&&(!files||!i.file||files.includes(i.file));
+  const made=i=>i.ai||i.how, mine=i=>made(i)&&(!files||!i.file||files.read.includes(i.file));
+  const partial=o=>!!files&&(o.file?!files.full.includes(o.file):files.read.length!==files.full.length);
   const pool=[...e.spec.items.filter(mine),...(e.spec.skipped||[]).filter(s=>s.l==='items'&&mine(s.o)).map(s=>s.o)];
-  const again=pool.length>0, rr={changed:[],missing:[],added:0};
+  const others=e.spec.items.filter(i=>made(i)&&!mine(i));
+  const again=pool.length>0, rr={changed:[],missing:[],added:0}, unm=[];
   if(again) e.specPrev=JSON.stringify(e.spec);
   const ids=[];
   (x.items||[]).forEach((i,n)=>{ if(!String(i.name||'').trim()||!(num(i.qty)>0)) return;
     const row={name:String(i.name).trim(),qty:num(i.qty),unit:i.unit||'шт',kind:SMK[i.kind]?i.kind:smKind(i.name),ports:num(i.ports)||smPorts(i.name,i.kind),how:i.how,sys:SMSYS[i.sys]?i.sys:'',norm:i.norm?normCanon(i.norm):undefined};
     const old=again&&smFindOld(pool,row);
     if(old){ pool.splice(pool.indexOf(old),1); old.iid=old.iid||uid(); old.ai=1; if(i.file) old.file=i.file; ids[n]=old.iid;
-      if(num(old.qty)!==row.qty){ rr.changed.push({iid:old.iid,name:old.name,was:num(old.qty),now:row.qty}); old.qty=row.qty; } return; }
+      if(num(old.qty)!==row.qty&&!(partial(old)&&row.qty<num(old.qty))){ rr.changed.push({iid:old.iid,name:old.name,was:num(old.qty),now:row.qty}); old.qty=row.qty; } return; }
+    const twin=smFindOld(others,row);           // то же самое уже взято из другого файла — не удваиваем молча
+    if(twin){ unm.push({name:row.name,qty:row.qty,unit:row.unit,kind:row.kind,sys:row.sys,source:`похоже на уже взятое из «${twin.file}»: ${fq(twin.qty)}`}); return; }
     ids[n]=uid(); rr.added++; e.spec.items.push({iid:ids[n],ai:1,file:i.file,source:i.source?String(i.source).slice(0,120):undefined,secSys:row.sys,...row}); });
-  if(again) rr.missing=pool.filter(o=>e.spec.items.includes(o)).map(o=>{ o.iid=o.iid||uid(); return o.iid; });      // остаются в смете, пока вы сами не уберёте
-  const merge=(list,add,val)=>(add||[]).forEach(c=>{ if(!(num(c.meters)>0)) return; const old=e.spec[list].find(o=>mine(o)&&smKey(o)===smKey(c)&&(!val||o.kind===val(c)));
-    if(old){ old.meters=num(c.meters); return; } e.spec[list].push({ai:1,file:c.file,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:val?val(c):'gofra',meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}); });
+  if(again) rr.missing=pool.filter(o=>e.spec.items.includes(o)&&!partial(o)).map(o=>{ o.iid=o.iid||uid(); return o.iid; });      // остаются в смете, пока вы сами не уберёте
+  const merge=(list,add,val)=>{ const olds=e.spec[list].filter(mine);
+    (add||[]).forEach(c=>{ if(!(num(c.meters)>0)) return; const n={...c,kind:val(c)};
+      const old=olds.find(o=>smKey(o)===smKey(c)&&o.kind===n.kind)||olds.find(o=>(!o.file||!c.file||o.file===c.file)&&smSameRun(o,n,list));
+      if(old){ olds.splice(olds.indexOf(old),1); old.iid=old.iid||uid(); const m=num(c.meters);
+        if(num(old.meters)!==m&&!(partial(old)&&m<num(old.meters))){ rr.changed.push({list,iid:old.iid,name:old.name||SMM[SMCAB[old.kind]]?.n||old.kind,was:num(old.meters),now:m}); old.meters=m; } return; }
+      e.spec[list].push({iid:uid(),ai:1,file:c.file,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:n.kind,meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}); }); };
   merge('cables',x.cables,c=>SMCAB[c.kind]?c.kind:smCabType(c.name)); merge('conduits',x.conduits,c=>c.kind==='tray'?'tray':'gofra');
   const p=x.params||{}; if(num(p.height)) e.params.height=num(p.height); if(['concrete','brick','light'].includes(p.wall)) e.params.wall=p.wall; if(num(p.avgRun)) e.params.avgRun=num(p.avgRun);
   if(x.object&&!e.object) e.object=String(x.object);
   e.notes=[...new Set([...(e.notes||[]),...(x.notes||[])])].slice(-40);
   // нерешённые вопросы по перечитанным файлам заменяются новыми, решённые остаются
-  e.questions=smQs(e).filter(q=>q.done||!files||!q.files||!q.files.every(f=>files.includes(f)));
+  e.questions=smQs(e).filter(q=>q.done||!files||!q.files||!q.files.every(f=>files.full.includes(f)));
   const have=new Set(e.questions.map(q=>q.text));
   (x.questions||[]).forEach(q=>{ const t=String(typeof q==='string'?q:q.text||'').trim(); if(!t||have.has(t)) return; have.add(t);
-    e.questions.push({id:uid(),text:t,files,kind:q.kind,ref:ids[q.item],options:(q.options||[]).slice(0,6).map(o=>({label:String(o.label||'').slice(0,60),...(o.name?{name:String(o.name).slice(0,160)}:{}),...(o.qty!==undefined&&num(o.qty)>=0?{qty:num(o.qty)}:{})}))}); });
-  e.unmerged=(x.unmerged||[]).map(u=>({name:String(u.name||'').slice(0,200),qty:num(u.qty)||1,unit:u.unit||'шт',kind:SMK[u.kind]?u.kind:smKind(u.name),sys:SMSYS[u.sys]?u.sys:'',source:String(u.part||u.source||'').slice(0,120)}));
+    e.questions.push({id:uid(),text:t,files:files?.read,kind:q.kind,ref:ids[q.item],options:(q.options||[]).slice(0,6).map(o=>({label:String(o.label||'').slice(0,60),...(o.name?{name:String(o.name).slice(0,160)}:{}),...(o.qty!==undefined&&num(o.qty)>=0?{qty:num(o.qty)}:{})}))}); });
+  const sys=s=>SMSYS[s]?s:'';
+  e.unmerged=[...(x.unmerged||[]).map(u=>u.list?{list:u.list,name:String(u.name||u.kind||'').slice(0,200),qty:num(u.meters)||1,unit:'м',kind:u.kind,sys:sys(u.sys),source:String(u.part||'').slice(0,120)}
+      :{name:String(u.name||'').slice(0,200),qty:num(u.qty)||1,unit:u.unit||'шт',kind:SMK[u.kind]?u.kind:smKind(u.name),sys:sys(u.sys),source:String(u.part||u.source||'').slice(0,120)}),...unm];
+  e.shrunk=(x.shrunk||[]).map(z=>{ const list=z.list||'items', row=list==='items'?smFindOld(e.spec.items,{name:z.name,kind:e.spec.items.find(i=>smKey(i)===smKey(z))?.kind}):e.spec[list].find(o=>smSameRun(o,z,list));
+    if(row) row.iid=row.iid||uid(); return {list,iid:row?.iid,name:String(z.name||'').slice(0,200),qty:z.qty,was:z.was,why:z.why||'в одной из частей проекта'}; }).filter(z=>z.iid);
   e.reread={...rr,again};
   toast(again?`Перечитано: изменено ${rr.changed.length}, добавлено ${rr.added}, не найдено вновь ${rr.missing.length} (оставлены). Проверьте блок «Что изменилось».`:`ИИ-агент нашёл позиций: ${(x.items||[]).length}. Проверьте спецификацию и нажмите «Рассчитать смету»`); }
 /* что изменилось после чтения и что не найдено вовсе */
-function smRRDone(){ delete SE.reread; delete SE.specPrev; smSave(); render(); }
+function smRRDone(){ delete SE.reread; delete SE.specPrev; delete SE.shrunk; smSave(); render(); }
 function smRRRestore(){ if(!SE.specPrev||!confirm('Вернуть перечень, который был до последнего чтения?')) return; SE.spec=JSON.parse(SE.specPrev); delete SE.reread; delete SE.specPrev; smSave(); render(); }
-function smRRBack(k){ const c=SE.reread.changed[k], i=SE.spec.items.find(x=>x.iid===c.iid); if(i) i.qty=c.was; SE.reread.changed.splice(k,1); smSave(); render(); }
+function smRRSet(list,iid,v){ const i=SE.spec[list||'items'].find(x=>x.iid===iid); if(i) i[list&&list!=='items'?'meters':'qty']=v; }
+function smRRBack(k){ const c=SE.reread.changed[k]; smRRSet(c.list,c.iid,c.was); SE.reread.changed.splice(k,1); smSave(); render(); }
+function smShrunk(k,take){ const z=SE.shrunk.splice(k,1)[0]; if(take) smRRSet(z.list,z.iid,z.was); smSave(); render(); }
 function smRRDrop(iid){ const gone=new Set(iid?[iid]:SE.reread.missing); SE.spec.items=SE.spec.items.filter(i=>!gone.has(i.iid)); SE.reread.missing=SE.reread.missing.filter(x=>!gone.has(x)); smSave(); render(); }
-function smUnmAdd(k){ const u=SE.unmerged.splice(k,1)[0]; SE.spec.items.push({iid:uid(),ai:1,keep:1,name:u.name,qty:u.qty,unit:u.unit,kind:u.kind,sys:u.sys,secSys:u.sys,source:u.source}); smSave(); render(); }
+function smUnmAdd(k){ const u=SE.unmerged.splice(k,1)[0];
+  if(u.list) SE.spec[u.list].push({iid:uid(),ai:1,name:u.name,kind:u.kind,meters:u.qty,sys:u.sys,secSys:u.sys});
+  else SE.spec.items.push({iid:uid(),ai:1,keep:1,name:u.name,qty:u.qty,unit:u.unit,kind:u.kind,sys:u.sys,secSys:u.sys,source:u.source}); smSave(); render(); }
 function smUnmSkip(k){ SE.unmerged.splice(k,1); smSave(); render(); }
-function smRRBox(e,ro){ const r=e.reread, U=e.unmerged||[]; if(!r&&!U.length) return ''; const dis=ro?'disabled':'';
+function smRRBox(e,ro){ const r=e.reread, U=e.unmerged||[], H=e.shrunk||[]; if(!r&&!U.length&&!H.length) return ''; const dis=ro?'disabled':'';
   const none=Object.entries(SMSYS).filter(([k])=>k!=='common'&&k!=='net'&&smProf(k)&&!e.spec.items.some(i=>i.sys===k||i.secSys===k)).map(([,t])=>t);
   const miss=(r?.missing||[]).map(id=>e.spec.items.find(i=>i.iid===id)).filter(Boolean);
   return `<div class="warnbox" id="smRR"><b>${r?.again?'Что изменилось после повторного чтения':'Проверка полноты'}</b>
     ${none.length?`<div>Ничего не найдено по разделам: <b>${none.join(', ')}</b>. Если такие листы в проекте есть — добавьте эти файлы и прочитайте ещё раз.</div>`:''}
     ${(r?.changed||[]).length?`<div style="margin-top:6px"><b>Изменилось количество:</b>${r.changed.map((c,k)=>`<div>${esc(c.name)}: было ${fq(c.was)}, стало ${fq(c.now)} <button class="sm" ${dis} onclick="smRRBack(${k})">Вернуть ${fq(c.was)}</button></div>`).join('')}</div>`:''}
     ${miss.length?`<div style="margin-top:6px"><b>Не найдены при новом чтении (${miss.length}) — оставлены в смете.</b> Проверьте, не повторяют ли они новые строки под другим названием. ${ro?'':`<button class="sm" onclick="smRRDrop('')">Убрать все эти</button>`}${miss.map(i=>`<div>${esc(i.name)} — ${fq(i.qty)} ${esc(i.unit||'')} <button class="sm" ${dis} onclick="smRRDrop(${js(i.iid)})">Убрать</button></div>`).join('')}</div>`:''}
-    ${U.length?`<div style="margin-top:6px"><b>Найдено в файлах, но не вошло в сводный перечень (${U.length}):</b>${U.map((u,k)=>`<div>${esc(u.name)} — ${fq(u.qty)} ${esc(u.unit)} <span class="mut">${esc(u.source)}</span> <button class="sm" ${dis} onclick="smUnmAdd(${k})">Добавить</button> <button class="sm" ${dis} onclick="smUnmSkip(${k})">Не нужно</button></div>`).join('')}</div>`:''}
+    ${H.length?`<div style="margin-top:6px"><b>Взято меньше, чем встречается в проекте (${H.length}):</b>${H.map((z,k)=>`<div>${esc(z.name)}: в смете ${fq(z.qty)}, ${esc(z.why)} — ${fq(z.was)} <button class="sm" ${dis} onclick="smShrunk(${k},1)">Поставить ${fq(z.was)}</button> <button class="sm" ${dis} onclick="smShrunk(${k})">Оставить ${fq(z.qty)}</button></div>`).join('')}</div>`:''}
+    ${U.length?`<div style="margin-top:6px"><b>Найдено в файлах, но не добавлено в смету (${U.length}):</b>${U.map((u,k)=>`<div>${esc(u.name)} — ${fq(u.qty)} ${esc(u.unit)} <span class="mut">${esc(u.source)}</span> <button class="sm" ${dis} onclick="smUnmAdd(${k})">Добавить</button> <button class="sm" ${dis} onclick="smUnmSkip(${k})">Не нужно</button></div>`).join('')}</div>`:''}
     ${ro?'':`<div style="margin-top:6px">${e.specPrev?`<button class="sm" onclick="smRRRestore()">↶ Вернуть прежний перечень</button> `:''}<button class="sm" onclick="smRRDone()">Проверено — скрыть</button></div>`}</div>`; }
 /* --- вопросы по проекту: решаются прямо в смете, без повторного обращения к ИИ --- */
 function smQs(e){ e.questions=(e.questions||[]).map(q=>typeof q==='string'?{id:uid(),text:q}:q); return e.questions; }
@@ -4199,16 +4252,20 @@ const smIsModel = q => q.kind==='model'||(!q.kind&&/модел|марк[уаи]|
 function smQModels(q){ const out=new Map(); (q.options||[]).filter(o=>o.name).forEach(o=>out.set(o.name,o.label));
   if(!out.size) smCodes(q.text).forEach(c=>out.set(c,'')); return [...out]; }
 /* заменить модель в названии: старый код меняется на новый, название прибора сохраняется */
-function smQName(q,t,v,label){ const name=String(t.o.name), old=smCodes(name), neu=smCodes(v);
-  q.prev={...(q.prev||{}),name,price:t.o.price};
-  t.o.name = smKey({name:v}).split(' ').length>3 ? v : old.length&&neu.length ? name.replace(new RegExp(old[0].replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&'),'i'),v) : name+' '+v;
+function smQName(q,t,v,label){ const name=String(t.o.name), old=smCodes(name), neu=smCodes(v), re=s=>s.replace(/[.*+?^${}()|[\]\\\/]/g,'\\$&');
+  q.prev={...(q.prev||{}),name,price:t.o.price,orig:t.o.orig||''};
+  t.o.orig=t.o.orig||name;                       // по нему строка узнаётся при повторном чтении
+  if(/^[^A-Za-z]*[А-Яа-яЁё]{3}/.test(v)) t.o.name=v;                                    // выбрано полное название
+  else if(old.length&&neu.length){ const brand=v.toUpperCase().indexOf(neu[0])>0;        // «Sonar SPM-…» заменяет «Sonar SPM-…», вид прибора остаётся
+    t.o.name=name.replace(new RegExp((brand?'(?:[A-Za-z][A-Za-z.&-]*\\s+)?':'')+re(old[0]),'i'),v); }
+  else t.o.name=name+' '+v;
   delete t.o.price; q.done=1; q.answer=label; }
 function smQModel(n,k){ smQEdit(n,(q,t)=>{ const m=smQModels(q)[k]; if(m&&t) smQName(q,t,m[0],'модель: '+m[0]); else if(m){ q.done=1; q.answer='выбрана модель '+m[0]+' — позиции в спецификации нет, добавьте её'; } }); }
 function smQPick(n,v){ if(!v) return; smQEdit(n,(q,t)=>{ if(t) smQName(q,t,v,'модель: '+v); }); }
 function smQOpt(n,k){ smQEdit(n,(q,t)=>{ const o=q.options?.[k]; if(o&&t&&o.qty!==undefined) smQQty(q,t,o.qty,o.label+': '+fq(o.qty)); }); }
 function smQValue(n,v){ v=v.trim(); if(!v) return; smQEdit(n,(q,t)=>{
-  if(t&&smIsModel(q)) smQName(q,t,v,'модель: '+v);                       // число здесь — не количество
-  else if(t&&/^[\d\s.,]+$/.test(v)) smQQty(q,t,num(v.replace(/\s/g,'')),'количество: '+fq(num(v.replace(/\s/g,''))));
+  if(t&&smIsModel(q)&&/[a-zа-я]/i.test(v)) smQName(q,t,v,'модель: '+v);                       // число здесь — не количество
+  else if(t&&!smIsModel(q)&&/^[\d\s.,]+$/.test(v)) smQQty(q,t,num(v.replace(/\s/g,'')),'количество: '+fq(num(v.replace(/\s/g,''))));
   else { q.done=1; q.answer=v+' — записано, смета не изменена'; } }); }
 function smQDrop(n){ smQEdit(n,(q,t)=>{ if(t) smQQty(q,t,0,'позиция не нужна'); }); }
 /* добавить оборудование или кабель по ответу на вопрос */
@@ -4221,7 +4278,7 @@ function smQAddDo(n){ const type=$('#qaT').value, name=$('#qaN').value.trim(), v
     if(type==='cable'){ SE.spec.cables.push({iid,name,kind:smCabType(name)||'utp',meters:v,sys:smSysDetect(q.text)||'scs'}); q.answer=`добавлен кабель: ${name} — ${fq(v)} м`; }
     else { const k=smKind(name); SE.spec.items.push({iid,keep:1,name,qty:v,unit:'шт',kind:k,sys:SMK[k]?.sys||smSysDetect(q.text)}); q.answer=`добавлено: ${name} — ${fq(v)}`; } }); }
 function smQDone(n){ smQEdit(n,q=>{ q.done=1; q.answer='отмечено решённым, смета не изменена'; }); }
-function smQUndo(n){ smQEdit(n,(q,t)=>{ const p=q.prev; if(p&&t){ if(p.qty!==undefined) t.o.qty=p.qty; if(p.name!==undefined){ t.o.name=p.name; if(p.price!==undefined) t.o.price=p.price; } }
+function smQUndo(n){ smQEdit(n,(q,t)=>{ const p=q.prev; if(p&&t){ if(p.qty!==undefined) t.o.qty=p.qty; if(p.name!==undefined){ t.o.name=p.name; if(p.price!==undefined) t.o.price=p.price; if(p.orig) t.o.orig=p.orig; else delete t.o.orig; } }
   if(q.added){ SE.spec.items=SE.spec.items.filter(i=>i.iid!==q.added); SE.spec.cables=SE.spec.cables.filter(c=>c.iid!==q.added); } delete q.prev; delete q.added; delete q.answer; q.done=0; }); }
 function smQBox(e,ro){ const all=smQs(e), dis=ro?'disabled':'';
   const row=(q,n)=>{ const t=smQTarget(q), model=smIsModel(q), M=model?smQModels(q):[];
@@ -4258,7 +4315,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
    <h2>1. Файлы проекта</h2><div class="card" id="smDrop" ondragover="event.preventDefault()" ondrop="event.preventDefault();smAddFiles(event.dataTransfer.files)">
     <p class="hint">PDF проекта, планы этажей (PDF/фото), спецификация Excel или Word, ресурсная ведомость, кабельный журнал. <b>Чертёж AutoCAD сохраните как DXF</b> — программа сама посчитает условные знаки и длину трасс по слоям, без ИИ. Можно перетащить файлы сюда.</p>
     <div class="bar"><button onclick="$('#smFile').click()">📎 Добавить файлы</button><input type="file" id="smFile" multiple hidden accept=".pdf,.xlsx,.csv,.docx,.txt,.png,.jpg,.jpeg,.webp,.dwg,.dxf" onchange="smAddFiles(this.files);this.value=''">
-     <button class="pri" ${SMBUSY||!SMF.length||ro?'disabled':''} onclick="smRead()">${SMBUSY?(SMNOW?esc(SMNOW):'⏳ Читаю проект…'):'🤖 Распознать проект'}</button>
+     <button class="pri" ${SMBUSY||!SMF.length||ro?'disabled':''} onclick="smRead()" id="smBusy">${SMBUSY?(SMNOW?esc(SMNOW):'⏳ Читаю проект…'):'🤖 Распознать проект'}</button>
      <span class="mut">${SMF.length?SMF.map(f=>esc(f.name)).join(', '):e.files.length?'Ранее: '+e.files.map(esc).join(', ')+' (файлы не хранятся — добавьте снова, чтобы перечитать)':'Файлы не выбраны'}</span></div>
     ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен. Без него читаются: чертежи DXF, таблицы Excel/Word, текст PDF (спецификации и ведомости). Сканы и фото планов читает только ИИ — ключ задаётся в Настройках сервера.':'В локальном режиме читаются чертежи DXF и таблицы Excel/Word. Текст PDF читает сервер, сканы и фото — ИИ-агент в сетевом режиме.'}</p>`:''}
     ${smRRBox(e,ro)}
@@ -4570,6 +4627,8 @@ function drwRoute(f,p){ const i=SE.spec.items.find(x=>x.iid===p.iid);
 const drwCat = () => SE.plan.cat||([...SE.spec.items,...SE.spec.cables].some(i=>/cat\.?\s?6\s?[aа]/i.test(i.name))?'UTP cat. 6A':[...SE.spec.items,...SE.spec.cables].some(i=>/cat\.?\s?6/i.test(i.name))?'UTP cat. 6':'UTP cat. 5e');
 const drwLay = () => SE.plan.lay??'в гоф. Ф25 по потолку';
 const drwWireName = k => k==='utp'?drwCat():CABLE[k]?.n||SMM[SMCAB[k]]?.n||k;
+/* сервер не принимает кавычки и < > в подписях чертежа */
+const drwClean = v => String(v).replace(/["`]/g,'″').replace(/'/g,'’').replace(/[<>]/g,'').trim().slice(0,80);
 const drwPathLen = a => a.reduce((s,q,k)=>k?s+Math.hypot(q[0]-a[k-1][0],q[1]-a[k-1][1]):0,0);
 /* строки кабельного журнала: длина есть, только если на этаже задан масштаб */
 function drwCables(){ const L=drwLabels(), out=[];
@@ -4601,9 +4660,13 @@ function drwSVG(f,o={}){ const L=drwLabels(), R=Math.max(f.w,f.h)/160*(num(SE.pl
   return s; }
 /* --- структурная схема: этажи снизу вверх, от каждой группы приборов линии в свой шкаф --- */
 const DRW_SCH = ['tel','queue','lan','cam','camo'];
-function drwSchData(){ if(SE.plan.sch?.length) return SE.plan.sch;
-  const L=drwLabels(), rows=SE.plan.floors.map((f,k)=>{ const r={name:f.name,cab:f.cab||'ШС-1'}; f.pts.forEach(p=>{ const d=L.get(p.id); if(d&&DRW_SCH.includes(d.type)) r[d.type]=(r[d.type]||0)+1; }); return r; });
+/* по точкам листов; линии считаются по портам */
+function drwSchAuto(){ const L=drwLabels(), rows=SE.plan.floors.map(f=>{ const r={name:f.name,cab:f.cab||'ШС-1'}; f.pts.forEach(p=>{ const d=L.get(p.id); if(d&&DRW_SCH.includes(d.type)) r[d.type]=(r[d.type]||0)+(d.item.kind==='outlet'?Math.max(1,num(d.item.ports)||1):1); }); return r; });
   return rows.length?rows:[1,2,3,4,5].map(n=>({name:n+' этаж',cab:n<3?'ШС-1':'ШС-2'})); }
+const drwSchData = () => SE.plan.sch?.length?SE.plan.sch:drwSchAuto();        // сохраняется только то, что поправили руками
+const drwSchSum = rows => DRW_SCH.map(t=>rows.reduce((a,r)=>a+num(r[t]),0));
+const drwSchDiff = () => !!SE.plan.sch?.length&&SE.plan.floors.some(f=>f.pts.length)&&String(drwSchSum(SE.plan.sch))!==String(drwSchSum(drwSchAuto()));
+function drwSchSet(k,key,v){ if(!SE.plan.sch?.length) SE.plan.sch=drwSchAuto(); if(key===null) SE.plan.sch.splice(k,1); else if(k===SE.plan.sch.length) SE.plan.sch.push(v); else SE.plan.sch[k][key]=v; drwSchDlg(); }
 function drwSchSVG(rows){ const rowH=34, W=980; let y=20; const blocks=[...rows].reverse().map(r=>{ const have=DRW_SCH.filter(t=>num(r[t])>0); const b={r,have,y,h:Math.max(1,have.length)*rowH+30}; y+=b.h; return b; });
   let s=''; const H=y+10, cabs={}; blocks.forEach(b=>(cabs[b.r.cab]=cabs[b.r.cab]||[]).push(b));
   Object.values(cabs).forEach((list,k)=>{ const x=470+k*4, top=list[0].y+10, bot=list[list.length-1].y+list[list.length-1].h-14, mid=(top+bot)/2, h=Math.max(70,Math.min(160,bot-top)), total=list.reduce((a,b)=>a+DRW_SCH.reduce((t,v)=>t+num(b.r[v]),0),0);
@@ -4615,9 +4678,9 @@ function drwSchSVG(rows){ const rowH=34, W=980; let y=20; const blocks=[...rows]
   blocks.forEach(b=>s+=`<line x1="10" y1="${b.y+b.h-4}" x2="560" y2="${b.y+b.h-4}" stroke="#111"/><text x="12" y="${b.y+b.h-8}" font-size="12" font-style="italic">${esc(b.r.name)}</text>`);
   const used=DRW_SCH.filter(t=>rows.some(r=>num(r[t])>0)); s+=`<text x="720" y="40" font-size="16" font-style="italic">Условные обозначения</text>`+used.map((t,k)=>drwSym(t,730,70+k*34,9,DRW_T[t].c,0,true)+`<foreignObject x="752" y="${58+k*34}" width="220" height="34"><div xmlns="http://www.w3.org/1999/xhtml" style="font:italic 12px Arial">${DRW_T[t].n}</div></foreignObject>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial">${s}</svg>`; }
-function drwSchDlg(){ const rows=SE.plan.sch=drwSchData().map(r=>({...r}));
-  openDlg('Структурная схема: количества по этажам', `<p class="hint">Заполнено по точкам на листах; поправьте числа по проекту. Этажи с одним названием шкафа сходятся в один шкаф.</p><div class="tw"><table><thead><tr><th>Этаж</th><th>Шкаф</th><th>КТ телефон</th><th>КМ очередь</th><th>КМ ЛВС</th><th>Камеры внутр.</th><th>Камеры наруж.</th><th></th></tr></thead><tbody>${rows.map((r,k)=>`<tr><td><input style="width:90px" value="${esc(r.name)}" onchange="SE.plan.sch[${k}].name=this.value"></td><td><input style="width:70px" value="${esc(r.cab)}" onchange="SE.plan.sch[${k}].cab=this.value"></td>${DRW_SCH.map(t=>`<td><input class="num drwsq" style="width:60px" value="${num(r[t])||''}" onchange="SE.plan.sch[${k}].${t}=num(this.value)"></td>`).join('')}<td><button class="sm del" onclick="SE.plan.sch.splice(${k},1);drwSchDlg()">✕</button></td></tr>`).join('')}</tbody></table></div>
-    <button class="sm" onclick="SE.plan.sch.push({name:(SE.plan.sch.length+1)+' этаж',cab:'ШС-1'});drwSchDlg()">+ Этаж</button> <button class="sm" onclick="delete SE.plan.sch;drwSchDlg()">Пересчитать по листам</button>`,
+function drwSchDlg(){ const rows=drwSchData(), ro=!can('kp:edit')?'disabled':'';
+  openDlg('Структурная схема: количества по этажам', `<p class="hint">Заполнено по точкам на листах; поправьте числа по проекту. Этажи с одним названием шкафа сходятся в один шкаф.</p>${drwSchDiff()?'<div class="warnbox">Числа здесь поправлены вручную и не совпадают с точками на листах. «Пересчитать по листам» вернёт подсчёт.</div>':''}<div class="tw"><table><thead><tr><th>Этаж</th><th>Шкаф</th><th>КТ телефон</th><th>КМ очередь</th><th>КМ ЛВС</th><th>Камеры внутр.</th><th>Камеры наруж.</th><th></th></tr></thead><tbody>${rows.map((r,k)=>`<tr><td><input style="width:90px" value="${esc(r.name)}" ${ro} onchange="drwSchSet(${k},'name',this.value)"></td><td><input class="drwsc" style="width:70px" value="${esc(r.cab)}" ${ro} onchange="drwSchSet(${k},'cab',drwClean(this.value))"></td>${DRW_SCH.map(t=>`<td><input class="num drwsq" style="width:60px" value="${num(r[t])||''}" ${ro} onchange="drwSchSet(${k},'${t}',num(this.value))"></td>`).join('')}<td><button class="sm del" ${ro} onclick="drwSchSet(${k},null)">✕</button></td></tr>`).join('')}</tbody></table></div>
+    <button class="sm" ${ro} onclick="drwSchSet(${rows.length},'',{name:'${rows.length+1} этаж',cab:'ШС-1'})">+ Этаж</button> <button class="sm" ${ro} onclick="delete SE.plan.sch;drwSchDlg()">Пересчитать по листам</button>`,
     `<button onclick="smSave();closeDlg()">Закрыть</button><button class="pri" onclick="drwSchPrint()">Печать схемы</button>`); }
 function drwSchPrint(){ smSave(); if($('#dlg').open) closeDlg(); const e=SE; printHTML('Структурная схема '+e.number, `<style>@page{size:landscape;margin:8mm}body{margin:8px}svg{width:100%;max-height:175mm}h2{font-size:15px}p{font-size:10px}</style><h2>Структурная схема слаботочных сетей — ${esc(e.object||e.title||'')}</h2>${drwSchSVG(drwSchData())}<p>Смета № ${esc(e.number)} от ${fd(e.date)}. Составил: ${esc(S.settings.company||'')}. Схема для монтажа, не заменяет проектную документацию.</p>`); }
 function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===viewArg)); if(!e) return '<h1>Смета не найдена</h1>';
@@ -4645,10 +4708,10 @@ function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===v
     <label class="f">Метка ■ на этом листе<select ${dis} onchange="drwDo(f=>f.hubKind=this.value)"><option value="">Шкаф</option><option value="riser" ${f.hubKind==='riser'?'selected':''}>Стояк (шкаф на другом этаже)</option></select></label>
     ${f.hubKind==='riser'?`<label class="f">Длина по стояку до шкафа, м<input class="num" value="${num(f.riser)||''}" ${dis} onchange="drwDo(f=>f.riser=num(this.value))"></label>`:''}
     <details class="card" style="padding:8px"><summary>Подписи на чертеже</summary>
-      ${f.hubKind!=='riser'?`<label class="f">Название шкафа<input value="${esc(f.cab||'ШС')}" ${dis} onchange="drwDo(f=>f.cab=this.value.trim())"></label>`:''}
-      <label class="f">Кабель<input value="${esc(drwCat())}" ${dis} onchange="SE.plan.cat=this.value.trim();drwDone()"></label>
-      <label class="f">Прокладка<input value="${esc(drwLay())}" ${dis} onchange="SE.plan.lay=this.value;drwDone()"></label>
-      <label class="f">Лоток<input value="${esc(e.plan.tray??'Лоток проволочный 100х50')}" ${dis} onchange="SE.plan.tray=this.value;drwDone()"></label>
+      ${f.hubKind!=='riser'?`<label class="f">Название шкафа<input value="${esc(f.cab||'ШС')}" ${dis} onchange="drwDo(f=>f.cab=drwClean(this.value))"></label>`:''}
+      <label class="f">Кабель<input value="${esc(drwCat())}" ${dis} onchange="SE.plan.cat=drwClean(this.value);drwDone()"></label>
+      <label class="f">Прокладка<input value="${esc(drwLay())}" ${dis} onchange="SE.plan.lay=drwClean(this.value);drwDone()"></label>
+      <label class="f">Лоток<input value="${esc(e.plan.tray??'Лоток проволочный 100х50')}" ${dis} onchange="SE.plan.tray=drwClean(this.value);drwDone()"></label>
       <label class="chk"><input type="checkbox" ${e.plan.notes!==false?'checked':''} ${dis} onchange="SE.plan.notes=this.checked;drwDone()"> подписи кабеля</label>
       <label class="chk"><input type="checkbox" ${e.plan.num==='all'?'checked':''} ${dis} onchange="SE.plan.num=this.checked?'all':'';drwDone()"> номера сквозь все этажи</label></details>
     <b>Оборудование по смете</b><div class="hint">Нажмите позицию и щёлкайте по плану.</div>
@@ -4754,7 +4817,7 @@ function drwPrint(sel){ if($('#dlg').open) closeDlg(); if(SE.plan.floors.some(f=
       <p>${cab.length&&f.mode!=='orig'?'Трассы предложены программой ('+cab.map(k=>esc(drwWireName(k))).join(', ')+'), уточнить на месте. ':''}■ ${f.hubKind==='riser'?'СТ — стояк':'ШК — шкаф'}.</p>
       <table class="tb"><tr><td>Заказчик: ${esc(c?.name||'—')}</td><td>Смета № ${esc(e.number)} от ${fd(e.date)}</td><td>Составил: ${esc(s.company||'')}</td></tr><tr><td colspan="3">Схема размещения оборудования и прокладки кабеля для монтажа. Не заменяет проектную документацию. Подпись: ______________</td></tr></table></div>`); }); });
   const C=drwCables();
-  if(C.length) pages.push(`<div class="pg"><div class="hd"><b>Кабельный журнал</b><span>${esc(e.object||e.title||'')}</span></div><table><tr><th>Лист</th><th>Точка</th><th>Система</th><th>Кабель</th><th>Длина, м</th></tr>${C.filter(x=>!sel||sel==='*'||x.sys===sel).map(x=>`<tr><td>${esc(x.floor)}</td><td>${x.label}</td><td>${SMSYS[x.sys]}</td><td>${esc(CABLE[x.cable]?.n||SMM[SMCAB[x.cable]]?.n||x.cable)}</td><td class="n">${x.loop?'шлейф, порядок обхода уточнить':x.len?fq(x.len):'—'}</td></tr>`).join('')}</table><p>Длины — по чертежу плюс ${fq(num(e.plan.drop??3))} м на подъём и опуск; без запаса. «—»: на листе не задан масштаб.</p></div>`);
+  if(C.length) pages.push(`<div class="pg"><div class="hd"><b>Кабельный журнал</b><span>${esc(e.object||e.title||'')}</span></div><table><tr><th>Лист</th><th>Точка</th><th>Система</th><th>Кабель</th><th>Длина, м</th></tr>${C.filter(x=>!sel||sel==='*'||x.sys===sel).map(x=>`<tr><td>${esc(x.floor)}</td><td>${x.label}</td><td>${SMSYS[x.sys]}</td><td>${esc(drwWireName(x.cable))}</td><td class="n">${x.loop?'шлейф, порядок обхода уточнить':x.len?fq(x.len):'—'}</td></tr>`).join('')}</table><p>Длины — по чертежу плюс ${fq(num(e.plan.drop??3))} м на подъём и опуск; без запаса. «—»: на листе не задан масштаб.</p></div>`);
   if(!pages.length) return toast('На чертеже пока нет оборудования',1);
   printHTML('Чертёж по смете '+e.number, `<style>@page{size:landscape;margin:8mm}body{margin:8px}.pg{page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto}.pg>svg{display:block;width:100%;max-height:140mm;border:1px solid #444}.lg{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:10px;margin-top:4px}.lg span{display:inline-flex;align-items:center;gap:4px}.hd{display:flex;justify-content:space-between;margin-bottom:4px;font-size:15px}.pg table{margin-top:6px;font-size:10px}.pg th,.pg td{padding:2px 5px}.pg p{font-size:10px;margin:4px 0}</style>`+pages.join('')); }
 

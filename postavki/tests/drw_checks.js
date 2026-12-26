@@ -77,6 +77,14 @@ const { chromium } = require('playwright');
   eq('схема по этажам и шкафам', sch, [[38, 45, 42, 31, 33], true, true, true]);
   { const w = context.waitForEvent('page'); await page.evaluate(() => drwSchPrint()); const d = await w; await d.waitForLoadState();
     if (process.argv[4]) { await d.setViewportSize({ width: 1100, height: 900 }); await d.screenshot({ path: process.argv[4] + '_schema.png', fullPage: true }); } await d.close(); }
+  // кавычки в подписях сохраняются на сервере; схема пересчитывается, пока её не правили, и считает порты
+  const q = await page.evaluate(async () => { delete SE.plan.sch; const f = SE.plan.floors[0]; SE.spec.items[0].ports = 2;
+    const before = drwSchSum(drwSchData())[2]; drwSchDlg(); const inp = document.querySelector('.drwsc'); inp.value = 'Шкаф 19" <А>'; inp.onchange();
+    SE.plan.cat = drwClean('UTP "6A"'); SE.plan.floors[0].cab = drwClean("19'' <x>"); smSave();
+    const r = await fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts: [{ coll: 'estimates', obj: SE }], dels: [] }) });
+    const manual = drwSchDiff(); f.pts.push({ id: 'zz', iid: 'l', x: 5, y: 5 }); return [before, r.status, manual, drwSchDiff(), SE.plan.sch[0].cab]; });
+  eq('подписи с кавычками сохраняются; схема предупреждает о расхождении', q, [2, 200, false, true, 'Шкаф 19″ А']);
+  await page.evaluate(() => closeDlg());
   eq('лист удаляется вместе с картинкой', await page.evaluate(async id => { smOpen(id); drwOpen(); const bg = SE.plan.floors[1].bg; DR.f = 1; render(); drwDelFloor(); await new Promise(r => setTimeout(r, 800)); return [SE.plan.floors.length, (await fetch('api/planimg/' + bg)).status]; }, id), [1, 404]);
   eq('удалили смету — листы убраны', await page.evaluate(async id => { const bg = SE.plan.floors[0].bg; S.estimates = S.estimates.filter(x => x.id !== id); view = 'smeta'; await save(); await new Promise(r => setTimeout(r, 1500)); return (await fetch('api/planimg/' + bg)).status; }, id), 404);
   if (bad.length || errors.length) { console.log([...bad, ...errors].join('\n')); process.exitCode = 1; }
