@@ -12,7 +12,7 @@ param([switch]$Find, [switch]$Change, [switch]$Tray)
 $here = Split-Path -Parent $PSCommandPath
 $ini = Join-Path $here "client.ini"
 Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms
-$ver = "2027.01.06"
+$ver = "2027.01.10"
 $logFile = Join-Path $env:LOCALAPPDATA "MobilineUchet\launch.log"
 function Log($m) {
     try {
@@ -66,6 +66,11 @@ if (-not $created -and -not $Change) { Log "уже запущена — пока
 $url = Get-Url
 if ($Change -or -not (Test-Server $url)) {
     $found = if ($Change) { $null } else { Find-Server }
+    # другой адрес — только с согласия: по сети может отозваться подставной сервер и собрать пароли
+    if ($found -and $url -and $found -ne $url) {
+        $ans = [System.Windows.Forms.MessageBox]::Show("Сервер учёта по прежнему адресу ($url) не отвечает.`n`nВ сети найден сервер по другому адресу: $found`n`nПодключаться к нему? Если вы не меняли компьютер-сервер и сеть — ответьте «Нет» и спросите администратора.", "Учёт Mobiline West", "YesNo", "Warning")
+        if ($ans -ne "Yes") { $found = $null }
+    }
     if ($found -and (Test-Server $found)) { $url = $found; Set-Url $url }
     else {
         $msg = if ($Change) { "Адрес сервера учёта:" } else { "Сервер учёта не отвечает ($url).`n`nПроверьте, что компьютер-сервер включён и подключён к той же сети, или введите его адрес (например 192.168.1.10):" }
@@ -90,6 +95,9 @@ function Try-Secure($base) {
         if (Test-Server $s) { return $s }
         $tmp = Join-Path $env:TEMP "uchet-mobiline-ca.crt"
         Invoke-WebRequest ($base.TrimEnd("/") + "/ca.crt") -OutFile $tmp -UseBasicParsing -TimeoutSec 5
+        $thumb = (New-Object Security.Cryptography.X509Certificates.X509Certificate2 $tmp).Thumbprint
+        $ans = [System.Windows.Forms.MessageBox]::Show("Для защищённого входа нужно один раз установить сертификат сервера учёта.`n`nОтпечаток: $thumb`n`nСверьте его с отпечатком в файле «Адрес программы учёта» на компьютере-сервере. Совпадает?", "Учёт Mobiline West", "YesNo", "Question")
+        if ($ans -ne "Yes") { Set-Ini "secure" "0"; Remove-Item $tmp -ErrorAction SilentlyContinue; return $null }
         Import-Certificate -FilePath $tmp -CertStoreLocation Cert:\CurrentUser\Root | Out-Null   # Windows спросит подтверждение
         Remove-Item $tmp -ErrorAction SilentlyContinue
         if (Test-Server $s) { return $s }

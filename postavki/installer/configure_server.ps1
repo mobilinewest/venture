@@ -64,13 +64,32 @@ function Find-Python {
             $extra = @($c | Select-Object -Skip 1)
             $p = & $c[0] @extra -c "import sys;print(sys.executable) if sys.version_info>=(3,10) else None" 2>$null
             if ($p) { $p = "$p".Trim() }
-            if ($p -and (Test-Path $p) -and ($p -notmatch "WindowsApps")) { return $p }
+            if ($p -and (Test-Path $p) -and ($p -notmatch "WindowsApps") -and ($p -notlike "$env:SystemDrive\Users\*")) { return $p }
         }
         $cand = Get-ChildItem "C:\Program Files\Python3*\python.exe", "C:\Python3*\python.exe" -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match "Python3(1[0-9])" } | Sort-Object FullName -Descending | Select-Object -First 1
         if ($cand) { return $cand.FullName }
         return $null
     } finally { $ErrorActionPreference = $old }
+}
+
+# Папка сервера: базу, ключи и программу могут менять только SYSTEM и администраторы.
+# Только для установки установщиком (не для запуска .bat из произвольной папки) и не для корня диска.
+function Protect-ServerFolder {
+    $reg = (Get-ItemProperty "HKLM:\Software\MobilineUchet\Server" -ErrorAction SilentlyContinue).Dir
+    if (-not $reg -or $reg.TrimEnd("\") -ne $Dir -or $Dir.Length -le 3) {
+        Say "ВНИМАНИЕ: сервер запущен не из установленной папки — права доступа к ней не менялись. Для защиты базы установите сервер установщиком."; return
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $Dir "Прайсы"), (Join-Path $Dir "Копии") | Out-Null
+    $ok = $true
+    function Acl($path, $rules) { & icacls.exe $path @rules | Out-Null; if ($LASTEXITCODE -ne 0) { Set-Variable ok $false -Scope 1 } }
+    Acl $Dir @("/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F")
+    # рабочему столу на самом сервере нужны запуск программы и значок; прайсы кладут обычные пользователи
+    Acl (Join-Path $Dir "tools") @("/grant:r", "*S-1-5-32-545:(OI)(CI)RX")
+    Acl (Join-Path $Dir "uchet.ico") @("/grant:r", "*S-1-5-32-545:RX")
+    Acl (Join-Path $Dir "Прайсы") @("/grant:r", "*S-1-5-32-545:(OI)(CI)M")
+    if ($ok) { Say "Доступ к базе и файлам сервера оставлен только администраторам." }
+    else { Say "ВНИМАНИЕ: права на папку $Dir настроены не полностью — проверьте, что обычные пользователи не могут её менять." }
 }
 
 try {
@@ -117,6 +136,9 @@ try {
     }
     $ErrorActionPreference = "Stop"
 
+    Say "== Защита папки сервера"
+    try { Protect-ServerFolder } catch { Say "ВНИМАНИЕ: права на папку не изменены: $($_.Exception.Message)" }
+
     # --- 3. Брандмауэр ---
     Say "== Брандмауэр: порт $Port (программа) и 8091 (автопоиск)"
     Get-NetFirewallRule -DisplayName "Mobiline Uchet*" -ErrorAction SilentlyContinue | Remove-NetFirewallRule
@@ -161,6 +183,10 @@ try {
     $lines += "Телефоны (iPhone) и вход по Face ID / Windows Hello — защищённый адрес:"
     $lines += "   https://uchet.local:8443"
     $lines += "   (один раз установите сертификат: http://<адрес сервера>:$Port/ca.crt — подробно в программе: Настройки → Сеть → «Телефон и Face ID»)"
+    $caFile = Join-Path $Dir "certs\ca.crt"
+    if (Test-Path $caFile) {
+        try { $lines += "   Отпечаток сертификата (сверьте, когда Windows спросит о доверии): $((New-Object Security.Cryptography.X509Certificates.X509Certificate2 $caFile).Thumbprint)" } catch {}
+    }
     $lines += "   http://$($env:COMPUTERNAME.ToLower()):$Port"
     $lines += ""
     $lines += "Чтобы адрес не менялся, закрепите IP этого компьютера в роутере (DHCP reservation)."
