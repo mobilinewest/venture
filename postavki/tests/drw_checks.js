@@ -51,10 +51,9 @@ const { chromium } = require('playwright');
     const p = SE.plan.floors[1].pts; return [cut, p.length, p.length && Math.abs(p[0].x - want.x) <= 2 && Math.abs(p[0].y - want.y) <= 2];
   });
   eq('дубль из перекрытия — одна точка на месте', ai, [0, 1, true]);
-  // повторное чтение проекта: точки переезжают на новые строки
-  eq('после перечитывания точки на месте', await page.evaluate(() => { const was = SE.spec.items.map(i => i.iid); SE.spec.items.forEach(i => i.ai = 1); const before = smCounts(SE);
-    smApplySpec({ items: [{ name: 'Камера', qty: 2, kind: 'camera', sys: 'cctv' }, { name: 'Извещатель', qty: 1, kind: 'detector', sys: 'ops' }] }, before); smSave(); render();
-    return [SE.spec.items.every(i => !was.includes(i.iid) || i.kind === 'cable'), drwLost(), drwLabels().size]; }), [true, 0, 3]);
+  // повторное чтение проекта: строки не заменяются, точки остаются на месте
+  eq('после перечитывания точки на месте', await page.evaluate(() => { SE.spec.items.forEach(i => i.ai = 1);
+    smApplySpec({ items: [{ name: 'Камера', qty: 2, kind: 'camera', sys: 'cctv' }, { name: 'Извещатель', qty: 1, kind: 'detector', sys: 'ops' }] }); smSave(); render(); return [drwLost(), drwLabels().size]; }), [0, 3]);
   eq('розетка на 2 порта — две линии, извещатель — шлейф', await page.evaluate(() => { const i = SE.spec.items.find(x => x.kind === 'camera'); i.kind = 'outlet'; i.ports = 2; const f = SE.plan.floors[1]; f.hub = { x: 10, y: 10 }; f.hubKind = 'riser'; f.riser = 4;
     const C = drwCables(); const r = [C.filter(c => c.cable === 'utp').length, C.some(c => c.loop)]; i.kind = 'camera'; delete i.ports; const d = SE.spec.items.find(x => x.kind === 'detector'); f.pts.push({ id: 'dd', iid: d.iid, x: 50, y: 50 }); r.push(drwCables().filter(c => c.loop && !c.len).length); f.pts.pop(); f.hub = null; return r; }), [4, true, 2]);
   const pr = context.waitForEvent('page'); await page.evaluate(() => drwPrint('*')); const doc = await pr; await doc.waitForLoadState();

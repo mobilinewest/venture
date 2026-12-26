@@ -69,6 +69,29 @@ class App(unittest.TestCase):
         """Под каждой ролью открываются все экраны; урезанные данные не теряются при сохранении."""
         self.node_check("roles_checks.js")
 
+    def test_big_pdf_is_read_in_parts(self):
+        """Большой проект режется по страницам и ничего не теряется."""
+        try:
+            from pypdf import PdfReader, PdfWriter
+        except ImportError:
+            self.skipTest("нет pypdf")
+        import base64
+        import io
+        sys.path.insert(0, str(HERE.parent))
+        import server
+        def pdf(n):
+            w = PdfWriter()
+            for _ in range(n):
+                w.add_blank_page(200, 200)
+            b = io.BytesIO()
+            w.write(b)
+            return base64.b64encode(b.getvalue()).decode()
+        self.assertEqual(server.pdf_split({"data": pdf(12)})[1]["parts"], [])
+        code, res = server.pdf_split({"data": pdf(21)})
+        self.assertEqual(code, 200, res)
+        self.assertEqual([(p["from"], p["to"]) for p in res["parts"]], [(1, 8), (9, 16), (17, 21)])
+        self.assertEqual(sum(len(PdfReader(io.BytesIO(base64.b64decode(p["data"]))).pages) for p in res["parts"]), 21)
+
     def test_floor_drawing(self):
         """Чертёж по этажам: страницы PDF (в т.ч. повёрнутая), точки, магистраль, трассы, печать, помощник."""
         try:

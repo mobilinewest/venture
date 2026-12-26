@@ -980,6 +980,32 @@ def ai_status(store):
             "enabled": cfg.get("enabled", True) is not False, "model": cfg.get("model") or AI_MODEL}
 
 
+def pdf_split(body):
+    """Большой PDF — частями по страницам: помощник читает каждую часть внимательно и ничего не пропускает."""
+    try:
+        from pypdf import PdfReader, PdfWriter
+    except ImportError:
+        return 501, {"error": "На сервере нет модуля pypdf — переустановите сервер или выполните: pip install pypdf"}
+    try:
+        raw = base64.b64decode(str(body.get("data") or ""), validate=True)
+        rd = PdfReader(io.BytesIO(raw))
+        if rd.is_encrypted:
+            rd.decrypt("")
+        total, step, parts = len(rd.pages), 8, []
+        if total <= 12:
+            return 200, {"total": total, "parts": []}           # читается целиком
+        for a in range(0, min(total, 240), step):
+            w = PdfWriter()
+            for n in range(a, min(a + step, total)):
+                w.add_page(rd.pages[n])
+            buf = io.BytesIO()
+            w.write(buf)
+            parts.append({"from": a + 1, "to": min(a + step, total), "data": base64.b64encode(buf.getvalue()).decode()})
+    except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
+        return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+    return 200, {"total": total, "parts": parts}
+
+
 def pdf_text(body):
     """Текст PDF по страницам с сохранением колонок (pypdf, без интернета). Сканы без текстового слоя дадут пустые страницы."""
     try:
@@ -2276,6 +2302,8 @@ def make_handler(store):
                 if "kp:edit" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
                 return self.send(*pdf_pages(body))
+            if path == "/api/pdfsplit":
+                return self.send(*pdf_split(body))
             if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
                 return self.send(*pdf_text(body))
             if path in ("/api/tg/link", "/api/passkey/reg/begin") and store.session_age(self.token()) > 900:

@@ -16,6 +16,7 @@ const url = process.argv[2];
     smNew(); SE.id = 'ex'; SE.number = 'СМ-9'; SE.customerId = c.id; SE.object = 'o'; SE.spec.items = [{ name: 'Камера IP', qty: 2, unit: 'шт', kind: 'camera', sec: 's' }];
     SE.questions = [{ id: 'q1', text: 't', ref: 'ii1', options: [{ label: 'l', qty: 2 }] }, { id: 'q2', text: 't2', done: 1, answer: 'a' }]; SE.notes = ['n']; SE.spec.items[0].iid = 'ii1';
     SE.plan = { floors: [{ id: 'f1', name: 'n', w: 100, h: 100, src: '', hub: { x: 1, y: 1 }, trunk: [[2, 1]], cov: [{ x: 1, y: 1, w: 9, h: 9 }], scale: 1, pts: [{ id: 'p1', iid: 'ii1', x: 5, y: 5 }] }] };
+    SE.reread = { again: true, changed: [{ iid: 'ii1', name: 'n', was: 1, now: 2 }], missing: ['ii1'], added: 1 }; SE.unmerged = [{ name: 'n', qty: 1, unit: 'шт', kind: 'other', sys: 'cctv', source: 's' }]; SE.specPrev = '{}';
     SE.rows = [{ sec: 'work', name: 'Монтаж камеры', unit: 'шт', qty: 1, price: 2, code: 'c1', note: 'n' }, { sec: 'mat', name: 'Кабель', unit: 'м', qty: 3, price: 4 }];
     SE.acts = [{ n: 1, date: d, period: 'p', q: { 0: 1 }, note: 'n' }]; if (!S.estimates.some(e => e.id === 'ex')) S.estimates.push(SE);
     S.contracts.push({ id: 'kx', number: '1', date: d, supplierId: sp.id, subject: 's', amount: 5, note: 'n', status: 'active', fileName: 'f.pdf', file: 'data:application/pdf;base64,JVBERi0=', fileExt: '.pdf' });
