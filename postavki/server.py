@@ -106,10 +106,20 @@ NUMBER_KEYS = {"qty", "price", "amount", "rate", "vatRate", "priceCash", "priceB
 IMAGE_KEYS = {"logo", "stamp", "sign"}
 
 
+CODE_DICTS = {"normUser", "resUser", "resPrices"}
+BAD_SHIFR = re.compile(r"""[<>"'`\\]""")
+
+
 def bad_field(coll, value, key="", depth=0, in_plan=False):
     """Имя первого поля с недопустимым содержимым или None."""
     if depth > 12:
         return key or "?"
+    if depth == 1 and coll == "settings" and key in CODE_DICTS and isinstance(value, dict):
+        # шифры норм и ресурсов попадают в код кнопок: и ключи словаря, и шифры внутри нормы
+        codes = list(value) + [r[0] for n in value.values() if isinstance(n, list) and len(n) > 2 and isinstance(n[2], list)
+                               for r in n[2] if isinstance(r, list) and r]
+        if any(BAD_SHIFR.search(str(c)) for c in codes):
+            return key
     if isinstance(value, dict):
         for k, v in value.items():
             r = bad_field(coll, v, str(k), depth + 1, in_plan or k == "plan")
@@ -344,6 +354,11 @@ class Store:
     # листы чертежей лежат отдельно от смет, чтобы каждое сохранение не пересылало картинки
     def plan_add(self, est, data):
         with self.lock:
+            if not self._get("estimates", est):
+                return ""
+            one = self.db.execute("SELECT COALESCE(SUM(LENGTH(data)),0) FROM plan_img WHERE est=?", (est,)).fetchone()[0]
+            if one + len(data) > PLAN_PER_EST:
+                return None
             used = self.db.execute("SELECT COALESCE(SUM(LENGTH(data)),0) FROM plan_img").fetchone()[0]
             if used + len(data) > PLAN_QUOTA:
                 return None
@@ -980,7 +995,16 @@ def ai_status(store):
             "enabled": cfg.get("enabled", True) is not False, "model": cfg.get("model") or AI_MODEL}
 
 
+SPLIT_LOCK = threading.Lock()
+SPLIT_MAX = 90_000_000                     # все части вместе: страницы с общими картинками копируются в каждую часть
+
+
 def pdf_split(body):
+    with SPLIT_LOCK:
+        return _pdf_split(body)
+
+
+def _pdf_split(body):
     """Большой PDF — частями по страницам: помощник читает каждую часть внимательно и ничего не пропускает."""
     try:
         from pypdf import PdfReader, PdfWriter
@@ -991,7 +1015,7 @@ def pdf_split(body):
         rd = PdfReader(io.BytesIO(raw))
         if rd.is_encrypted:
             rd.decrypt("")
-        total, step, parts = len(rd.pages), 8, []
+        total, step, parts, size = len(rd.pages), 8, [], 0
         if total <= 12:
             return 200, {"total": total, "parts": []}           # читается целиком
         for a in range(0, min(total, 240), step):
@@ -1000,6 +1024,9 @@ def pdf_split(body):
                 w.add_page(rd.pages[n])
             buf = io.BytesIO()
             w.write(buf)
+            size += buf.tell()
+            if size > SPLIT_MAX:
+                return 200, {"total": total, "parts": []}       # слишком тяжёлый: читается целиком
             parts.append({"from": a + 1, "to": min(a + step, total), "data": base64.b64encode(buf.getvalue()).decode()})
     except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
         return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
@@ -1186,7 +1213,7 @@ AI_DAILY = 400
 AI_DAY = {}
 
 
-PLAN_MAX, PLAN_QUOTA = 8_000_000, 2_000_000_000
+PLAN_MAX, PLAN_QUOTA, PLAN_PER_EST = 8_000_000, 2_000_000_000, 300_000_000
 
 
 def plan_upload(store, body):
@@ -1197,6 +1224,8 @@ def plan_upload(store, body):
     if not data.startswith(b"\xff\xd8") or len(data) > PLAN_MAX:
         return 400, {"error": "Нужна картинка JPEG не больше 8 МБ"}
     pid = store.plan_add(str(body.get("est") or "")[:64], data)
+    if pid == "":
+        return 400, {"error": "Смета ещё не сохранена на сервере — подождите несколько секунд и повторите"}
     return (200, {"id": pid}) if pid else (400, {"error": "Место для чертежей на сервере закончилось"})
 
 
@@ -1247,6 +1276,12 @@ def ai_request_error(body):
     if len(str(body.get("system") or "")) > 100_000 or len(json.dumps(tools)) > 100_000:
         return "Слишком большой запрос к помощнику"
     return None
+
+
+def deep_request(body):
+    """Долгое чтение проекта (большой ответ, повышенное усердие) включается именем инструмента."""
+    tools = body.get("tools")
+    return isinstance(tools, list) and any(isinstance(t, dict) and t.get("name") in ("spec", "layout") for t in tools)
 
 
 def ai_call(store, user, body, ping=None):
@@ -2276,6 +2311,8 @@ def make_handler(store):
             if path == "/api/ai":
                 if "ai:use" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Помощник недоступен для вашей роли"})
+                if deep_request(body) and "kp:edit" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Чтение проектов доступно тем, кто ведёт сметы"})
                 started = [0.0]
                 def ping():
                     if time.time() - started[0] < 5:
@@ -2303,6 +2340,8 @@ def make_handler(store):
                     return self.send(403, {"error": "Нет прав"})
                 return self.send(*pdf_pages(body))
             if path == "/api/pdfsplit":
+                if "kp:edit" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
                 return self.send(*pdf_split(body))
             if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
                 return self.send(*pdf_text(body))

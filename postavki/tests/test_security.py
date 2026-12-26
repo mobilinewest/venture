@@ -127,11 +127,27 @@ class Injection(Base):
         jpg = base64.b64encode(b"\xff\xd8\xff\xd9").decode()
         self.assertEqual(self.api("api/roles", {"roles": {**self.store.roles(), "pricer": {"name": "Ценовик", "perms": ["set:prices"]}}})[0], 200)
         worker = self.user("pricer")
+        self.assertEqual(self.api("api/planimg", {"est": "e1", "data": jpg})[0], 400, "сметы ещё нет")
+        self.put("estimates", {"id": "e1", "number": "1", "date": "2027-01-01", "spec": {}})
         self.assertEqual(self.api("api/planimg", {"est": "e1", "data": jpg}, worker)[0], 403)
         code, res = self.api("api/planimg", {"est": "e1", "data": jpg})[:2]
         self.assertEqual(code, 200, res)
         self.assertEqual(self.api("api/planimg/" + res["id"], None, worker)[0], 403)
         self.assertEqual(self.api("api/planimg", {"est": "e1", "data": base64.b64encode(b"<svg>").decode()})[0], 400)
+
+    def test_project_reading_needs_estimate_rights(self):
+        keeper = self.user("storekeeper")
+        self.assertEqual(self.api("api/pdfsplit", {"data": ""}, keeper)[0], 403)
+        self.assertEqual(self.api("api/ai", {"messages": [{"role": "user", "content": "x"}], "tools": [{"name": "spec"}]}, keeper)[0], 403)
+
+    def test_norm_codes_cannot_carry_markup(self):
+        bad = '"><img src=x onerror=alert(1)>'
+        for st in ({"normUser": {bad: ["n", "u", []]}}, {"normUser": {"1": ["n", "u", [[bad, 1]]]}},
+                   {"resUser": {bad: ["n", "u", "T"]}}, {"resPrices": {bad: 1}}):
+            res = self.api("api/sync", {"puts": [{"coll": "settings", "obj": {"id": "main", **st}}], "dels": []})[1]
+            self.assertIn("недопустимые символы", str(res.get("rejected")), st)
+        ok = {"id": "main", "normUser": {"Ц1009-1-2": ['Шкаф 19"', "шт", [["С101", 1]]]}}
+        self.assertFalse(self.api("api/sync", {"puts": [{"coll": "settings", "obj": ok}], "dels": []})[1].get("rejected"))
 
     def test_svg_is_never_opened_inline(self):
         worker = self.user("employee")
