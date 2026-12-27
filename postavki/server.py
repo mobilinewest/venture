@@ -996,16 +996,10 @@ def ai_status(store):
             "enabled": cfg.get("enabled", True) is not False, "model": cfg.get("model") or AI_MODEL}
 
 
-SPLIT_LOCK = threading.Lock()
 SPLIT_MAX = 90_000_000                     # все части вместе: страницы с общими картинками копируются в каждую часть
 
 
 def pdf_split(body):
-    with SPLIT_LOCK:
-        return _pdf_split(body)
-
-
-def _pdf_split(body):
     """Большой PDF — частями по страницам: помощник читает каждую часть внимательно и ничего не пропускает."""
     try:
         from pypdf import PdfReader, PdfWriter
@@ -1034,6 +1028,9 @@ def _pdf_split(body):
     return 200, {"total": total, "parts": parts}
 
 
+PDF_TEXT_MAX = 8_000_000                     # знаков на весь файл
+
+
 def pdf_text(body):
     """Текст PDF по страницам с сохранением колонок (pypdf, без интернета). Сканы без текстового слоя дадут пустые страницы."""
     try:
@@ -1050,13 +1047,14 @@ def pdf_text(body):
         rd = PdfReader(io.BytesIO(raw))
         if rd.is_encrypted:
             rd.decrypt("")
-        pages = []
+        pages, total = [], 0
         for pg in rd.pages[:300]:
             try:
                 t = pg.extract_text(extraction_mode="layout") or ""
             except Exception:
                 t = pg.extract_text() or ""
-            pages.append(t[:200000])
+            pages.append(t[:max(0, min(200_000, PDF_TEXT_MAX - total))])
+            total += len(pages[-1])
         return 200, {"pages": pages}
     except Exception as e:
         return 400, {"error": "PDF не прочитан: " + str(e)[:200]}
@@ -1230,9 +1228,6 @@ def plan_upload(store, body):
     return (200, {"id": pid}) if pid else (400, {"error": "Место для чертежей на сервере закончилось"})
 
 
-PDFIUM_LOCK = threading.Lock()          # PDFium не потокобезопасен
-
-
 def pdf_pages(body):
     """Страницы PDF картинками — подложка для чертежа по смете. pages не заданы: миниатюры и подписи всех страниц."""
     try:
@@ -1247,62 +1242,133 @@ def pdf_pages(body):
     if not 0 < len(data) <= 36_000_000:
         return 400, {"error": "PDF пустой или больше 36 МБ"}
     out = []
-    with PDFIUM_LOCK:
-        try:
-            doc = pdfium.PdfDocument(data)
-            total = len(doc)
-            for n in want or range(1, min(total, 60) + 1):
-                if not 1 <= n <= total:
-                    continue
-                page = doc[n - 1]
-                w, h = page.get_size()                              # с учётом поворота страницы
-                side = 4600 if want else 260
-                img = page.render(scale=side / max(w, h, 1), grayscale=not want).to_pil()   # листы — в цвете проекта
-                buf = io.BytesIO()
-                img.convert("RGB" if want else "L").save(buf, "JPEG", quality=60 if want else 55)
-                text = "" if want else page.get_textpage().get_text_bounded()[:600]
-                out.append({"page": n, "w": img.width, "h": img.height, "text": text,
-                            "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
-            doc.close()
-        except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
-            return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+    try:
+        doc = pdfium.PdfDocument(data)
+        total = len(doc)
+        for n in want or range(1, min(total, 60) + 1):
+            if not 1 <= n <= total:
+                continue
+            page = doc[n - 1]
+            w, h = page.get_size()                              # с учётом поворота страницы
+            side = 4600 if want else 260
+            img = page.render(scale=side / max(w, h, 1), grayscale=not want).to_pil()   # листы — в цвете проекта
+            buf = io.BytesIO()
+            img.convert("RGB" if want else "L").save(buf, "JPEG", quality=60 if want else 55)
+            text = "" if want else page.get_textpage().get_text_bounded()[:600]
+            out.append({"page": n, "w": img.width, "h": img.height, "text": text,
+                        "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+        doc.close()
+    except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
+        return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
     return 200, {"total": total, "pages": out}
 
 
-EXACT_LOCK = threading.Lock()
-EXACT_SECONDS = 90
-
-
-def pdf_exact_read(body):
-    """Точное чтение проекта без ИИ (pdf_exact.py). Разбор идёт отдельным процессом: испорченный или огромный PDF
-    не подвесит и не уронит сервер — через EXACT_SECONDS процесс просто завершается."""
+def pdf_exact_run(body):
+    """Точное чтение проекта без ИИ (pdf_exact.py)."""
+    try:
+        import pdf_exact
+    except ImportError:
+        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
     try:
         data = base64.b64decode(str(body.get("data") or ""), validate=True)
-        only = sorted({int(n) for n in (body.get("pages") or [])[:300]})
+        only = {int(n) for n in (body.get("pages") or [])[:pdf_exact.MAX_PAGES]}
     except (ValueError, TypeError, OverflowError):
         return 400, {"error": "Файл передан неверно"}
     if not 0 < len(data) <= 36_000_000:
         return 400, {"error": "PDF пустой или больше 36 МБ"}
-    if not EXACT_LOCK.acquire(timeout=EXACT_SECONDS):
-        return 503, {"error": "Сервер ещё читает предыдущий проект — повторите через минуту"}
     try:
-        r = subprocess.run([sys.executable, str(Path(__file__).with_name("pdf_exact.py")), ",".join(map(str, only))],
-                           input=data, capture_output=True, timeout=EXACT_SECONDS,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return 200, pdf_exact.read(data, only or None)
+    except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
+        return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+
+
+# ---------- Разбор PDF — только отдельным процессом ----------
+# Испорченный или огромный файл не должен подвесить или уронить сервер, за которым работают все сотрудники:
+# у каждого разбора свой процесс с пределом времени и памяти, одновременно — не больше двух.
+PDF_JOBS = {"text": (pdf_text, 120), "norms": (pdf_norms, 240), "pages": (pdf_pages, 240), "split": (pdf_split, 180),
+            "exact": (pdf_exact_run, 90)}                 # вид: (функция, секунд не больше)
+PDF_SLOTS = threading.BoundedSemaphore(2)
+PDF_QUEUE = threading.BoundedSemaphore(6)                  # два читаются и не больше четырёх ждут: тела запросов лежат в памяти
+PDF_MEMORY = 1_500_000_000
+PDF_BROKEN = "PDF не открывается: файл повреждён, защищён или слишком велик"
+
+
+def limit_memory(limit):
+    """Предел памяти для этого процесса: выше него разбор падает один, не забирая память компьютера."""
+    if os.name != "nt":
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_int64), ("b", ctypes.c_int64), ("flags", wintypes.DWORD), ("c", ctypes.c_size_t),
+                    ("d", ctypes.c_size_t), ("e", wintypes.DWORD), ("f", ctypes.c_size_t), ("g", wintypes.DWORD), ("h", wintypes.DWORD)]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6), ("process", ctypes.c_size_t), ("job", ctypes.c_size_t),
+                    ("peak_process", ctypes.c_size_t), ("peak_job", ctypes.c_size_t)]
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype, k.CreateJobObjectW.argtypes = wintypes.HANDLE, [ctypes.c_void_p, wintypes.LPCWSTR]
+    k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    info = Extended()
+    info.basic.flags, info.process = 0x100, limit          # JOB_OBJECT_LIMIT_PROCESS_MEMORY
+    job = k.CreateJobObjectW(None, None)
+    return bool(job and k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+                and k.AssignProcessToJobObject(job, k.GetCurrentProcess()))
+
+
+def pdf_job(kind, body):
+    """Выполнить разбор PDF в дочернем процессе и вернуть (код ответа, ответ)."""
+    seconds = PDF_JOBS[kind][1]
+    busy = 503, {"error": "Сервер ещё читает предыдущие файлы — повторите через минуту"}
+    if not PDF_QUEUE.acquire(blocking=False):
+        return busy
+    try:
+        if not PDF_SLOTS.acquire(timeout=seconds):
+            return busy
+        try:
+            return _pdf_process(kind, body, seconds)
+        finally:
+            PDF_SLOTS.release()
+    finally:
+        PDF_QUEUE.release()
+
+
+def _pdf_process(kind, body, seconds):
+    try:
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--pdf-job", kind],
+                           input=json.dumps(body).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           timeout=seconds, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
-        return 400, {"error": "PDF слишком сложный для точной сверки — разделите его на части"}
+        return 400, {"error": "PDF читается слишком долго — разделите его на части"}
     except OSError as e:
         return 500, {"error": f"Не удалось запустить чтение PDF: {e}"}
-    finally:
-        EXACT_LOCK.release()
-    if r.returncode == 3:
-        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
     try:
         if r.returncode:
             raise ValueError
-        return 200, json.loads(r.stdout)
-    except ValueError:
-        return 400, {"error": "PDF не открывается: файл повреждён, защищён или слишком велик"}
+        code, res = json.loads(r.stdout)
+        return int(code), res
+    except (ValueError, TypeError):
+        return 400, {"error": PDF_BROKEN}
+
+
+def pdf_job_child(kind):
+    """Дочерний процесс: запрос на входе, ответ на выходе."""
+    try:
+        limit_memory(PDF_MEMORY)
+    except (OSError, ValueError):
+        pass                                               # без предела памяти разбор всё равно отделён от сервера
+    out, sys.stdout = sys.stdout.buffer, sys.stderr        # посторонний вывод библиотек не должен попасть в ответ
+    try:
+        code, res = PDF_JOBS[kind][0](json.loads(sys.stdin.buffer.read()))
+        data = json.dumps([code, res], ensure_ascii=False, allow_nan=False).encode("utf-8", "replace")   # без одиночных суррогатов
+    except MemoryError:
+        data = json.dumps([400, {"error": PDF_BROKEN}]).encode()
+    out.write(data)
 
 
 def ai_request_error(body):
@@ -2363,8 +2429,10 @@ def make_handler(store):
                     return self.send(code, res)
                 self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))   # статус уже 200, ошибка — в поле error
                 return None
-            if path == "/api/pdfnorms":                   # официальный сборник ШНК в PDF → нормы
-                return self.send(*pdf_norms(body))
+            if path in ("/api/pdfnorms", "/api/pdfpages", "/api/pdfexact", "/api/pdfsplit", "/api/pdftext"):
+                if "kp:edit" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
+                return self.send(*pdf_job(path[len("/api/pdf"):], body))
             if path in ("/api/planimg", "/api/planimg/del"):
                 if "kp:edit" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
@@ -2372,20 +2440,6 @@ def make_handler(store):
                     return self.send(*plan_upload(store, body))
                 store.plan_del(str(body.get("id") or ""))
                 return self.send(200, {"ok": True})
-            if path == "/api/pdfpages":
-                if "kp:edit" not in store.perms(me["role"]):
-                    return self.send(403, {"error": "Нет прав"})
-                return self.send(*pdf_pages(body))
-            if path == "/api/pdfexact":
-                if "kp:edit" not in store.perms(me["role"]):
-                    return self.send(403, {"error": "Нет прав"})
-                return self.send(*pdf_exact_read(body))
-            if path == "/api/pdfsplit":
-                if "kp:edit" not in store.perms(me["role"]):
-                    return self.send(403, {"error": "Нет прав"})
-                return self.send(*pdf_split(body))
-            if path == "/api/pdftext":                    # текстовый слой PDF (спецификации, ведомости) — без ИИ
-                return self.send(*pdf_text(body))
             if path in ("/api/tg/link", "/api/passkey/reg/begin") and store.session_age(self.token()) > 900:
                 return self.send(403, {"error": "Для безопасности выйдите из программы, войдите паролем и повторите"})
             if path == "/api/tg/link":
@@ -2733,4 +2787,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--pdf-job"]:
+        pdf_job_child(sys.argv[2])
+    else:
+        main()

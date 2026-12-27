@@ -152,13 +152,14 @@ class App(unittest.TestCase):
             self.assertEqual(sorted((x["floor"], x["k"], x["qty"]) for x in scheme["diagram"]),
                              [(1, "ВН", 3), (1, "КМ", 2), (1, "КМ", 4), (1, "КТ", 1)])
             import server
-            code, res = server.pdf_exact_read({"data": base64.b64encode(pathlib.Path(pdf).read_bytes()).decode(), "pages": [2]})
+            pdf_exact_read = lambda b: server.pdf_job("exact", b)
+            code, res = pdf_exact_read({"data": base64.b64encode(pathlib.Path(pdf).read_bytes()).decode(), "pages": [2]})
             self.assertEqual((code, [x["n"] for x in res["pages"]]), (200, [2]), res)
             marks = {m["t"]: m for m in res["pages"][0]["labels"]}
             dot = marks["BIAD2"]                # точка переехала с подписи (300;500) на значок (318;522)
             self.assertTrue(abs(dot["x"] - 322.5) < 3 and abs(dot["y"] - 526.5) < 3 and not dot.get("a"), dot)
-            self.assertEqual(server.pdf_exact_read({"data": base64.b64encode(b"not a pdf").decode()})[0], 400)
-            self.assertEqual(server.pdf_exact_read({"data": "eA==", "pages": [1e999]})[0], 400)
+            self.assertEqual(pdf_exact_read({"data": base64.b64encode(b"not a pdf").decode()})[0], 400)
+            self.assertEqual(pdf_exact_read({"data": "eA==", "pages": [1e999]})[0], 400)
             with self.assertRaises(urllib.error.HTTPError) as e:
                 self.call("api/pdfexact", {"data": "eA=="})
             self.assertEqual(e.exception.code, 401)

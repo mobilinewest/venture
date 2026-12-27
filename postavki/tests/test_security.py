@@ -2,10 +2,12 @@
 
 Сервер поднимается на 127.0.0.1 с временной базой, без интернета и фоновых задач.
 """
+import base64
 import http.client
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import tempfile
 import threading
@@ -140,6 +142,45 @@ class Injection(Base):
         self.assertEqual(self.api("api/pdfsplit", {"data": ""}, keeper)[0], 403)
         self.assertEqual(self.api("api/pdfexact", {"data": ""}, keeper)[0], 403)
         self.assertEqual(self.api("api/ai", {"messages": [{"role": "user", "content": "x"}], "tools": [{"name": "spec"}]}, keeper)[0], 403)
+
+    def test_every_pdf_route_needs_estimate_rights(self):
+        keeper = self.user("storekeeper")
+        for path in ("pdftext", "pdfnorms", "pdfpages", "pdfexact", "pdfsplit"):
+            self.assertEqual(self.api("api/" + path, {"data": ""}, keeper)[0], 403, path)
+
+    def test_broken_or_endless_pdf_leaves_the_server_working(self):
+        junk = base64.b64encode(b"%PDF-1.7 junk").decode()
+        for path in ("pdftext", "pdfnorms", "pdfpages", "pdfexact", "pdfsplit"):
+            code, res = self.api("api/" + path, {"data": junk})
+            self.assertEqual((code, bool(res.get("error"))), (400, True), (path, res))
+        saved = server.PDF_JOBS["text"]
+        server.PDF_JOBS["text"] = (saved[0], 0.001)                 # разбор не уложился в срок
+        try:
+            code, res = self.api("api/pdftext", {"data": junk})
+        finally:
+            server.PDF_JOBS["text"] = saved
+        self.assertEqual(code, 400)
+        self.assertIn("слишком долго", res["error"])
+        self.assertEqual(self.api("api/me")[0], 200)
+
+    def test_pdf_queue_is_short(self):
+        taken = 0
+        while server.PDF_QUEUE.acquire(blocking=False):
+            taken += 1
+        try:
+            self.assertEqual(self.api("api/pdftext", {"data": ""})[0], 503)
+        finally:
+            for _ in range(taken):
+                server.PDF_QUEUE.release()
+        self.assertEqual(self.api("api/pdftext", {"data": ""})[0], 400)
+
+    def test_pdf_reading_has_a_memory_limit(self):
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import server\n"
+                "assert server.limit_memory(600_000_000)\n"
+                "try:\n    bytearray(900_000_000); print('allocated')\nexcept MemoryError:\n    print('stopped')")
+        folder = str(pathlib.Path(server.__file__).parent)
+        r = subprocess.run([sys.executable, "-c", code, folder], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.strip(), "stopped", r.stderr)
 
     def test_norm_codes_cannot_carry_markup(self):
         bad = '"><img src=x onerror=alert(1)>'

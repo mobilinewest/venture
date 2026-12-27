@@ -4,18 +4,11 @@
 Страницы без текста (сканы) перечисляются отдельно, чтобы их никто не считал прочитанными.
 Координаты — в точках видимого листа: начало слева сверху, поворот страницы учтён.
 """
-import json
 import re
-import sys
 import time
 
-try:
-    import pypdfium2 as pdfium
-    import pypdfium2.raw as raw
-except ImportError:
-    if __name__ != "__main__":
-        raise
-    sys.exit(3)
+import pypdfium2 as pdfium
+import pypdfium2.raw as raw
 
 MAX_PAGES = 300
 MAX_OBJECTS = 400_000          # на странице: больше — линии и цвета не разбираются
@@ -507,14 +500,3 @@ def read(data, only=None):
                 "part": max(parts, key=parts.get) if parts else ""}
     finally:
         doc.close()
-
-
-def _main():
-    """Запуск сервером: PDF на входе, JSON на выходе; аргумент — номера страниц через запятую."""
-    only = {int(n) for n in (sys.argv[1] if len(sys.argv) > 1 else "").split(",") if n}
-    result = read(sys.stdin.buffer.read(), only or None)
-    sys.stdout.buffer.write(json.dumps(result, allow_nan=False).encode("utf-8", "replace"))
-
-
-if __name__ == "__main__":
-    _main()

@@ -49,6 +49,17 @@ Check (@($r.pages[2].diagram).Count -eq 4) "структурная схема п
 $p = Post "api/pdfpages" @{ data = $data; pages = @(2) }
 Check ($p.pages[0].src.StartsWith("data:image/jpeg")) "лист плана превращается в картинку"
 
+$t = Post "api/pdftext" @{ data = $data }
+Check (@($t.pages).Count -eq 3) "текст PDF читается (pypdf)"
+$py = (Get-ScheduledTask -TaskName MobilineUchet).Actions[0].Execute.Trim('"')
+$py = Join-Path (Split-Path $py) "python.exe"
+if (-not (Test-Path $py)) { $py = (Get-ChildItem $dir -Recurse -Filter python.exe | Select-Object -First 1).FullName }
+$probe = Join-Path $env:TEMP "mem_probe.py"
+Set-Content $probe -Encoding ASCII -Value @('import sys', 'sys.path.insert(0, sys.argv[1])', 'import server', 'assert server.limit_memory(600000000)',
+    'try:', '    bytearray(900000000); print("allocated")', 'except MemoryError:', '    print("stopped")')
+$out = & $py $probe $dir
+Check ("$out".Trim().EndsWith("stopped")) "разбор PDF ограничен по памяти ($out)"
+
 Step "Перезапуск"
 Stop-ScheduledTask -TaskName MobilineUchet
 Check (Wait-Ping $false) "сервер остановился"
