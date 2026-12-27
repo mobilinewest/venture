@@ -315,6 +315,7 @@ const Store = {
     wait.puts.forEach(({coll,obj})=>{ if(coll==='settings'){ if(skip.has('settings/main')) return; for(const k in obj) if(k!=='id'&&JSON.stringify(obj[k])!==JSON.stringify(old[k])){ S.settings[k]=obj[k]; left++; } return; }
       if(skip.has(coll+'/'+obj.id)) return; const i=S[coll].findIndex(x=>x.id===obj.id); if(i>=0) S[coll][i]=obj; else S[coll].push(obj); if(SE&&coll==='estimates'&&SE.id===obj.id) SE=obj; left++; });
     wait.dels.forEach(({coll,id})=>{ if(skip.has(coll+'/'+id)) return; S[coll]=S[coll].filter(x=>x.id!==id); left++; });
+    if(SE) SE=S.estimates.find(x=>x.id===SE.id)||null;
     if($('#dlg').open) closeDlg(); render(); if(left) setTimeout(()=>this.save(),0); },
   snap(o=S){ const m={}; COLLS.forEach(c=>{ m[c]=new Map((o[c]||[]).map(x=>[x.id,JSON.stringify(x)])); }); m.settings=JSON.stringify(o.settings); return m; },
   async save(){
@@ -3982,25 +3983,33 @@ function smUnitPrice(r,pack){ if(!(pack>1)) return catPrice(r); const c=catCost(
 let smLinkMap=null;
 function smCatItem(l){ const K=KAT(); if(!K||!l) return null; if(!smLinkMap||smLinkMap.K!==K){ const m=new Map(); K.items.forEach((r,i)=>{ const k=r[0]+'\u0001'+r[2]; if(!m.has(k)) m.set(k,i); }); smLinkMap={K,m}; }
   let i=smLinkMap.m.get(l.sup+'\u0001'+l.title); if(i===undefined) i=catByName(l.title); return i>=0&&i!==undefined?K.items[i]:null; }
-const smLinkNote = (l,pre) => (pre||'прайс')+': '+l.title+(l.pack>1?` (÷${l.pack} в упаковке)`:'')+(l.sup?' · '+l.sup:'');
+const smLinkNote = (l,pre) => (pre||(l.approx?'похожая модель, проверьте':'прайс'))+': '+l.title+(l.pack>1?` (÷${l.pack} в упаковке)`:'')+(l.sup?' · '+l.sup:'');
 /* подбор позиции прайса по названию: точное совпадение или уверенно узнанная модель */
 function smCatGuess(name){ const K=KAT(), n=String(name||'').trim().toLowerCase(); if(!K||!n) return null;
   const it=S.items.find(i=>i.name.toLowerCase()===n);
   let i=catByName(it?.catName||name); if(i>=0&&catPrice(K.items[i])) return {i, exact:true};
-  if(smGuessK!==K){ smGuessK=K; smGuess=new Map(); }
-  if(smGuess.has(n)) i=smGuess.get(n); else { i=-1;
-    const ws=n.replace(/ё/g,'е').split(/[^a-zа-я0-9-]+/).filter(w=>w.length>=3), model=ws.filter(w=>/\d/.test(w)&&/[a-z]/.test(w)&&!/^(rj-?\d+|cat-?\d+[a-z]?|utp-?\d*[a-z]?|ftp-?\d*|sftp-?\d*|\d+x\d+.*|ip\d+|poe\d*|\d+[a-z]{1,3})$/.test(w));
+  if(smGuessK!==K){ smGuessK=K; smGuess=new Map(); smModels=null; }
+  let g=smGuess.get(n); if(g===undefined){ g=null;
+    const ws=smTokens(n), model=ws.filter(w=>/\d/.test(w)&&/[a-z]/.test(w)&&!/^(rj-?\d+|cat-?\d+[a-z]?|utp-?\d*[a-z]?|ftp-?\d*|sftp-?\d*|\d+x\d+.*|ip\d+|poe\d*|\d+[a-z]{1,3})$/.test(w));
     /* без модели в названии цену не подбираем: «розетка двойная» в прайсе может оказаться чем угодно */
-    const key=model.slice().sort((x,y)=>y.length-x.length)[0];
-    if(key&&key.length>=5){ const idx=catIndex(); let bs=0; K.items.forEach((r,j)=>{ const x=idx[j]; if(!x.includes(key)||(r[3]==null&&r[4]==null)) return; let sc=0; ws.forEach(w=>{ if(x.includes(w)) sc+=model.includes(w)?3:1; }); if(sc>bs){ bs=sc; i=j; } }); }
-    smGuess.set(n,i); }
-  return i>=0&&catPrice(K.items[i])?{i, exact:false}:null; }
-let smGuess=new Map(), smGuessK=null;
+    const key=model.slice().sort((x,y)=>y.length-x.length)[0], want=smSquash(key||'');
+    if(want.length>=5){ const idx=catIndex();
+      if(!smModels){ smModels=K.items.map(r=>smTokens(r[2]).map(smSquash)); }
+      const best=list=>{ let bs=-1, i=-1; list.forEach(j=>{ let sc=0; ws.forEach(w=>{ if(idx[j].includes(w)) sc+=model.includes(w)?3:1; }); if(sc>bs){ bs=sc; i=j; } }); return i; };
+      const has=j=>K.items[j][3]!=null||K.items[j][4]!=null, all=K.items.map((r,j)=>j).filter(has);
+      let i=best(all.filter(j=>smModels[j].includes(want)));
+      if(i>=0) g={i, approx:false}; else if((i=best(all.filter(j=>smSquash(idx[j]).includes(want))))>=0) g={i, approx:true}; }
+    smGuess.set(n,g); }
+  return g&&catPrice(K.items[g.i])?{i:g.i, exact:false, approx:g.approx}:null; }
+/* слова названия: «/», «+», «-» внутри модели сохраняются */
+const smTokens = t => String(t).toLowerCase().replace(/ё/g,'е').split(/[^a-zа-я0-9\-\/+.]+/).map(w=>w.replace(/^[\-\/+.]+|[\-\/+.]+$/g,'')).filter(w=>w.length>=3);
+const smSquash = w => w.replace(/[\s\-+.()]/g,'');
+let smGuess=new Map(), smGuessK=null, smModels=null;
 const smNameKey = name => 'n:'+String(name||'').trim().toLowerCase().slice(0,160);
 function smFromCat(name,unit){ const own=S.settings.smLinks?.[smNameKey(name)], x=own&&smCatItem(own); if(x) return {p:smUnitPrice(x,own.pack), src:smLinkNote(own), cat:{...own}};
-  const g=smCatGuess(name); if(!g) return null; const r=KAT().items[g.i], pack=smPack(r[2],unit), l={sup:r[0],title:r[2],pack:pack||1};
+  const g=smCatGuess(name); if(!g) return null; const r=KAT().items[g.i], pack=smPack(r[2],unit), l={sup:r[0],title:r[2],pack:pack||1,...(g.approx?{approx:1}:{})};
   if(pack===null) return {p:0, src:'в прайсе цена за упаковку — нажмите 🔍 и укажите, сколько в ней метров', cat:null};
-  return {p:smUnitPrice(r,pack), src:smLinkNote(l, g.exact?'каталог':'каталог (похожее)'), cat:l}; }
+  return {p:smUnitPrice(r,pack), src:smLinkNote(l, g.exact?'каталог':g.approx?'похожая модель, проверьте':'каталог'), cat:l}; }
 /* цена оборудования: со своим курсом — из прайса по формуле; иначе сначала справочник товаров */
 function smPriceFor(name,unit){ return smWithFx(()=>{ const n=String(name||'').trim().toLowerCase(); if(!n) return {p:0};
   const c=smFromCat(name,unit), usd=c&&c.cat&&catFromUsd(smCatItem(c.cat));
@@ -4013,12 +4022,13 @@ const smUsdPrice = usd => smWithFx(()=>{ const r=[0,0,'',usd,null]; return catDi
 function smRowPrice(r){ if(r.usd) return {p:smUsdPrice(num(r.usd)), src:`${fq(r.usd)} $ по курсу сметы`};
   if(r.cat){ const x=smCatItem(r.cat); if(x) return {p:smWithFx(()=>smUnitPrice(x,r.cat.pack)), src:smLinkNote(r.cat)}; return null; }
   if(r.manual||r.note==='из проекта'||r.note==='цена введена вручную'||(r.src==='manual'&&num(r.price))) return null;
-  const old=/^(?:каталог[^:]*|прайс): (.+?)(?: \(÷(\d+) в упаковке\))?(?: · .*)?$/.exec(r.note||'');
-  if(old){ const x=smCatItem({sup:'',title:old[1]}); if(x){ const pack=+old[2]||smPack(x[2],r.unit)||0; if(pack){ r.cat={sup:x[0],title:x[2],pack}; return smRowPrice(r); } } }
+  const old=/^(?:каталог[^:]*|прайс|похожая модель, проверьте): (.+?)(?: \(÷(\d+) в упаковке\))?(?: · .*)?$/.exec(r.note||'');
+  if(old&&/похожее|похожая/.test(r.note)){ const g=smCatGuess(r.name); if(g&&!g.approx){ const x=smPriceFor(r.name,r.unit); if(x.p&&x.cat){ r.cat=x.cat; return x; } } }
+  if(old){ const x=smCatItem({sup:'',title:old[1]}); if(x){ const pack=+old[2]||smPack(x[2],r.unit)||0; if(pack){ r.cat={sup:x[0],title:x[2],pack,...(/похожее|похожая/.test(r.note)?{approx:1}:{})}; return smRowPrice(r); } } }
   if(r.sec==='mat'){ const l=S.settings.smLinks?.[r.key]; if(l&&smCatItem(l)){ r.cat={...l}; return smRowPrice(r); } if(r.key!=='eq') return null; }
   const x=smPriceFor(r.name,r.unit); if(!x.p) return null; if(x.cat) r.cat=x.cat; return x; }
 /* строки, цена которых взята не из прайса (и не из долларов) */
-const smOffList = e => e.rows.filter(r=>(r.sec==='eq'&&e.params.eqInclude||r.sec==='mat')&&!r.cat&&!r.usd);
+const smOffList = e => e.rows.filter(r=>(r.sec==='eq'&&e.params.eqInclude||r.sec==='mat')&&(!r.cat||r.cat.approx)&&!r.usd);
 /* пересчитать цены всех строк оборудования и материалов, не трогая количество и цены, введённые вручную */
 function smReprice(){ let n=0; SE.rows.forEach(r=>{ if(r.sec!=='eq'&&r.sec!=='mat') return; const x=smRowPrice(r); if(!x||!x.p) return; if(num(r.price)!==x.p){ r.price=x.p; n++; } r.note=x.src; }); return n; }
 function smRepriceNow(){ const n=smReprice(), off=smOffList(SE).length; smSave(); render(); toast(`Цены обновлены: ${n}${off?`. Не из прайса осталось строк: ${off} — они отмечены`:''}`); }
@@ -4522,7 +4532,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
         <td><div style="display:flex;gap:4px"><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${s==='work'?`<button class="sm" title="Норма ШНК: чел.-ч, маш.-ч" onclick="normPick(${i})">${r.norm?'ШНК ✓':'ШНК'}</button>${r.norm?`<button class="sm" title="Ресурсы позиции и коэффициенты" onclick="SMABC.open[${i}]=!SMABC.open[${i}];render()">${SMABC.open[i]?'▾':'▸'} ресурсы</button>`:''}`:''}</div>${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
         <td><input class="num" value="${esc(r.qty)}" onchange="SE.rows[${i}].qty=num(this.value);smSave();render()"></td><td style="white-space:nowrap"><input class="num" style="width:${s!=='work'?'100px':'100%'}" value="${esc(r.price)}" title="Можно ввести цену в долларах: 50$" onchange="smPrice(${i},this.value)">${s!=='work'?`<button class="sm" title="Взять цену из прайса" onclick="smPick(${i})">🔍</button>`:''}</td><td class="n">${fmt(num(r.qty)*num(r.price),0)}</td>
         <td><button class="sm del" onclick="SE.rows.splice(${i},1);SMABC.open={};smSave();render()">✕</button></td></tr>${r.norm&&SMABC.open[i]?smAbcRes(r,i):''}`).join('')+`<tr><td></td><td colspan="4" class="mut">Итого: ${t.toLowerCase()}</td><td class="n"><b>${fmt(sum,0)}</b></td><td></td></tr>`; };
-    h+=`<h2>3. Смета</h2><div class="card">${(()=>{ const o=smOffList(e); return o.length?`<div class="warnbox">Не из прайса: <b>${o.length}</b> строк (выделены цветом) — по формуле они не пересчитываются. У строки нажмите 🔍, чтобы взять цену из прайса, или впишите цену в долларах: <b>50$</b>. ${ro?'':'<button class="sm" onclick="smRepriceNow()">Подобрать из прайсов и пересчитать</button>'}</div>`:ro?'':'<p class="hint">Все цены оборудования и материалов связаны с прайсом. <button class="sm" onclick="smRepriceNow()">Обновить цены из прайсов</button></p>'; })()}<div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th>Ед.</th><th style="width:100px">Кол-во</th><th style="width:130px">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
+    h+=`<h2>3. Смета</h2><div class="card">${(()=>{ const o=smOffList(e); return o.length?`<div class="warnbox">Не из прайса или модель другая: <b>${o.length}</b> строк (выделены цветом) — проверьте цену. У строки нажмите 🔍, чтобы взять цену из прайса, или впишите цену в долларах: <b>50$</b>. ${ro?'':'<button class="sm" onclick="smRepriceNow()">Подобрать из прайсов и пересчитать</button>'}</div>`:ro?'':'<p class="hint">Все цены оборудования и материалов связаны с прайсом. <button class="sm" onclick="smRepriceNow()">Обновить цены из прайсов</button></p>'; })()}<div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th>Ед.</th><th style="width:100px">Кол-во</th><th style="width:130px">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
       ${(()=>{ const SY=smSysList(e); if(SY.length<2) return sec('eq','Оборудование')+sec('mat','Материалы')+sec('work','Монтажные и пусконаладочные работы');
         return SY.map((sy,k)=>{ const tot=e.rows.filter(r=>(r.sys||'common')===sy&&(r.sec!=='eq'||P.eqInclude)).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
           return `<tr class="grp"><td colspan="7" style="background:#e8eefc"><b>Раздел ${k+1}. ${esc(smSecName(sy))}</b> <span class="mut">— ${fmt(tot,0)}</span></td></tr>`+sec('eq','Оборудование',sy)+sec('mat','Материалы',sy)+sec('work','Работы',sy); }).join(''); })()}</tbody></table></div>
@@ -4991,9 +5001,10 @@ function drwPickPages(list){ const out=[]; list.forEach(c=>{ const W=c.x.w||1, H
     const dup=c.x.floor&&out.some(o=>o.f.name!==c.f.name&&o.x.floor===c.x.floor&&at.length&&at.filter(a=>o.at.some(b=>a.k===b.k&&Math.abs(a.x-b.x)<0.02&&Math.abs(a.y-b.y)<0.02)).length>at.length*0.9);
     if(!dup) out.push({...c,at}); });
   return out.sort((a,b)=>(a.x.floor||99)-(b.x.floor||99)||a.order-b.order); }
+const drwIsScheme = x => { const c={}, l=x.labels.filter(a=>a.t!==''&&a.t!=null); l.forEach(a=>c[a.k+a.t]=(c[a.k+a.t]||0)+1); return l.length>5&&l.filter(a=>c[a.k+a.t]>2).length>l.length/2; };
 function drwSheets(e){ const found=[]; let order=0;
   if(Store.mode!=='server') return found;
-  for(const f of SMEX.filter(x=>x.est===e.id)) (f.ex.pages||[]).forEach(x=>{ if(!x.diagram.length&&x.labels.length) found.push({f,x,order:order++}); });
+  for(const f of SMEX.filter(x=>x.est===e.id)) (f.ex.pages||[]).forEach(x=>{ if(!x.diagram.length&&x.labels.length&&!drwIsScheme(x)) found.push({f,x,order:order++}); });
   return drwPickPages(found); }
 /* лист, на котором ещё ничего не делали */
 const drwEmpty = f => !f.pts.length&&!f.hub&&!(f.trunk||[]).length&&!(f.cov||[]).length;

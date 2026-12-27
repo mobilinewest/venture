@@ -67,13 +67,14 @@ const balances = page => page.evaluate(() => JSON.stringify(Object.entries(stock
   const lock = () => page.evaluate(() => { lastAct = 0; S.settings.lockMin = 1; });
   await lock(); await page.waitForSelector('#auth #au_pw', { timeout: 45000 });
   await page.evaluate(() => { S.customers[0].phone = 'после блокировки'; });
-  await admin.evaluate(async () => { S.customers[1].phone = 'коллега изменил'; await save(); });
+  // порядок записей у двух вкладок может различаться — сверяем по id
+  const colleague = await admin.evaluate(async () => { S.customers[1].phone = 'коллега изменил'; await save(); return S.customers[1].id; });
   await page.waitForTimeout(1500);
   await page.fill('#au_pw', PW); await page.click('#au_btn');
   await page.waitForFunction(() => document.querySelector('#auth').style.display === 'none');
   await page.waitForTimeout(1500);
   if (await admin.evaluate(async () => (await (await fetch('api/all')).json()).data.customers.every(c => c.phone !== 'после блокировки'))) fail('после разблокировки изменения потерялись');
-  if (await page.evaluate(() => S.customers[1].phone) !== 'коллега изменил') fail('после разблокировки не пришло изменение коллеги');
+  if (await page.evaluate(id => S.customers.find(c => c.id === id)?.phone, colleague) !== 'коллега изменил') fail('после разблокировки не пришло изменение коллеги');
   // отказ сервера по содержимому не выбрасывает введённое
   const kept = await page.evaluate(async () => { S.customers[0].lots = [{ date: '<b>', lot: 'x' }]; S.customers[0].note = 'не потерять'; const ok = await save(); return [ok, S.customers[0].note]; });
   if (kept[0] !== false || kept[1] !== 'не потерять') fail('отказ по содержимому потерял изменения: ' + kept);

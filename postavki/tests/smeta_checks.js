@@ -76,6 +76,14 @@ const { chromium } = require('playwright');
   eq('пустое удаление не гоняет опрос', await page.evaluate(async () => { const r = await (await fetch('api/changes?since=0')).json(), t = performance.now(); await fetch('api/changes?wait=2&since=' + r.rev); return performance.now() - t > 1500; }), true);
   await page.evaluate(async id => { SE = S.estimates.find(e => e.id === id); SE.object = 'ошибка 500'; smSave(); await Store.busy; }, id);
 
+  // после перечитывания правки открытой сметы по-прежнему сохраняются
+  await page.evaluate(async id => { SE = S.estimates.find(e => e.id === id); await Store.reload(); SE.object = 'после перечитывания'; smSave(); await Store.busy; }, id);
+  eq('открытая смета не отвязалась', (await server()).find(e => e.id === id).object, 'после перечитывания');
+  // модель берётся целиком; похожая — отмечается
+  eq('модели коммутаторов', await page.evaluate(() => ['POE SWITCH DS-3E0526P-E/M', 'POE SWITCH DS-3E0518P-E/M', 'Камера DS-2CD2463G2-I'].map(n => { const g = smCatGuess(n); return [KAT().items[g.i][2].split(/[ (]/)[0], g.approx]; })), [['DS-3E0526P-E/M', false], ['DS-3E0518P-E/M', false], ['DS-2CD2463G2-I', false]]);
+  eq('неполная модель отмечена как похожая', await page.evaluate(() => smCatGuess('Коммутатор DS-3E0526P').approx), true);
+  eq('схема проекта не считается планом', await page.evaluate(() => { const l = []; for (let f = 0; f < 5; f++) for (let t = 1; t <= 9; t++) l.push({ k: 'BIAD', t: String(t) }); return [drwIsScheme({ labels: l }), drwIsScheme({ labels: l.slice(0, 9) })]; }), [true, false]);
+
   // 2. цены из прайса по формуле
   const out = await page.evaluate(async id => {
     const bad = [], eq = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(what + ': ' + JSON.stringify(got) + ' вместо ' + JSON.stringify(want)); };
