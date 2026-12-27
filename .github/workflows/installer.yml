@@ -49,6 +49,7 @@ jobs:
           if [ -d ../prev ]; then
             # у прежних выпусков вопросы установщика не имели ответа «по умолчанию» и тихая установка бы зависла
             sed -i '/\/SD/!s/ IDNO \(nosleep\|keepdata\)/ \/SD IDNO IDNO \1/' ../prev/postavki/installer/server.nsi
+            mkdir -p ../prev/postavki/installer/build/node && echo '{}' > ../prev/postavki/installer/build/node/package.json
             (cd ../prev/postavki/installer && VERSION="$(ver ../..)" ./build.sh)
             mkdir out/old && cp ../prev/postavki/installer/dist/MobilineUchet-Server-Setup.exe out/old/
           fi
