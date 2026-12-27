@@ -203,7 +203,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2027.01.20', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.21', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -3985,7 +3985,7 @@ async function smRead(){
       if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ smNow(`Читаю таблицы и подписи: ${f.name}…`);
         try{ const ex=await pdfExact(b64of(await f.arrayBuffer())), E=smExactRead(ex,f.name); if(pdfUnread(ex)) errs.push(f.name+': '+pdfUnread(ex)); if(E.items.length||E.cables.length||E.conduits.length||E.marks.length||Object.keys(E.diag).length||E.scans.length) exact.push(E); }catch(er){ errs.push(f.name+': точная сверка не прошла — '+er.message); }
         const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(exact.some(E=>E.file===f.name&&(E.items.length||E.cables.length||Object.keys(E.diag).length))){} else if(!smAIok()) pdfs.push(pr); else texts.push({f:f.name,rows:pr}); } }
-      if(smAIok()&&!(t?.rows&&isVed(t.rows))) parts.push(...await smParts(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
+      if(smAIok()&&!(t?.rows&&isVed(t.rows))) parts.push(...await smParts(f,errs)); }catch(er){ errs.push(f.name+': '+er.message); } }
   let read=null; try{ if(smAIok()&&parts.length) read=await smReadParts(parts,errs); }catch(er){ errs.push(er.message); }
   // пока шло чтение, могли открыть другую смету — результат идёт в ту, для которой читали
   const open=SE, target=S.estimates.find(x=>x.id===est); SMBUSY=false; SMNOW='';
@@ -4102,9 +4102,11 @@ function smFromTables(tables){ let n=0;
   return n; }
 /* файл → части для помощника: большой PDF режется по страницам, чтобы ничего не пропустить */
 let SMNOW='';
-async function smParts(f){
-  if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ const j=await pdfApi('pdfsplit',{data:b64of(await f.arrayBuffer())}).catch(()=>({}));
-    if(j.parts?.length) return j.parts.map(p=>({file:f.name,label:`${f.name}, стр. ${p.from}–${p.to}`,blocks:[{type:'document',source:{type:'base64',media_type:'application/pdf',data:p.data},title:`${f.name} стр. ${p.from}-${p.to}`}]})); }
+async function smParts(f,errs=[]){
+  if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ let j={}; try{ j=await pdfApi('pdfsplit',{data:b64of(await f.arrayBuffer())}); }catch(e){ if(f.size>20e6) throw e; }   // небольшой файл помощник прочтёт целиком
+    if(j.unread?.length) errs.push(`${f.name}: помощнику не переданы слишком тяжёлые страницы ${j.unread.slice(0,12).join(', ')}${j.unread.length>12?'…':''} — проверьте их сами`);
+    if(j.parts?.length) return j.parts.map(p=>({file:f.name,label:`${f.name}, стр. ${p.from}–${p.to}`,blocks:[{type:'document',source:{type:'base64',media_type:'application/pdf',data:p.data},title:`${f.name} стр. ${p.from}-${p.to}`}]}));
+    if(j.unread?.length) return []; }
   return [{file:f.name,label:f.name,blocks:await fileBlocks(f)}]; }
 const smKey = i => String(i.name||'').toLowerCase().replace(/ё/g,'е').replace(/[^a-zа-я0-9]+/g,' ').trim();
 /* один и тот же кабель или труба под чуть разными названиями: тип, раздел и цифры в названии */

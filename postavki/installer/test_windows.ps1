@@ -66,6 +66,7 @@ $sc.checks | ForEach-Object { Write-Output ("    {0} {1} — {2}" -f $(if ($_.ok
 Check (@($sc.checks | Where-Object { -not $_.ok }).Count -eq 0) "самопроверка без замечаний"
 
 Step "Вредные и очень большие PDF на этой Windows"
+$env:UCHET_URL = $base; $env:UCHET_PASSWORD = $login.password      # атакуется установленный сервер
 & $py (Join-Path $PSScriptRoot "..\tests\test_pdf_hostile.py")
 Check ($LASTEXITCODE -eq 0) "на каждый вредный файл есть ответ, большой читается по частям"
 [void](Invoke-WebRequest "$base/api/ping" -UseBasicParsing); Check $true "сервер после этого отвечает"

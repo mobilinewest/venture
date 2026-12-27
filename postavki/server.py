@@ -999,30 +999,40 @@ def ai_status(store):
             "enabled": cfg.get("enabled", True) is not False, "model": cfg.get("model") or AI_MODEL}
 
 
-SPLIT_MAX = 90_000_000                     # все части вместе: страницы с общими картинками копируются в каждую часть
+AI_PART_MAX = 20_000_000                   # одна часть для помощника (тот же предел, что в программе)
+SPLIT_MAX = 160_000_000                    # все части вместе: страницы с общими картинками копируются в каждую часть
 
 
 def pdf_split(path, args):
-    """Большой PDF — частями по страницам: помощник читает каждую часть внимательно и ничего не пропускает."""
+    """Большой PDF — частями: помощник читает каждую часть внимательно и ничего не пропускает.
+    Часть — не больше 8 страниц и не больше AI_PART_MAX байт (столько помощник принимает за раз)."""
     from pypdf import PdfWriter
-    try:
-        rd = _pypdf(path)
-        total, step, parts, size = len(rd.pages), 8, [], 0
-        if total <= 12:
-            return 200, {"total": total, "parts": []}           # читается целиком
-        for a in range(0, total, step):
-            w = PdfWriter()
-            for n in range(a, min(a + step, total)):
-                w.add_page(rd.pages[n])
-            buf = io.BytesIO()
-            w.write(buf)
-            size += buf.tell()
-            if size > SPLIT_MAX:
-                return 200, {"total": total, "parts": []}       # слишком тяжёлый: читается целиком
-            parts.append({"from": a + 1, "to": min(a + step, total), "data": base64.b64encode(buf.getvalue()).decode()})
-    except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
-        return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
-    return 200, {"total": total, "parts": parts}
+    rd = _pypdf(path)
+    total, whole_fits = len(rd.pages), os.path.getsize(path) <= AI_PART_MAX
+    if total <= 12 and whole_fits:
+        return 200, {"total": total, "parts": [], "unread": []}           # читается целиком
+    queue, parts, toobig, size = [(a, min(a + 8, total)) for a in range(0, total, 8)], [], [], 0
+    while queue:
+        a, b = queue.pop(0)
+        w = PdfWriter()
+        for n in range(a, b):
+            w.add_page(rd.pages[n])
+        buf = io.BytesIO()
+        w.write(buf)
+        if buf.tell() > AI_PART_MAX:
+            if b - a == 1:
+                toobig.append(b)                                          # одна страница сама не помещается
+            else:
+                queue[:0] = [(a, (a + b) // 2), ((a + b) // 2, b)]
+            continue
+        size += buf.tell()
+        if size > SPLIT_MAX:
+            if whole_fits:
+                return 200, {"total": total, "parts": [], "unread": []}   # части тяжелее самого файла — читается целиком
+            toobig += range(a + 1, total + 1)
+            break
+        parts.append({"from": a + 1, "to": b, "data": base64.b64encode(buf.getvalue()).decode()})
+    return 200, {"total": total, "parts": parts, "unread": toobig[:200]}
 
 
 PDF_MAX = 100_000_000                       # наибольший PDF, байт
@@ -1416,7 +1426,7 @@ def _pdf_work(kind, path, body):
     wanted = sorted({n for n in asked if 1 <= n <= total})
     thumbs = kind == "pages" and not asked
     if kind == "pages":
-        wanted = list(range(1, min(total, 200) + 1)) if thumbs else wanted[:12]
+        wanted = list(range(1, min(total, PDF_PAGE_MAX) + 1)) if thumbs else wanted[:12]
     elif not asked:
         wanted = list(range(1, min(total, PDF_PAGE_MAX) + 1))
     part_kind = "text" if kind == "norms" else kind

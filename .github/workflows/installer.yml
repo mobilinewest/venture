@@ -70,7 +70,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-11-arm]      # Windows Server и настоящая Windows 11 (на процессоре ARM)
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5

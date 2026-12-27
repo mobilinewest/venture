@@ -5,13 +5,18 @@
 """
 import base64
 import glob
+import json
 import os
 import pathlib
 import sys
 import tempfile
+import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 import zlib
+from http.server import ThreadingHTTPServer
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -118,10 +123,99 @@ class Hostile(unittest.TestCase):
         finally:
             server._pdf_process = real
 
+    def test_thumbnails_cover_every_page(self):
+        code, res = self.job("pages", server.sample_pdf([TEXT] * 230))
+        self.assertEqual((code, [p["page"] for p in res["pages"]], res["unread"]), (200, list(range(1, 231)), []))
+
+    def test_heavy_file_is_split_for_the_assistant_by_size(self):
+        filler = "% " + "x" * 9_000_000 + "\n"
+        code, res = self.job("split", server.sample_pdf([filler + TEXT] * 5))
+        self.assertEqual((code, res["unread"]), (200, []), str(res)[:200])
+        self.assertEqual([n for p in res["parts"] for n in range(p["from"], p["to"] + 1)], [1, 2, 3, 4, 5])
+        self.assertTrue(all(len(base64.b64decode(p["data"])) <= server.AI_PART_MAX for p in res["parts"]))
+        code, res = self.job("split", server.sample_pdf([TEXT, "% " + "x" * 25_000_000 + "\n" + TEXT]))
+        self.assertEqual((code, res["unread"], [p["from"] for p in res["parts"]]), (200, [2], [1]))
+
     def test_file_over_the_old_limit_is_accepted(self):
         data = server.sample_pdf([TEXT], extra=["<< /Length 45000000 >>\nstream\n" + "0" * 45_000_000 + "\nendstream"])
         code, res = self.job("text", data)
         self.assertEqual((code, "Line 5" in res["pages"][0]), (200, True), str(res)[:200])
+
+
+class OverHttp(unittest.TestCase):
+    """Те же файлы — через адреса сервера, и всё это время сервер должен отвечать другим.
+
+    UCHET_URL и UCHET_PASSWORD направляют проверку на уже установленный сервер (так делает проверка на Windows);
+    без них поднимается временный.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.url, password, cls.srv = os.environ.get("UCHET_URL"), os.environ.get("UCHET_PASSWORD"), None
+        cls.saved = server.PDF_PART_SECONDS, server.PDF_TOTAL_SECONDS
+        if not cls.url:
+            cls.tmp = tempfile.TemporaryDirectory()
+            server.log = lambda *a: None
+            server.PDF_PART_SECONDS, server.PDF_TOTAL_SECONDS = 20, 45
+            handler = server.make_handler(server.Store(str(pathlib.Path(cls.tmp.name) / "test.sqlite")))
+            handler.log_message = lambda *a: None
+            cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            cls.srv.daemon_threads = True
+            threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+            cls.url, password = f"http://127.0.0.1:{cls.srv.server_port}", "secret-password-1"
+            cls.post("api/setup", {"login": "admin", "password": password, "name": "Тест"}, "")
+        cls.cookie = cls.post("api/login", {"login": "admin", "password": password}, "")[2]
+
+    @classmethod
+    def tearDownClass(cls):
+        server.PDF_PART_SECONDS, server.PDF_TOTAL_SECONDS = cls.saved
+        if cls.srv:
+            cls.srv.shutdown()
+            cls.srv.server_close()
+            cls.tmp.cleanup()
+
+    @classmethod
+    def post(cls, path, body, cookie):
+        req = urllib.request.Request(f"{cls.url}/{path}", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "Cookie": cookie})
+        try:
+            r = urllib.request.urlopen(req, timeout=900)
+        except urllib.error.HTTPError as e:
+            r = e
+        with r:
+            return r.status, json.loads(r.read()), (r.headers.get("Set-Cookie") or "").split(";")[0]
+
+    def test_server_answers_others_while_reading_hostile_files(self):
+        slowest, stop, failures = [0.0], threading.Event(), []
+
+        def ping():
+            while not stop.is_set():
+                start = time.monotonic()
+                try:
+                    urllib.request.urlopen(f"{self.url}/api/ping", timeout=30).close()
+                except OSError as e:
+                    failures.append(str(e))
+                slowest[0] = max(slowest[0], time.monotonic() - start)
+                stop.wait(0.3)
+        watcher = threading.Thread(target=ping, daemon=True)
+        watcher.start()
+        try:
+            for name, data in hostile():
+                body = {"data": base64.b64encode(data).decode()}
+                for kind in ROUTES:
+                    with self.subTest(name=name, route=kind):
+                        code, res, _ = self.post("api/pdf" + kind, body, self.cookie)
+                        self.assertIn(code, (200, 400), res)
+        finally:
+            stop.set()
+            watcher.join(40)
+        self.assertEqual(failures, [])
+        self.assertLess(slowest[0], 10)
+        code, res, _ = self.post("api/pdftext", {"data": base64.b64encode(server.sample_pdf([TEXT])).decode()}, self.cookie)
+        self.assertEqual((code, "Line 5 test 100" in res["pages"][0]), (200, True), res)
+        if sys.platform == "linux" and self.srv:
+            import resource
+            self.assertLess(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, 1_500_000)      # КБ: память сервера
 
 
 if __name__ == "__main__":
