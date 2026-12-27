@@ -169,6 +169,10 @@ class App(unittest.TestCase):
         """Ответ помощника: без потерь и повторов, вопросы решаются в смете."""
         self.node_check("reading_checks.js")
 
+    def test_estimate_saving_prices_vat_folders(self):
+        """Смета: обрыв связи, цены из прайса по формуле, НДС «в том числе», папки заказчиков."""
+        self.node_check("smeta_checks.js")
+
     def test_prices_from_dollars(self):
         """Свой курс, надбавка за безнал и наценка."""
         self.node_check("price_checks.js")

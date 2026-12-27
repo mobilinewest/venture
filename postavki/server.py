@@ -90,7 +90,7 @@ SET_FIELDS = {
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
     "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "priceChannels", "priceTgAuto", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
-    "set:prices": {"catRate", "catRateOwn", "catBankPct", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "smCoef", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
+    "set:prices": {"catRate", "catRateOwn", "catBankPct", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "smCoef", "smLinks", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
 SESSION_TTL = 14 * 24 * 3600
@@ -382,6 +382,14 @@ class Store:
             self.db.commit()
 
     def sync(self, puts, dels, role="admin"):
+        try:
+            return self._sync(puts, dels, role)
+        except Exception:
+            with self.lock:
+                self.db.rollback()                 # не оставляем половину изменений
+            raise
+
+    def _sync(self, puts, dels, role):
         fixes, rejected = [], []
         perms = self.perms(role) if role != "admin" else None
         with self.lock:
@@ -2694,7 +2702,12 @@ def make_handler(store):
             if not me:
                 return self.send(401, {"error": "auth"})
             if path == "/api/sync":
-                return self.send(200, store.sync(body.get("puts") or [], body.get("dels") or [], me["role"]))
+                try:
+                    res = store.sync(body.get("puts") or [], body.get("dels") or [], me["role"])
+                except Exception as e:  # noqa: BLE001 — без ответа программа показывала бы «нет связи»
+                    log("Ошибка сохранения:", type(e).__name__, str(e)[:300])
+                    return self.send(500, {"error": "Сервер не смог сохранить"})
+                return self.send(200, res)
             if path == "/api/ai":
                 if "ai:use" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Помощник недоступен для вашей роли"})
