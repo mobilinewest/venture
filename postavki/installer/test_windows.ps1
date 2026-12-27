@@ -44,7 +44,7 @@ Step "Чтение PDF на Windows (pypdfium2)"
 $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $Pdf)))
 $r = Post "api/pdfexact" @{ data = $data }
 Check (@($r.pages[0].rows).Count -eq 4) "таблица спецификации прочитана"
-Check (@($r.pages[1].labels).Count -eq 7) "подписи на плане прочитаны"
+Check (@($r.pages[1].labels).Count -eq 9) "подписи на плане прочитаны"
 Check (@($r.pages[2].diagram).Count -eq 4) "структурная схема прочитана"
 $p = Post "api/pdfpages" @{ data = $data; pages = @(2) }
 Check ($p.pages[0].src.StartsWith("data:image/jpeg")) "лист плана превращается в картинку"
