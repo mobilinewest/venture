@@ -35,7 +35,7 @@ if ($Old) { [void](Post "api/login" $login); Check $true "после обнов�
 else { [void](Post "api/setup" (@{ name = "Проверка" } + $login)) }
 foreach ($f in "server.py", "pdf_exact.py", "netsec.py", "tg_prices.py", "Vzaimoraschety.html", "baza.sqlite") { Check (Test-Path "$dir\$f") "есть $f" }
 $html = (Invoke-WebRequest "$base/" -UseBasicParsing -WebSession $web).Content
-Check ($html.Contains("APP_VER='$Version'")) "программа отдаётся новой версии $Version"
+Check ($html -match ('APP_VER=.' + [regex]::Escape($Version) + '.')) "программа отдаётся новой версии $Version"
 $task = Get-ScheduledTask -TaskName MobilineUchet
 Check ($task.State -eq "Running" -and $task.Principal.UserId -eq "SYSTEM") "задача автозапуска работает от SYSTEM"
 Check (@(Get-NetFirewallRule -DisplayName "Mobiline Uchet*").Count -ge 4) "правила брандмауэра созданы"

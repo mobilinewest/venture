@@ -4,15 +4,25 @@
 Страницы без текста (сканы) перечисляются отдельно, чтобы их никто не считал прочитанными.
 Координаты — в точках видимого листа: начало слева сверху, поворот страницы учтён.
 """
+import json
 import re
+import sys
 import time
 
-import pypdfium2 as pdfium
-import pypdfium2.raw as raw
+try:
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+except ImportError:
+    if __name__ != "__main__":
+        raise
+    sys.exit(3)
 
 MAX_PAGES = 300
 MAX_OBJECTS = 400_000          # на странице: больше — линии и цвета не разбираются
 MAX_RUNS = 20_000
+MAX_COLUMNS = 40
+MAX_MARKS = 3_000
+MAX_PER_CELL = 50               # значков в одной клетке листа
 MAX_CHARS = 60_000
 MAX_SEGMENTS = 300_000
 MAX_SECONDS = 45                # дольше не держим общий замок PDF: остальное помечается непрочитанным
@@ -102,7 +112,8 @@ def _chars(page, to):
     n = min(tp.count_chars(), MAX_CHARS)
     text, boxes = [], []
     for i in range(n):
-        ch = chr(raw.FPDFText_GetUnicode(tp.raw, i) or 32)
+        code = raw.FPDFText_GetUnicode(tp.raw, i) or 32
+        ch = chr(code) if not 0xD800 <= code <= 0xDFFF and code <= 0x10FFFF else "?"
         if ch in "\r\n\t\xa0":
             ch = "\n" if ch in "\r\n" else " "
         box = None
@@ -250,7 +261,7 @@ def _table(text, boxes, runs, horiz, vert):
     for head in heads[:4]:
         hy = (head[1] + head[3]) / 2
         cols = _merge(x for x, y0, y1 in vert if y0 - 2 <= hy <= y1 + 2)
-        if len(cols) < 4:
+        if not 4 <= len(cols) <= MAX_COLUMNS:
             continue
         col = lambda x: next((i for i in range(len(cols) - 1) if cols[i] - 0.5 <= x < cols[i + 1]), None)
         # шапка: всё, что между горизонтальными линиями вокруг слова «Наименование»
@@ -301,7 +312,7 @@ def _table(text, boxes, runs, horiz, vert):
                 if title and len(title) < 160:
                     section = title
                 continue
-            if not name or re.fullmatch(r"\d+", name):
+            if not name or re.fullmatch(r"\d+", name) or len(qty) > 12:
                 continue
             note_c = len(cols) - 2
             rows.append({"name": name, "type": row.get(type_c, ""), "unit": unit,
@@ -318,7 +329,9 @@ def _labels(text, boxes, runs, paths):
     squares = [p for p in paths if 3 < p[2] - p[0] < 22 and 3 < p[3] - p[1] < 22]
     grid = {}
     for p in squares:
-        grid.setdefault((int(p[0] // 30), int(p[1] // 30)), []).append(p)
+        cell = grid.setdefault((int(p[0] // 30), int(p[1] // 30)), [])
+        if len(cell) < MAX_PER_CELL:
+            cell.append(p)
     heights = [(m, _span(boxes, *m.span())) for m in HEIGHT.finditer(text)]
     heights = [(float(m.group(1).replace(",", ".")), box) for m, box in heights if box]
     watts = [_span(boxes, *m.span()) for m in re.finditer(r"[ВB][тt]", text)]
@@ -327,7 +340,7 @@ def _labels(text, boxes, runs, paths):
     found = [(m.group(1), int(m.group(2)), None, m.span()) for m in LABEL.finditer(ru)]
     found += [("BIAD", int(m.group(1)), None, m.span()) for m in SOUE.finditer(text)]
     found += [({"TH": "ИП", "TM": "ИПР"}.get(m.group(2), "ОПОП"), int(m.group(3)), int(m.group(1)), m.span()) for m in FIRE.finditer(text)]
-    for kind, num, floor, (a, b) in found:
+    for kind, num, floor, (a, b) in found[:MAX_MARKS]:
         box = _span(boxes, a, b)
         if not box:
             continue
@@ -451,3 +464,14 @@ def read(data, only=None):
                 "part": max(parts, key=parts.get) if parts else ""}
     finally:
         doc.close()
+
+
+def _main():
+    """Запуск сервером: PDF на входе, JSON на выходе; аргумент — номера страниц через запятую."""
+    only = {int(n) for n in (sys.argv[1] if len(sys.argv) > 1 else "").split(",") if n}
+    result = read(sys.stdin.buffer.read(), only or None)
+    sys.stdout.buffer.write(json.dumps(result, allow_nan=False).encode("utf-8", "replace"))
+
+
+if __name__ == "__main__":
+    _main()

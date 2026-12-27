@@ -10,6 +10,7 @@
 """
 import argparse
 import os
+import subprocess
 import sys
 import urllib.request
 import urllib.error
@@ -1268,24 +1269,40 @@ def pdf_pages(body):
     return 200, {"total": total, "pages": out}
 
 
+EXACT_LOCK = threading.Lock()
+EXACT_SECONDS = 90
+
+
 def pdf_exact_read(body):
-    """Точное чтение проекта без ИИ: таблицы, подписи приборов на планах, структурная схема (pdf_exact.py)."""
-    try:
-        import pdf_exact
-    except ImportError:
-        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
+    """Точное чтение проекта без ИИ (pdf_exact.py). Разбор идёт отдельным процессом: испорченный или огромный PDF
+    не подвесит и не уронит сервер — через EXACT_SECONDS процесс просто завершается."""
     try:
         data = base64.b64decode(str(body.get("data") or ""), validate=True)
-        only = {int(n) for n in (body.get("pages") or [])[:pdf_exact.MAX_PAGES]}
-    except (ValueError, TypeError):
+        only = sorted({int(n) for n in (body.get("pages") or [])[:300]})
+    except (ValueError, TypeError, OverflowError):
         return 400, {"error": "Файл передан неверно"}
     if not 0 < len(data) <= 36_000_000:
         return 400, {"error": "PDF пустой или больше 36 МБ"}
-    with PDFIUM_LOCK:
-        try:
-            return 200, pdf_exact.read(data, only or None)
-        except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
-            return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+    if not EXACT_LOCK.acquire(timeout=EXACT_SECONDS):
+        return 503, {"error": "Сервер ещё читает предыдущий проект — повторите через минуту"}
+    try:
+        r = subprocess.run([sys.executable, str(Path(__file__).with_name("pdf_exact.py")), ",".join(map(str, only))],
+                           input=data, capture_output=True, timeout=EXACT_SECONDS,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return 400, {"error": "PDF слишком сложный для точной сверки — разделите его на части"}
+    except OSError as e:
+        return 500, {"error": f"Не удалось запустить чтение PDF: {e}"}
+    finally:
+        EXACT_LOCK.release()
+    if r.returncode == 3:
+        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
+    try:
+        if r.returncode:
+            raise ValueError
+        return 200, json.loads(r.stdout)
+    except ValueError:
+        return 400, {"error": "PDF не открывается: файл повреждён, защищён или слишком велик"}
 
 
 def ai_request_error(body):

@@ -1,4 +1,5 @@
 """Сервер и программа целиком: временная база на 127.0.0.1, без фоновых задач и без интернета."""
+import base64
 import json
 import pathlib
 import shutil
@@ -150,6 +151,14 @@ class App(unittest.TestCase):
                              ("red", "magenta", 0.8, 3, 1))
             self.assertEqual(sorted((x["floor"], x["k"], x["qty"]) for x in scheme["diagram"]),
                              [(1, "ВН", 3), (1, "КМ", 2), (1, "КМ", 4), (1, "КТ", 1)])
+            import server
+            code, res = server.pdf_exact_read({"data": base64.b64encode(pathlib.Path(pdf).read_bytes()).decode(), "pages": [2]})
+            self.assertEqual((code, [x["n"] for x in res["pages"]]), (200, [2]), res)
+            self.assertEqual(server.pdf_exact_read({"data": base64.b64encode(b"not a pdf").decode()})[0], 400)
+            self.assertEqual(server.pdf_exact_read({"data": "eA==", "pages": [1e999]})[0], 400)
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.call("api/pdfexact", {"data": "eA=="})
+            self.assertEqual(e.exception.code, 401)
             self.node_check("exact_checks.js", pdf)
 
     def test_reading_project_and_questions(self):
