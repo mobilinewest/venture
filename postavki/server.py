@@ -401,6 +401,13 @@ class Store:
                     continue
                 if coll == "docs":
                     exists = self.db.execute("SELECT 1 FROM obj WHERE coll='docs' AND id=? AND deleted=0", (oid,)).fetchone()
+                    if exists:      # повтор после потерянного ответа: не возвращать номер, который уже отдан другому
+                        old = self._get("docs", oid) or {}
+                        if old.get("number") != obj.get("number") and any(
+                                (d := json.loads(js)).get("type") == obj.get("type") and d.get("number") == obj.get("number")
+                                for (js,) in self.db.execute("SELECT json FROM obj WHERE coll='docs' AND deleted=0 AND id<>?", (oid,))):
+                            obj["number"] = old.get("number")
+                            fixes.append({"id": oid, "number": obj["number"]})
                     if not exists:  # новый документ: номер не должен совпадать с чужим
                         for (js,) in self.db.execute("SELECT json FROM obj WHERE coll='docs' AND deleted=0 AND id<>?", (oid,)):
                             d = json.loads(js)
@@ -416,8 +423,9 @@ class Store:
                     if not self.allowed_del(role, d.get("coll"), str(d.get("id")), perms):
                         rejected.append({"coll": d.get("coll"), "id": d.get("id")})
                         continue
-                    rev += 1
-                    self.db.execute("UPDATE obj SET deleted=1, rev=? WHERE coll=? AND id=?", (rev, d["coll"], str(d.get("id"))))
+                    cur = self.db.execute("UPDATE obj SET deleted=1, rev=? WHERE coll=? AND id=?", (rev + 1, d["coll"], str(d.get("id"))))
+                    if cur.rowcount:
+                        rev += 1
                     if d["coll"] == "estimates":
                         self.db.execute("DELETE FROM plan_img WHERE est=?", (str(d.get("id"))[:64],))
             self.db.commit()

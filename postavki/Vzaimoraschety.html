@@ -307,9 +307,15 @@ const Store = {
     this.pollLoop();
     return st;
   },
-  async reload(){ const r=await (await fetch('api/all',{cache:'no-store'})).json(); this.rev=r.rev; const st={ver:2};
+  /* skip — записи, которые сервер отклонил: их не накладывать заново */
+  async reload(skip=new Set()){ const r=await (await fetch('api/all',{cache:'no-store'})).json(); this.rev=r.rev; const st={ver:2};
     COLLS.forEach(c=>st[c]=r.data[c]||[]); st.settings=(r.data.settings||[]).find(x=>x.id==='main')||null; if(st.settings) delete st.settings.id;
-    scrubAll(st); const raw=JSON.parse(JSON.stringify(st)); S=migrate(st); this.shadow=this.snap(raw); if($('#dlg').open) closeDlg(); render(); },
+    const wait=this.shadow?this.pending():{puts:[],dels:[]}, old=JSON.parse(this.shadow?.settings||'{}');   // ещё не отправленное — до замены
+    scrubAll(st); const raw=JSON.parse(JSON.stringify(st)); S=migrate(st); this.shadow=this.snap(raw); let left=0;
+    wait.puts.forEach(({coll,obj})=>{ if(coll==='settings'){ if(skip.has('settings/main')) return; for(const k in obj) if(k!=='id'&&JSON.stringify(obj[k])!==JSON.stringify(old[k])){ S.settings[k]=obj[k]; left++; } return; }
+      if(skip.has(coll+'/'+obj.id)) return; const i=S[coll].findIndex(x=>x.id===obj.id); if(i>=0) S[coll][i]=obj; else S[coll].push(obj); if(SE&&coll==='estimates'&&SE.id===obj.id) SE=obj; left++; });
+    wait.dels.forEach(({coll,id})=>{ if(skip.has(coll+'/'+id)) return; S[coll]=S[coll].filter(x=>x.id!==id); left++; });
+    if($('#dlg').open) closeDlg(); render(); if(left) setTimeout(()=>this.save(),0); },
   snap(o=S){ const m={}; COLLS.forEach(c=>{ m[c]=new Map((o[c]||[]).map(x=>[x.id,JSON.stringify(x)])); }); m.settings=JSON.stringify(o.settings); return m; },
   async save(){
     if(this.mode==='local'){
@@ -335,20 +341,23 @@ const Store = {
     if(!puts.length && !dels.length){ this.done(); return true; }
     const body=JSON.stringify({puts,dels});
     this.flight=new Map(puts.map(({coll,obj},i)=>[coll+'/'+obj.id,js[i]]));
+    const before=puts.map(({coll,obj})=>coll==='settings'?this.shadow.settings:this.shadow[coll].get(obj.id));
     try{
       const resp=await fetch('api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body});
       if(resp.status===401){ this.keepDraft(body); authLost(); return false; }
       if(!resp.ok) throw new Error('сервер ответил ошибкой '+resp.status);
       const r=await resp.json(), rej=r.rejected||[], bad=new Set(rej.map(x=>x.coll+'/'+x.id));
       /* отмеченным считается только то, что действительно отправлено */
-      puts.forEach(({coll,obj},i)=>{ const id=coll==='settings'?'main':obj.id; if(bad.has(coll+'/'+id)) return; if(coll==='settings') this.shadow.settings=js[i]; else this.shadow[coll].set(id,js[i]); });
+      puts.forEach(({coll,obj},i)=>{ const id=coll==='settings'?'main':obj.id; if(bad.has(coll+'/'+id)) return; const now=coll==='settings'?this.shadow.settings:this.shadow[coll].get(id); if(now!==before[i]&&now!==js[i]) return;   // пришло чужое новее — своё уйдёт ещё раз
+        if(coll==='settings') this.shadow.settings=js[i]; else this.shadow[coll].set(id,js[i]); });
+      this.flight=null; this.again=this.again||this.pending().puts.length>0&&!rej.length;
       dels.forEach(({coll,id})=>{ if(!bad.has(coll+'/'+id)) this.shadow[coll].delete(id); });
       (r.fixes||[]).forEach(f=>{ const d=S.docs.find(x=>x.id===f.id); if(d){ const was=this.shadow.docs.get(f.id); d.number=f.number; if(was) this.shadow.docs.set(f.id,JSON.stringify({...JSON.parse(was),number:f.number})); toast('Номер документа изменён на '+f.number+' (номер был занят)'); } });
       if(!rej.length) this.done();
       else { const why=rej.find(x=>x.why);
         if(why){ this.keepDraft(body); this.failed=why.why; this.mark(); toast('Не сохранено на сервере: '+why.why+'. Исправьте это поле — изменения остались на экране.',1); return false; }
         this.done();
-        toast('Недостаточно прав: часть изменений не сохранена',1); await this.reload(); return false; }
+        toast('Недостаточно прав: часть изменений не сохранена',1); await this.reload(bad); return false; }
       return true;
     }catch(e){
       console.warn('sync:',e); this.keepDraft(body);
@@ -359,7 +368,7 @@ const Store = {
       return false;
     }
   },
-  done(){ if(this.failed) toast('Связь восстановлена — всё сохранено'); this.failed=''; this.wait=0; clearTimeout(this.retryT); this.savedAt=Date.now(); if(!this.draftPending) this.dropDraft(); this.mark(); },
+  done(){ if(this.failed) toast('Связь восстановлена — всё сохранено'); this.failed=''; this.wait=0; clearTimeout(this.retryT); this.savedAt=Date.now(); this.dropDraft(); this.mark(); },
   draftKey(){ return 'vzr_unsaved_'+(ME?.id||''); },
   dropDraft(){ try{ localStorage.removeItem(this.draftKey()); }catch(e){} },
   /* копия несохранённого на этом компьютере: не пропадёт, если окно закрыли или выключили свет */
@@ -367,10 +376,14 @@ const Store = {
       o.puts.forEach(({coll,obj})=>base[coll+'/'+obj.id]=coll==='settings'?this.shadow.settings:this.shadow[coll].get(obj.id));
       o.dels.forEach(({coll,id})=>base[coll+'/'+id]=this.shadow[coll].get(id));
       localStorage.setItem(this.draftKey(), JSON.stringify({ts:Date.now(), body, base})); }catch(e){} },
-  readDraft(){ let d=null; try{ d=JSON.parse(localStorage.getItem(this.draftKey())||'null'); }catch(e){}
-    if(d&&Date.now()-d.ts>14*86400e3){ this.dropDraft(); return null; }
-    this.draftPending=!!d; return d; },
-  restoreDraft(d){ let o; try{ o=JSON.parse(d.body); }catch(e){ this.draftPending=false; return this.dropDraft(); }
+  heldKey(){ return 'vzr_held_'+(ME?.id||''); },
+  readDraft(){ const get=k=>{ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } };
+    const list=(get(this.heldKey())||[]).concat(get(this.draftKey())||[]).filter(d=>Date.now()-d.ts<14*86400e3);
+    try{ if(list.length) localStorage.setItem(this.heldKey(),JSON.stringify(list)); else localStorage.removeItem(this.heldKey()); this.dropDraft(); }catch(e){}
+    return list.length?list:null; },
+  restoreDrafts(list){ const left=list.filter(d=>this.restoreDraft(d)===false);
+    try{ if(left.length) localStorage.setItem(this.heldKey(),JSON.stringify(left)); else localStorage.removeItem(this.heldKey()); }catch(e){} },
+  restoreDraft(d){ let o; try{ o=JSON.parse(d.body); }catch(e){ return true; }
     const base=d.base||{}, ok=[], clash=[];
     (o.puts||[]).forEach(({coll,obj})=>{ const key=coll+'/'+obj.id, was=base[key]; scrub(obj,coll);
       if(coll==='settings'){ const old=was?JSON.parse(was):{}, ch={}; Object.keys(obj).forEach(k=>{ if(k!=='id'&&JSON.stringify(obj[k])!==JSON.stringify(old[k])) ch[k]=obj[k]; });   // только то, что меняли вы
@@ -382,9 +395,8 @@ const Store = {
     const n=ok.length+clash.length, when=new Date(d.ts).toLocaleString('ru-RU');
     let take=false, over=false;
     if(n){ take=confirm(`Не дошли до сервера изменения от ${when}: ${n}. Восстановить их?`);
-      if(!take && !confirm('Удалить эту копию без восстановления? «Отмена» — спросить ещё раз при следующем запуске.')) return;
+      if(!take && !confirm('Удалить эту копию без восстановления? «Отмена» — спросить ещё раз при следующем запуске.')) return false;
       if(take&&clash.length) over=confirm(`${clash.length} из них за это время изменили на сервере. OK — заменить своей старой версией, «Отмена» — оставить то, что на сервере.`); }
-    this.draftPending=false; this.dropDraft();
     if(take){ ok.forEach(f=>f()); if(over) clash.forEach(f=>f()); this.save(); render(); } },
   mark(){ const el=document.getElementById('smSaveState'); if(el) el.innerHTML=this.stateText(); },
   stateText(){ if(this.mode==='local') return 'Сохраняется в этом браузере'; if(this.failed) return `<span class="neg">Не сохранено: ${esc(this.failed)} — повторяю</span>`;
@@ -409,6 +421,7 @@ const Store = {
           S.settings=merged; changed=true; this.shadow.settings=j; return; }
         const a=S[coll]; if(!a) return; const j=JSON.stringify(obj), was=this.shadow[coll].get(obj.id); if(j===was) return;   // своё же изменение вернулось
         const i0=a.find(x=>x.id===obj.id); if(j===this.flight?.get(coll+'/'+obj.id) || (i0&&JSON.stringify(i0)===j)){ this.shadow[coll].set(obj.id,j); return; }
+        if(!i0&&was!==undefined){ this.shadow[coll].set(obj.id,j); toast(`«${obj.number||obj.name||'Запись'}», которую вы удалили, изменил другой пользователь — будет удалена`,1); return; }
         const i=a.findIndex(x=>x.id===obj.id), dirty=i>=0 && JSON.stringify(a[i])!==(was??j);
         this.shadow[coll].set(obj.id,j);
         if(dirty){ if(was!==undefined) toast(`«${a[i].number||a[i].name||'Запись'}» изменил и другой пользователь — сохранится ваша версия. Проверьте её.`,1); return; }
@@ -5688,7 +5701,7 @@ function smObjPrint(){ const D=smObjData(), f=v=>fmt(v,0);
   if(Store.mode==='local') await authLocal();
   await AutoSave.init(); aiMount();
   render();
-  if(draft) Store.restoreDraft(draft);
+  if(draft) Store.restoreDrafts(draft);
   setTimeout(()=>briefPop(),1200);
 })();
 document.addEventListener('keydown',e=>{ if(e.key==='Insert'&&!$('#dlg').open) nav('new:service'); });

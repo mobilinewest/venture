@@ -53,7 +53,7 @@ const { chromium } = require('playwright');
     const mine = JSON.parse(old); mine.object = 'моя старая'; const d = { ts: Date.now(), body: JSON.stringify({ puts: [{ coll: 'estimates', obj: mine }], dels: [] }), base: { ['estimates/' + id]: old } };
     SE = S.estimates.find(e => e.id === id); SE.object = 'правка директора'; smSave(); await Store.busy;
     const c = window.confirm, asked = []; window.confirm = q => { asked.push(q.slice(0, 2)); return asked.length === 1; };   // восстановить — да, заменить новую — нет
-    Store.draftPending = true; Store.restoreDraft(d); await Store.busy; window.confirm = c;
+    Store.restoreDrafts([d]); await Store.busy; window.confirm = c;
     const kept = S.estimates.find(e => e.id === id).object;
     SE.date = '2026"x'; smSave(); await Store.busy; const rejected = [!!Store.failed, !!localStorage.getItem('vzr_unsaved_' + ME.id)];
     SE.date = today(); smSave(); await Store.busy;
@@ -61,6 +61,20 @@ const { chromium } = require('playwright');
   eq('чужая новая правка сохранена', [rec.kept, rec.asked], ['правка директора', 2]);
   eq('отклонённое сервером', [rec.rejected, rec.after], [[true, true], [false, false]]);
   await page.evaluate(async id => { SE.object = 'ошибка 500'; smSave(); await Store.busy; }, id);
+
+  // перечитывание всех данных (смена прав) не выбрасывает неотправленную правку; отложенная копия не затирается новой
+  await page.route('**/api/sync', r => r.abort());
+  await page.evaluate(async id => { SE = S.estimates.find(e => e.id === id); SE.object = 'не отправлено'; smSave(); await Store.busy; await Store.reload(); }, id);
+  eq('после перечитывания правка на месте', await page.evaluate(id => S.estimates.find(e => e.id === id).object, id), 'не отправлено');
+  eq('копии', await page.evaluate(() => { clearTimeout(Store.retryT); const a = Store.readDraft().length, c = window.confirm; window.confirm = () => false;
+    let n = 0; window.confirm = () => { n++; return false; }; Store.restoreDrafts([{ ts: Date.now(), body: JSON.stringify({ puts: [{ coll: 'customers', obj: { id: 'zz', name: 'отложенный' } }], dels: [] }), base: {} }]); window.confirm = c;
+    Store.keepDraft(JSON.stringify({ puts: [], dels: [] })); const held = Store.readDraft(); localStorage.removeItem(Store.heldKey()); return [a > 0, held.length]; }), [true, 2]);
+  await page.unroute('**/api/sync');
+  await page.evaluate(async () => { await Store.save(); });
+  eq('дошло после перечитывания', (await server()).find(e => e.id === id).object, 'не отправлено');
+  await page.evaluate(async () => { await fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts: [], dels: [{ coll: 'docs', id: 'нет-такого' }] }) }); });
+  eq('пустое удаление не гоняет опрос', await page.evaluate(async () => { const r = await (await fetch('api/changes?since=0')).json(), t = performance.now(); await fetch('api/changes?wait=2&since=' + r.rev); return performance.now() - t > 1500; }), true);
+  await page.evaluate(async id => { SE = S.estimates.find(e => e.id === id); SE.object = 'ошибка 500'; smSave(); await Store.busy; }, id);
 
   // 2. цены из прайса по формуле
   const out = await page.evaluate(async id => {
@@ -147,6 +161,10 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => { const m = document.querySelector('main'); return m.scrollTop > m.scrollHeight - m.clientHeight - 90; }, null, { timeout: 15000 });
   await page.click('#jumpUp');
   await page.waitForFunction(() => document.querySelector('main').scrollTop < 5, null, { timeout: 15000 });
+  // убрать за собой: остальные проверки работают с той же базой
+  await page.evaluate(async () => { const d = (await (await fetch('api/all')).json()).data, dels = [];
+    for (const c of ['customers', 'items', 'estimates', 'quotes']) (d[c] || []).forEach(o => dels.push({ coll: c, id: o.id }));
+    await fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ puts: [], dels }) }); });
   if (bad.length || errors.length) { console.log(bad.join('\n'), errors.join('\n')); process.exit(1); }
   console.log('OK'); await browser.close();
 })().catch(e => { console.log('FAIL', e.message); process.exit(1); });
