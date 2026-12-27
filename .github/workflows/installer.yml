@@ -1,0 +1,79 @@
+name: Установщик на Windows
+
+on:
+  push:
+    paths:
+      - "postavki/installer/**"
+      - "postavki/server.py"
+      - "postavki/pdf_exact.py"
+      - ".github/workflows/installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Сборка установщиков
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 50
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: NSIS и браузер
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q nsis
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+          pip install pypdfium2
+      - name: Новая и прежняя версии, проверочный PDF
+        run: |
+          mkdir out
+          ver() { sed -n "s/.*const APP_VER='\([0-9.]*\)'.*/\1/p" "$1/postavki/Vzaimoraschety.html" | head -1; }
+          ver . > out/version.txt
+          (cd postavki/installer && VERSION="$(cat ../../out/version.txt)" ./build.sh)
+          cp postavki/installer/dist/*.exe out/
+          # прежний выпуск — последний коммит «Версия …» с другим номером: проверяем обновление поверх
+          for c in $(git log --grep='^Версия ' --format=%H); do
+            git worktree add -q ../prev "$c"
+            if [ "$(ver ../prev)" != "$(cat out/version.txt)" ]; then break; fi
+            git worktree remove --force ../prev
+          done
+          if [ -d ../prev ]; then
+            # у прежних выпусков вопросы установщика не имели ответа «по умолчанию» и тихая установка бы зависла
+            sed -i '/\/SD/!s/ IDNO \(nosleep\|keepdata\)/ \/SD IDNO IDNO \1/' ../prev/postavki/installer/server.nsi
+            (cd ../prev/postavki/installer && VERSION="$(ver ../..)" ./build.sh)
+            mkdir out/old && cp ../prev/postavki/installer/dist/MobilineUchet-Server-Setup.exe out/old/
+          fi
+          node postavki/tests/make_project.js flat.pdf
+          python -c "import pypdfium2 as p; d=p.PdfDocument('flat.pdf'); [g.set_rotation(180) for g in d]; d.save('out/project.pdf')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: out
+          retention-days: 7
+
+  windows:
+    name: Установка, обновление и удаление на Windows
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: installers
+          path: out
+      - name: Проверка установщиков
+        shell: powershell
+        run: |
+          $old = "out\old\MobilineUchet-Server-Setup.exe"
+          if (-not (Test-Path $old)) { $old = "" }
+          .\postavki\installer\test_windows.ps1 -New "$PWD\out\MobilineUchet-Server-Setup.exe" -Old $(if ($old) { "$PWD\$old" } else { "" }) -Pdf out\project.pdf -Version (Get-Content out\version.txt)

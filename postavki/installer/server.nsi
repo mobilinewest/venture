@@ -48,7 +48,7 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "© 2025–2026 OOO Mobiline West. �
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Нужна 64-битная Windows 10 или 11."
+    MessageBox MB_ICONSTOP "Нужна 64-битная Windows 10 или 11." /SD IDOK
     Abort
   ${EndIf}
   SetRegView 64
@@ -115,7 +115,8 @@ Section "Сервер" SecMain
   DetailPrint "Настраиваю сервер (Python, библиотеки, брандмауэр, автозапуск)..."
   !insertmacro PS '-File "$INSTDIR\tools\configure_server.ps1" -Dir "$INSTDIR" -Port 8090'
   ${If} $0 != 0
-    MessageBox MB_ICONEXCLAMATION "Настройка сервера завершилась с ошибкой. Причина указана в списке действий (кнопка «Детали»).$\r$\nИсправьте её и запустите установщик ещё раз — база при этом не пострадает."
+    MessageBox MB_ICONEXCLAMATION "Настройка сервера завершилась с ошибкой. Причина указана в списке действий (кнопка «Детали»).$\r$\nИсправьте её и запустите установщик ещё раз — база при этом не пострадает." /SD IDOK
+    SetErrorLevel 2
   ${EndIf}
 
   ; ярлыки «Учёт Mobiline West» (отдельное окно + трей) создаёт configure_server.ps1
@@ -126,7 +127,7 @@ Section "Сервер" SecMain
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Адрес для сотрудников.lnk" "$INSTDIR\Адрес для сотрудников.txt"
   CreateShortCut "$SMPROGRAMS\Учёт Mobiline West\Удалить сервер учёта.lnk" "$INSTDIR\uninstall.exe"
 
-  MessageBox MB_YESNO|MB_ICONQUESTION "Чтобы сотрудники могли работать в любое время, компьютер-сервер не должен уходить в сон.$\r$\n$\r$\nОтключить спящий режим и гибернацию при питании от сети?" IDNO nosleep
+  MessageBox MB_YESNO|MB_ICONQUESTION "Чтобы сотрудники могли работать в любое время, компьютер-сервер не должен уходить в сон.$\r$\n$\r$\nОтключить спящий режим и гибернацию при питании от сети?" /SD IDNO IDNO nosleep
     ${DisableX64FSRedirection}
     nsExec::Exec '"$WINDIR\System32\powercfg.exe" /change standby-timeout-ac 0'
     Pop $0
@@ -172,7 +173,7 @@ Section "Uninstall"
   Delete "$SMSTARTUP\Учёт Mobiline West.lnk"
   Delete "$DESKTOP\Адрес программы учёта.txt"
   RMDir /r "$SMPROGRAMS\Учёт Mobiline West"
-  MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "Удалить также БАЗУ ДАННЫХ (baza.sqlite), копии и папку прайсов?$\r$\n$\r$\nРекомендуем «Нет»: база останется в $INSTDIR, и при повторной установке всё продолжит работать." IDNO keepdata
+  MessageBox MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2 "Удалить также БАЗУ ДАННЫХ (baza.sqlite), копии и папку прайсов?$\r$\n$\r$\nРекомендуем «Нет»: база останется в $INSTDIR, и при повторной установке всё продолжит работать." /SD IDNO IDNO keepdata
     Delete "$INSTDIR\baza.sqlite"
     Delete "$INSTDIR\server.log"
     RMDir /r "$INSTDIR\Копии"
