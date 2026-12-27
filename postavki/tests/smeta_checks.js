@@ -16,6 +16,14 @@ const { chromium } = require('playwright');
   await page.evaluate(async () => { SE.object = 'эхо'; smSave(); await Store.busy; });
   await page.waitForTimeout(1500);
   eq('своё изменение не перерисовывает', await page.evaluate(() => RENDERS), 0);
+  // ответ на сохранение задерживается, своё изменение приходит раньше него — никаких «изменил другой пользователь»
+  await page.route('**/api/sync', async r => { const resp = await r.fetch(); await new Promise(ok => setTimeout(ok, 1500)); await r.fulfill({ response: resp }); });
+  await page.evaluate(() => { window.TOASTS = []; const t = toast; toast = (m, e) => { TOASTS.push(m); return t(m, e); }; SE.object = 'медленно'; smSave(); });
+  await page.waitForTimeout(700); await page.evaluate(() => { SE.object = 'печатаю дальше'; smSave(); });
+  await page.waitForFunction(() => !Store.busy, null, { timeout: 30000 }); await page.waitForTimeout(800);
+  eq('без ложного конфликта', await page.evaluate(() => TOASTS.filter(m => /другой пользователь/.test(m))), []);
+  eq('последняя правка дошла', (await server()).find(e => e.id === id).object, 'печатаю дальше');
+  await page.unroute('**/api/sync');
   await page.route('**/api/sync', r => r.abort());
   await page.evaluate(async id => { SE.object = 'без связи'; smSave(); await Store.busy; }, id);
   eq('обрыв: отмечено', await page.evaluate(() => [!!Store.failed, !!localStorage.getItem('vzr_unsaved_' + ME.id), Store.pending().puts.length > 0]), [true, true, true]);
@@ -112,6 +120,7 @@ const { chromium } = require('playwright');
   eq('чертёж сам', await page.evaluate(() => [SE.plan.floors.length, SE.plan.floors[0].pts.length, SE.plan.floors[0].auto]), [1, 34, 1]);
   await page.evaluate(async () => { SE.spec.items[0].qty = 6; smCalc(); });
   await page.waitForFunction(() => !DRWBUSY && SE.plan.floors[0].pts.length === 36, null, { timeout: 30000 });
+  eq('предварительной трассы у схемы нет', await page.evaluate(() => !!SE.plan.floors[0].draft), false);
   await page.evaluate(() => { drwOpen(); drwDo(f => f.pts.pop()); drwBack(); smCalc(); });
   await page.waitForTimeout(1500);
   eq('правленный лист не перестраивается', await page.evaluate(() => [SE.plan.floors[0].pts.length, !!SE.plan.floors[0].auto]), [35, false]);
@@ -122,6 +131,15 @@ const { chromium } = require('playwright');
   eq('добавлено по подписям', await page.evaluate(() => [SE.spec.items.at(-1).qty, SE.plan.floors[0].pts.filter(p => p.tag).length]), [2, 2]);
   await page.evaluate(() => drwBack());
 
+  // лист из прежней версии, на котором ничего не делали (как «стр. 2» без точек): подсказка, а с подписями — заполняется при расчёте
+  await page.evaluate(() => { SE.plan = { floors: [{ id: 'old1', name: 'стр. 2', src: '', w: 2000, h: 1400, pts: [], hub: null, trunk: [], cov: [], scale: 0 }] }; smSave(); drwOpen(); });
+  eq('пустой лист объяснён', await page.evaluate(() => document.querySelector('#main .warnbox')?.textContent.includes('нет точек')), true);
+  await page.evaluate(() => { drwBack(); SE.plan.floors[0].marks = [1, 2, 3, 4].map(n => ({ k: 'КМ', t: String(n), x: 300 * n, y: n % 2 ? 300 : 900 })); smCalc(); });
+  await page.waitForFunction(() => !DRWBUSY && SE.plan.floors[0].pts.length === 4, null, { timeout: 30000 });
+  eq('трасса от крайней точки, предварительная', await page.evaluate(() => { const f = SE.plan.floors[0]; return [f.hub.x, f.trunk[0][0], f.draft, drwSVG(f).includes('предварительные')]; }), [300, 1200, 1, true]);
+  await page.evaluate(() => { drwOpen(); drwConfirmRoute(); });
+  eq('подтверждённая трасса без пометки', await page.evaluate(() => [!!SE.plan.floors[0].draft, drwSVG(SE.plan.floors[0]).includes('предварительные')]), [false, false]);
+  await page.evaluate(() => drwBack());
   await page.evaluate(() => { nav('smedit', SE.id); document.querySelector('main').scrollTo(0, 0); });
   await page.waitForTimeout(300);
   eq('в начале — только вниз', [await page.isVisible('#jumpUp'), await page.isVisible('#jumpDown')], [false, true]);

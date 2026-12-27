@@ -334,6 +334,7 @@ const Store = {
     const {puts,dels,js}=this.pending();
     if(!puts.length && !dels.length){ this.done(); return true; }
     const body=JSON.stringify({puts,dels});
+    this.flight=new Map(puts.map(({coll,obj},i)=>[coll+'/'+obj.id,js[i]]));
     try{
       const resp=await fetch('api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body});
       if(resp.status===401){ this.keepDraft(body); authLost(); return false; }
@@ -401,11 +402,13 @@ const Store = {
       let changed=false;
       r.puts.forEach(({coll,obj})=>{ scrub(obj,coll);
         if(coll==='settings'){ const o={...obj}; delete o.id; const next=Object.assign(blankSettings(),o), j=JSON.stringify(next); if(j===this.shadow.settings) return;
+          const sent=this.flight?.get('settings/main'); if(j===JSON.stringify(S.settings)||(sent&&JSON.stringify(Object.assign(blankSettings(),JSON.parse(sent)))===j)){ this.shadow.settings=j; return; }
           const old=JSON.parse(this.shadow.settings||'{}'), merged={...next}; let mine=false;
           for(const k in S.settings){ if(JSON.stringify(S.settings[k])===JSON.stringify(old[k])) continue; mine=true;            // ваша ещё не отправленная настройка
             merged[k]=k==='smLinks'?{...(next[k]||{}),...Object.fromEntries(Object.entries(S.settings[k]||{}).filter(([n,v])=>JSON.stringify(v)!==JSON.stringify(old[k]?.[n])))}:S.settings[k]; }
           S.settings=merged; changed=true; this.shadow.settings=j; return; }
         const a=S[coll]; if(!a) return; const j=JSON.stringify(obj), was=this.shadow[coll].get(obj.id); if(j===was) return;   // своё же изменение вернулось
+        const i0=a.find(x=>x.id===obj.id); if(j===this.flight?.get(coll+'/'+obj.id) || (i0&&JSON.stringify(i0)===j)){ this.shadow[coll].set(obj.id,j); return; }
         const i=a.findIndex(x=>x.id===obj.id), dirty=i>=0 && JSON.stringify(a[i])!==(was??j);
         this.shadow[coll].set(obj.id,j);
         if(dirty){ if(was!==undefined) toast(`«${a[i].number||a[i].name||'Запись'}» изменил и другой пользователь — сохранится ваша версия. Проверьте её.`,1); return; }
@@ -3980,7 +3983,9 @@ function smCatGuess(name){ const K=KAT(), n=String(name||'').trim().toLowerCase(
     smGuess.set(n,i); }
   return i>=0&&catPrice(K.items[i])?{i, exact:false}:null; }
 let smGuess=new Map(), smGuessK=null;
-function smFromCat(name,unit){ const g=smCatGuess(name); if(!g) return null; const r=KAT().items[g.i], pack=smPack(r[2],unit), l={sup:r[0],title:r[2],pack:pack||1};
+const smNameKey = name => 'n:'+String(name||'').trim().toLowerCase().slice(0,160);
+function smFromCat(name,unit){ const own=S.settings.smLinks?.[smNameKey(name)], x=own&&smCatItem(own); if(x) return {p:smUnitPrice(x,own.pack), src:smLinkNote(own), cat:{...own}};
+  const g=smCatGuess(name); if(!g) return null; const r=KAT().items[g.i], pack=smPack(r[2],unit), l={sup:r[0],title:r[2],pack:pack||1};
   if(pack===null) return {p:0, src:'в прайсе цена за упаковку — нажмите 🔍 и укажите, сколько в ней метров', cat:null};
   return {p:smUnitPrice(r,pack), src:smLinkNote(l, g.exact?'каталог':'каталог (похожее)'), cat:l}; }
 /* цена оборудования: со своим курсом — из прайса по формуле; иначе сначала справочник товаров */
@@ -4534,7 +4539,7 @@ function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog
 function smPickSet(i,j){ const x=KAT().items[j], r=SE.rows[i]; let pack=smPack(x[2],r.unit);
   if(pack===null){ const a=prompt(`«${x[2]}»\nСколько метров в упаковке за эту цену? (1 — если цена за метр)`,'305'); if(a===null) return; pack=num(a); if(!(pack>=1)) return toast('Нужно число метров в упаковке',1); }
   delete r.usd; delete r.manual; r.cat={sup:x[0],title:x[2],pack,picked:1}; r.price=smWithFx(()=>smUnitPrice(x,pack)); r.note=smLinkNote(r.cat);
-  if(r.sec==='mat'&&r.key&&r.key!=='eq'&&canSet()) S.settings.smLinks={...(S.settings.smLinks||{}),[r.key]:{sup:x[0],title:x[2],pack}};   // этот материал и в следующих сметах берётся из этой позиции
+  if(canSet()) S.settings.smLinks={...(S.settings.smLinks||{}),[r.key&&r.key!=='eq'?r.key:smNameKey(r.name)]:{sup:x[0],title:x[2],pack}};   // и в следующих сметах берётся из этой позиции
   closeDlg(); smSave(); render(); }
 const smSysList = e => { const o=Object.keys(SMSYS), set=new Set(e.rows.map(r=>r.sys||'common')); return o.filter(k=>set.has(k)).concat([...set].filter(k=>!o.includes(k))); };
 const SMSEC = {eq:'Оборудование', mat:'Материалы', work:'Монтажные и пусконаладочные работы'};
@@ -4831,6 +4836,7 @@ function drwSVG(f,o={}){ const L=drwLabels(), R=Math.max(f.w,f.h)/160*(num(SE.pl
     const at=r[1]||r[0], key=c+'|'+Math.round(at[0]/(R*2))+'|'+Math.round(at[1]/(R*2)), g=tap[key]||(tap[key]={c,n:0,x:0,y:0,len:-1});
     g.n+=d.item.kind==='outlet'?Math.max(1,num(d.item.ports)||1):1; const len=Math.hypot(r[0][0]-at[0],r[0][1]-at[1]); if(len>g.len){ g.len=len; g.x=(r[0][0]+at[0])/2; g.y=(r[0][1]+at[1])/2; } });
   if(SE.plan.notes!==false) Object.values(tap).forEach(g=>{ const x=g.x+R*.4; s+=`<g class="drwn">${txt(x,g.y-R*1.1,(g.n>1?g.n+' ':'')+drwWireName(g.c))}${txt(x,g.y,drwLay())}</g>`; });
+  if(f.draft&&f.hub&&ours) s+=`<text x="${f.w/2}" y="${R*2.6}" text-anchor="middle" font-size="${R*1.6}" font-weight="bold" fill="#e0261c">Шкаф и трасса предварительные — не согласованы</text>`;
   if(f.hub){ const hx=num(f.hub.x), hy=num(f.hub.y), riser=f.hubKind==='riser'; s+=`<g data-hub="1"><rect x="${hx-R*1.4}" y="${hy-R}" width="${R*2.8}" height="${R*2}" fill="${riser?'#fff':'#e0261b'}" stroke="#e0261b" stroke-width="${R/4}"/>${txt(hx,hy-R*1.4,riser?'Стояк':(f.cab||'ШС'),'#111',1.1,'middle')}</g>`; }
   f.pts.forEach(p=>{ const d=L.get(p.id); if(!d||!show(d.sys)) return; const x=num(p.x), y=num(p.y), T=DRW_T[d.type], c=T?.c||DRW_C[d.sys], h=p.h!==undefined?num(p.h):drwH(d.item);
     const rot=p.rot!==undefined?num(p.rot):Math.round(Math.atan2(f.h/2-y,f.w/2-x)*4/Math.PI)*45;
@@ -4874,6 +4880,8 @@ function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===v
   if(!F.length) return h+`<div class="card"><p>Добавьте по листу на каждый этаж: выберите файл проекта и отметьте нужные страницы планов. Листы других разделов (электрика, отопление и т. п.) просто не добавляйте.</p>
     <p class="hint">Затем расставьте оборудование из сметы, отметьте шкаф и проведите магистраль — трассы к точкам программа построит сама.</p></div>`;
   const mode=(v,l)=>`<button class="sm ${(f.mode==='orig')===(v==='orig')?'pri':''}" data-mode="${v||'ours'}" ${dis} onclick="drwDo(f=>f.mode='${v}')">${l}</button>`;
+  if(f.draft) h+=`<div class="warnbox">Шкаф и магистраль поставлены программой для черновика. Перетащите шкаф на настоящее место или проведите магистраль заново. ${ro?'':'<button class="sm" onclick="drwConfirmRoute()">Всё верно</button>'}</div>`;
+  else if(drwEmpty(f)&&!f.marks) h+=`<div class="warnbox">На этом листе нет точек. Чтобы они встали сами: в смете добавьте PDF проекта, нажмите «Распознать проект», затем «Рассчитать смету».</div>`;
   const miss=drwNoItem(f);
   if(Object.keys(miss).length) h+=`<div class="warnbox">На этом листе есть точки проекта, которых нет в смете, поэтому они не показаны: ${Object.entries(miss).map(([n,q])=>`${esc(n)} — <b>${q}</b>`).join(', ')}. ${ro?'':'<button class="sm" onclick="drwAddByMarks()">Добавить в смету и расставить</button>'}</div>`;
   h+=`<div class="bar"><b>Вид листа:</b>${mode('','Наш чертёж (только наше)')}${mode('orig','Как в проекте')}<span class="mut">${f.mode==='orig'?'Лист проекта в цвете, без добавлений; лишнее закрывается «▭».':'Лист проекта бледно, поверх — только наши знаки и трассы.'}</span></div>`;
@@ -4918,7 +4926,7 @@ function drwTool(t){ DR.tool=t; DR.item=null; DR.tmp=null; render(); }
 function drwPick(k){ if(drwFloor().mode==='orig') drwFloor().mode=''; DR.tool='add'; DR.item=drwItems()[k]?.iid; DR.tmp=null; render(); }
 function drwKeep(){ DR.hist.push(JSON.stringify(drwFloor(),(k,v)=>k==='src'?undefined:v)); if(DR.hist.length>60) DR.hist.shift(); }
 function drwDone(){ smSave(); render(); }
-function drwDo(fn){ if(!can('kp:edit')) return noRight(); drwKeep(); delete drwFloor().auto; fn(drwFloor()); drwDone(); }
+function drwDo(fn){ if(!can('kp:edit')) return noRight(); drwKeep(); const f=drwFloor(), route=()=>JSON.stringify([f.hub,f.trunk]), was=route(); delete f.auto; fn(f); if(route()!==was) delete f.draft; drwDone(); }
 function drwUndo(){ if(!DR.hist.length) return toast('Нечего отменять'); const f=drwFloor(); SE.plan.floors[DR.f]={...JSON.parse(DR.hist.pop()),...(f.src?{src:f.src}:{})}; drwDone(); }
 function drwBind(){ const sv=$('#drwSvg'); if(!sv||!can('kp:edit')) return;
   const at=e=>{ const p=sv.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const r=p.matrixTransform(sv.getScreenCTM().inverse()), f=drwFloor(); return {x:Math.round(Math.max(0,Math.min(f.w,r.x))),y:Math.round(Math.max(0,Math.min(f.h,r.y)))}; };
@@ -4938,7 +4946,7 @@ function drwBind(){ const sv=$('#drwSvg'); if(!sv||!can('kp:edit')) return;
     else { const o=g.hub?f.hub:f.pts.find(p=>p.id===g.pt); if(o){ o.x=q.x; o.y=q.y; g.moved=true; } } drwRender(); };
   sv.onpointerup=()=>{ const g=DR.drag; DR.drag=null; if(!g) return; DR.tmp=null;
     if(g.cov){ const a=g.cov, b=g.to; if(b&&Math.abs(b.x-a.x)>8&&Math.abs(b.y-a.y)>8) drwDo(f=>(f.cov=f.cov||[]).push({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)})); else drwRender(); }
-    else if(g.moved){ delete drwFloor().auto; drwDone(); } else DR.hist.pop(); }; }
+    else if(g.moved){ delete drwFloor().auto; if(g.hub) delete drwFloor().draft; drwDone(); } else DR.hist.pop(); }; }
 /* --- добавление листов --- */
 function drwAddBlank(){ drwNewFloor({src:'',w:2400,h:1700}); }
 async function drwNewFloor(x){ let bg='';
@@ -4965,19 +4973,23 @@ async function drwPages(pages){ const j=await pdfApi('pdfpages',{data:DR.pdf,pag
 let SMEX=[], DRWBUSY='';                      // что прочитано из файлов открытой сметы: листы с подписями берутся отсюда
 const drwIn = (e,fn) => { const was=SE, dr=DR.f; SE=e; try{ return fn(); }finally{ SE=was; DR.f=dr; } };
 const drwMarks = (x,p) => { const k=p.w/x.w; return x.labels.map(l=>({k:l.k,n:l.n,t:l.t,x:Math.round(l.x*k),y:Math.round(l.y*k),...(l.c?{c:l.c}:{}),...(l.w?{w:l.w}:{}),...(l.h!==undefined?{h:l.h}:{}),...(l.a?{a:1}:{})})).filter(l=>l.x>=0&&l.y>=0&&l.x<=p.w&&l.y<=p.h); };
-/* один и тот же этаж из двух файлов не должен удваивать точки */
-function drwPickPages(list){ const out=[]; list.slice().sort((a,b)=>b.x.labels.length-a.x.labels.length).forEach(c=>{ const tags=new Set(c.x.labels.map(l=>l.k+l.t));
-    if(out.some(o=>o.x.floor===c.x.floor&&[...tags].filter(t=>o.tags.has(t)).length>tags.size*0.7)) return; if(out.length<12) out.push({...c,tags}); });
+/* повтором считается только тот же план из другого файла: известный этаж, те же подписи на тех же местах */
+function drwPickPages(list){ const out=[]; list.forEach(c=>{ const W=c.x.w||1, H=c.x.h||1, at=c.x.labels.map(l=>({k:l.k+l.t,x:l.x/W,y:l.y/H}));
+    const dup=c.x.floor&&out.some(o=>o.f.name!==c.f.name&&o.x.floor===c.x.floor&&at.length&&at.filter(a=>o.at.some(b=>a.k===b.k&&Math.abs(a.x-b.x)<0.02&&Math.abs(a.y-b.y)<0.02)).length>at.length*0.9);
+    if(!dup) out.push({...c,at}); });
   return out.sort((a,b)=>(a.x.floor||99)-(b.x.floor||99)||a.order-b.order); }
-async function drwSheets(e){ const found=[]; let order=0;
+function drwSheets(e){ const found=[]; let order=0;
   if(Store.mode!=='server') return found;
   for(const f of SMEX.filter(x=>x.est===e.id)) (f.ex.pages||[]).forEach(x=>{ if(!x.diagram.length&&x.labels.length) found.push({f,x,order:order++}); });
   return drwPickPages(found); }
+/* лист, на котором ещё ничего не делали */
+const drwEmpty = f => !f.pts.length&&!f.hub&&!(f.trunk||[]).length&&!(f.cov||[]).length;
 /* шкаф слева и магистраль по самой широкой свободной полосе между точками (обычно это коридор); это черновик, его двигают */
 function drwAutoTrunk(f){ if(f.hub||f.pts.length<2) return; const ys=f.pts.map(p=>p.y).sort((a,b)=>a-b), q=k=>ys[Math.floor((ys.length-1)*k)];
   let y=q(0.5), gap=0; for(let i=1;i<ys.length;i++){ const m=(ys[i]+ys[i-1])/2; if(m>=q(0.15)&&m<=q(0.85)&&ys[i]-ys[i-1]>gap){ gap=ys[i]-ys[i-1]; y=m; } }
-  const xs=f.pts.map(p=>p.x), x0=Math.round(Math.max(f.w*0.02,Math.min(...xs)-f.w*0.03)); y=Math.round(y);
+  const xs=f.pts.map(p=>p.x), x0=Math.round(Math.min(...xs)); y=Math.round(y); f.draft=1;
   f.hub={x:x0,y}; f.trunk=[[Math.round(Math.max(...xs)),y]]; }
+function drwConfirmRoute(){ if(!can('kp:edit')) return noRight(); delete drwFloor().draft; delete drwFloor().auto; drwDone(); }
 /* подписи на листе, для которых в смете нет позиции */
 const DRW_MARK={КМ:['Розетка RJ45','outlet'],КТ:['Розетка телефонная','outlet'],ВН:['Камера видеонаблюдения','camera'],BIAD:['Громкоговоритель','speaker'],ИП:['Извещатель пожарный дымовой','detector'],ИПР:['Извещатель пожарный ручной','detector'],ОПОП:['Оповещатель охранно-пожарный','detector']};
 const drwMarkName = m => m.k==='КМ'&&m.c==='magenta'?'Розетка RJ45 (электронная очередь)':m.k==='BIAD'&&m.w?`Громкоговоритель ${m.w} Вт`:DRW_MARK[m.k]?.[0];
@@ -4993,27 +5005,33 @@ function drwSchemeSheet(){ const items=drwItems(), total=Math.min(600,items.redu
   const w=2400, h=1700, cols=Math.max(1,Math.ceil(Math.sqrt(total*(w-500)/(h-200)))), rows=Math.ceil(total/cols), dx=(w-500)/cols, dy=(h-200)/Math.max(rows,1), pts=[];
   items.slice().sort((a,b)=>drwSys(a).localeCompare(drwSys(b))).forEach(i=>{ for(let k=0;k<Math.floor(num(i.qty))&&pts.length<600;k++){ const n=pts.length; pts.push({id:uid(),iid:i.iid,x:Math.round(420+dx*(n%cols+0.5)),y:Math.round(120+dy*(Math.floor(n/cols)+0.5)),rot:0}); } });
   return {id:uid(),name:'Схема расстановки',auto:1,src:'',w,h,pts,hub:{x:180,y:h/2},trunk:[],cov:[],scale:0}; }
-async function drwBuild(estId){ const e=S.estimates.find(x=>x.id===estId); if(!e||!can('kp:edit')||DRWBUSY) return;
+/* точки построенного листа заново по смете; шкаф и трасса, которые не двигали, ставятся заново */
+function drwRefill(f){ f.pts=[]; if(f.draft){ f.hub=null; f.trunk=[]; delete f.draft; } const r=drwAutoPlace(f); drwAutoTrunk(f); return r; }
+async function drwBuild(estId){ let e=S.estimates.find(x=>x.id===estId); if(!e||!can('kp:edit')||DRWBUSY) return;
   e.plan=e.plan&&e.plan.floors?e.plan:{floors:[]};
-  if(e.plan.floors.some(f=>!f.auto)) return;                           // листы, с которыми уже работали, не трогаем
-  DRWBUSY=estId; if(view==='smedit') render(); let note='';
-  try{ drwIn(e,()=>drwItems().forEach(i=>{ if(!i.iid) i.iid=uid(); }));
-    const sheets=await drwSheets(e), made=[], total={n:0,lost:{},loose:0,cams:0,outdoor:0};
-    for(const {f,x} of sheets){ try{ f.b64=f.b64||b64of(await f.file.arrayBuffer()); const p=(await pdfApi('pdfpages',{data:f.b64,pages:[x.n]})).pages[0]; if(!p) continue;
-          let bg=''; const body=JSON.stringify({est:e.id,data:p.src.split(',')[1]});
-          for(let n=0;n<8;n++){ const r=await fetch('api/planimg',{method:'POST',headers:{'Content-Type':'application/json'},body}), j=await r.json().catch(()=>({})); if(r.ok){ bg=j.id; break; } if(!/ещё не сохранена/.test(j.error||'')) throw new Error(j.error||'лист не сохранился'); save(); await new Promise(ok=>setTimeout(ok,1000)); }
-          if(!bg) continue; DRIMG[bg]=p.src;
-          made.push({id:uid(),name:x.floor?x.floor+' этаж':'стр. '+x.n,bg,w:p.w,h:p.h,marks:drwMarks(x,p),pts:[],hub:null,trunk:[],cov:[],scale:0});
-        }catch(er){ note=f.name+', стр. '+x.n+': '+er.message; } }
-    if(!S.estimates.includes(e)&&!S.estimates.some(x=>x.id===e.id)) return;
-    const cur=S.estimates.find(x=>x.id===e.id); cur.plan=cur.plan&&cur.plan.floors?cur.plan:{floors:[]};
-    if(cur.plan.floors.some(f=>!f.auto)) return;
-    drwIn(cur,()=>{ drwItems().forEach(i=>{ if(!i.iid) i.iid=uid(); });
-      if(made.length){ cur.plan.floors=[]; made.forEach(f=>{ cur.plan.floors.push(f); const r=drwAutoPlace(f); total.n+=r.n; drwAutoTrunk(f); }); }
-      else { const sh=drwSchemeSheet(); cur.plan.floors=sh?[sh]:[]; }
+  DRWBUSY=estId; if(view==='smedit') render(); const fail=[], made=[], lost={}; let placed=0;
+  try{ const have=new Set(e.plan.floors.filter(f=>!(f.auto&&!f.marks)&&!(drwEmpty(f)&&!f.marks)).map(f=>f.from).filter(Boolean));
+    for(const {f,x} of drwSheets(e)){ const from=f.name+'#'+x.n; if(have.has(from)) continue;
+      try{ f.b64=f.b64||b64of(await f.file.arrayBuffer()); const p=(await pdfApi('pdfpages',{data:f.b64,pages:[x.n]})).pages[0]; if(!p) throw new Error('страница не открылась');
+        let bg=''; const body=JSON.stringify({est:estId,data:p.src.split(',')[1]});
+        for(let n=0;n<8;n++){ const r=await fetch('api/planimg',{method:'POST',headers:{'Content-Type':'application/json'},body}), j=await r.json().catch(()=>({})); if(r.ok){ bg=j.id; break; } if(!/ещё не сохранена/.test(j.error||'')) throw new Error(j.error||'лист не сохранился'); save(); await new Promise(ok=>setTimeout(ok,1000)); }
+        if(!bg) throw new Error('лист не сохранился'); DRIMG[bg]=p.src;
+        made.push({id:uid(),name:x.floor?x.floor+' этаж':'стр. '+x.n,from,auto:1,bg,w:p.w,h:p.h,marks:drwMarks(x,p),pts:[],hub:null,trunk:[],cov:[],scale:0});
+      }catch(er){ fail.push(f.name+', стр. '+x.n+': '+er.message); } }
+    e=S.estimates.find(x=>x.id===estId); if(!e) return; e.plan=e.plan&&e.plan.floors?e.plan:{floors:[]};
+    drwIn(e,()=>{ drwItems().forEach(i=>{ if(!i.iid) i.iid=uid(); });
+      /* настоящие листы заменяют условную схему и пустые листы без подписей */
+      if(made.length) e.plan.floors=e.plan.floors.filter(f=>!((f.auto||drwEmpty(f))&&!f.marks));
+      const F=e.plan.floors; F.filter(f=>f.marks&&(f.auto||drwEmpty(f))).concat(made).forEach(f=>{ if(!F.includes(f)) F.push(f); if(!F.length) return; f.auto=1; drwRefill(f); });
+      if(!F.length||F.every(f=>f.auto&&!f.marks)){ const sh=drwSchemeSheet(); e.plan.floors=sh?[sh]:[]; }
+      e.plan.floors.forEach(f=>{ placed+=f.pts.length; Object.entries(drwNoItem(f)).forEach(([n,q])=>lost[n]=(lost[n]||0)+q); });
       smSave(); });
-    const n=cur.plan.floors.length;
-    if(n) toast(made.length?`Чертёж построен: листов ${n}, точек расставлено ${total.n}. Шкаф и магистраль поставлены предварительно — перетащите на место.`:'Чертёж построен схемой: плана проекта с подписями нет, места точек условные. Добавьте PDF плана и пересчитайте смету.'+(note?' ('+note+')':''));
+    const F=e.plan.floors, scheme=F.length===1&&F[0].auto&&!F[0].marks, notes=[];
+    if(Object.keys(lost).length) notes.push('Нет в смете: '+Object.entries(lost).map(([n,q])=>n+' — '+q).join(', '));
+    if(fail.length) notes.push('Не добавлены листы: '+fail.join('; '));
+    const over=drwIn(e,()=>drwItems().map(i=>[i.name,drwPlaced(i.iid)-Math.floor(num(i.qty))]).filter(x=>x[1]>0));
+    if(over.length) notes.push('На чертеже больше, чем в смете (проверьте, не один ли план из двух файлов): '+over.map(([n,q])=>n.slice(0,50)+' +'+q).join(', '));
+    if(F.length) toast((scheme?'Чертёж построен схемой: плана проекта с подписями нет, места точек условные. Добавьте PDF плана, нажмите «Распознать проект» и пересчитайте.':`Чертёж: листов ${F.length}, точек ${placed}. Шкаф и магистраль предварительные — проверьте.`)+(notes.length?' '+notes.join('. '):''), !!notes.length);
   }catch(er){ toast('Чертёж не построен: '+er.message,1); }
   finally{ DRWBUSY=''; if(view==='smedit') render(); } }
 /* --- расстановка по подписям самого проекта: место и номер берутся из файла, без угадывания --- */
