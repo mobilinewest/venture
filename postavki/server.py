@@ -1268,6 +1268,26 @@ def pdf_pages(body):
     return 200, {"total": total, "pages": out}
 
 
+def pdf_exact_read(body):
+    """Точное чтение проекта без ИИ: таблицы, подписи приборов на планах, структурная схема (pdf_exact.py)."""
+    try:
+        import pdf_exact
+    except ImportError:
+        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+        only = {int(n) for n in (body.get("pages") or [])[:pdf_exact.MAX_PAGES]}
+    except (ValueError, TypeError):
+        return 400, {"error": "Файл передан неверно"}
+    if not 0 < len(data) <= 36_000_000:
+        return 400, {"error": "PDF пустой или больше 36 МБ"}
+    with PDFIUM_LOCK:
+        try:
+            return 200, pdf_exact.read(data, only or None)
+        except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
+            return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+
+
 def ai_request_error(body):
     """Помощник — только для задач программы: свои инструменты, без серверных инструментов и огромных инструкций."""
     tools = body.get("tools") or []
@@ -2339,6 +2359,10 @@ def make_handler(store):
                 if "kp:edit" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
                 return self.send(*pdf_pages(body))
+            if path == "/api/pdfexact":
+                if "kp:edit" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Нет прав"})
+                return self.send(*pdf_exact_read(body))
             if path == "/api/pdfsplit":
                 if "kp:edit" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})

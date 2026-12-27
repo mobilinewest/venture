@@ -120,6 +120,38 @@ class App(unittest.TestCase):
             doc.close()
             self.node_check("drw_checks.js", turned, *filter(None, [os.environ.get("SHOT")]))
 
+    def test_exact_reading_and_points(self):
+        """Таблица, подписи на плане и структурная схема читаются из PDF без ИИ; точки встают на свои места."""
+        try:
+            import pypdfium2 as pdfium
+        except ImportError:
+            self.skipTest("нет pypdfium2")
+        node = shutil.which("node")
+        if not node or subprocess.run([node, "-e", "require.resolve('playwright')"], capture_output=True).returncode:
+            self.skipTest("нет node/playwright")
+        with tempfile.TemporaryDirectory() as d:
+            flat, pdf = os.path.join(d, "flat.pdf"), os.path.join(d, "project.pdf")
+            r = subprocess.run([node, str(HERE / "make_project.js"), flat], capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            doc = pdfium.PdfDocument(flat)
+            for page in doc:
+                page.set_rotation(180)
+            doc.save(pdf)
+            doc.close()
+            sys.path.insert(0, str(HERE.parent))
+            import pdf_exact
+            table, plan, scheme = pdf_exact.read(pathlib.Path(pdf).read_bytes())["pages"][:3]
+            self.assertEqual([(x["type"], x["unit"], x["qty"]) for x in table["rows"]],
+                             [("DS-TEST-1143", "шт", 5), ("ИП 212-64", "шт", 2), ("UTP Cat 6", "м", 120), ("Д20", "м", 40)])
+            self.assertEqual({x["section"] for x in table["rows"]}, {"Видеонаблюдение"})
+            marks = {x["t"]: x for x in plan["labels"]}
+            self.assertEqual(sorted(marks), ["1BTH1.7", "1BTH1.8", "BIAD1", "ВН1", "КМ1", "КМ2", "КТ1"])
+            self.assertEqual((marks["КМ1"]["c"], marks["КМ2"]["c"], marks["КМ1"]["h"], marks["BIAD1"]["w"], plan["floor"]),
+                             ("red", "magenta", 0.8, 3, 1))
+            self.assertEqual(sorted((x["floor"], x["k"], x["qty"]) for x in scheme["diagram"]),
+                             [(1, "ВН", 3), (1, "КМ", 2), (1, "КМ", 4), (1, "КТ", 1)])
+            self.node_check("exact_checks.js", pdf)
+
     def test_reading_project_and_questions(self):
         """Ответ помощника: без потерь и повторов, вопросы решаются в смете."""
         self.node_check("reading_checks.js")

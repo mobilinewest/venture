@@ -3860,7 +3860,7 @@ function smKind(n){ const t=String(n||'').toLowerCase().replace(/ё/g,'е');
   if(/извещател|датчик|сирен|ип ?21|ип ?10/.test(t)) return 'detector';
   return 'other'; }
 const smPorts = (n,k) => k==='outlet'?(/двойн|2 ?порт|2x|2х|×2/i.test(n)?2:/четыр|4 ?порт|4x|4х/i.test(n)?4:1):undefined;
-const smCabType = n => { const t=String(n||'').toLowerCase(); return /кспв|кпсв/.test(t)?'kspv':/шввп|пвс/.test(t)?'shvvp':/оптич|optic|fiber/.test(t)?'optic':/ввг|питан|силов/.test(t)?'power':/ftp|уличн|наружн/.test(t)?'ftp':'utp'; };
+const smCabType = n => { const t=String(n||'').toLowerCase(); return /кспв|кпс/.test(t)?'kspv':/шввп|пвс/.test(t)?'shvvp':/оптич|optic|fiber/.test(t)?'optic':/ввг|питан|силов/.test(t)?'power':/ftp|уличн|наружн/.test(t)?'ftp':'utp'; };
 const smBlankParams = () => ({method:'price', avgRun:25, reserve:10, mount:'gofra', height:3, wall:'brick', coefH:30, drill:0.5, doc:false, eqInclude:true, overhead:0, discount:0, vatMode:'none'});
 let SE=null, SMF=[], SMBUSY=false;
 const smAIok = () => Store.mode==='server' && can('ai:use') && !!AI.status && AI.status.sdk && AI.status.hasKey && AI.status.enabled;
@@ -3970,9 +3970,11 @@ function smTextCheck(texts){ const e=SE, keep=SE; if(!texts.length) return;
 async function smRead(){
   if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; SMNOW=''; render(); const tables=[], errs=[], est=SE.id, list=SMF.slice();
   const isVed=rows=>rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2;
-  const pdfs=[], parts=[], texts=[];
+  const pdfs=[], parts=[], texts=[], exact=[];
   for(const f of list){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
-      if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(!smAIok()) pdfs.push(pr); else texts.push({f:f.name,rows:pr}); } }
+      if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ smNow(`Читаю таблицы и подписи: ${f.name}…`);
+        try{ const ex=await pdfExact(b64of(await f.arrayBuffer())), E=smExactRead(ex,f.name); if(ex.partial) errs.push(f.name+': файл очень большой — точная сверка прошла не по всем страницам'); if(E.items.length||E.cables.length||E.conduits.length||E.marks.length||Object.keys(E.diag).length||E.scans.length) exact.push(E); }catch(er){ errs.push(f.name+': точная сверка не прошла — '+er.message); }
+        const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(exact.some(E=>E.file===f.name&&(E.items.length||E.cables.length||Object.keys(E.diag).length))){} else if(!smAIok()) pdfs.push(pr); else texts.push({f:f.name,rows:pr}); } }
       if(smAIok()&&!(t?.rows&&isVed(t.rows))) parts.push(...await smParts(f)); }catch(er){ errs.push(f.name+': '+er.message); } }
   let read=null; try{ if(smAIok()&&parts.length) read=await smReadParts(parts,errs); }catch(er){ errs.push(er.message); }
   // пока шло чтение, могли открыть другую смету — результат идёт в ту, для которой читали
@@ -3982,12 +3984,19 @@ async function smRead(){
   try{
     const ved=tables.filter(t=>isVed(t.rows)); if(ved.length) smFromTables(ved);
     if(pdfs.length){ const n=pdfs.reduce((a,r)=>a+pdfSpecItems(r),0); toast(n?`Из текста PDF без ИИ найдено позиций: ${n}. Проверьте спецификацию.`:'В тексте PDF не нашлось строк «наименование — ед. — количество»',!n); if(n) pdfs.done=1; }
-    if(smAIok()&&parts.length){ if(read) smApplySpec(read.spec,read.files); }
-    else if(ved.length||pdfs.done){}
+    // таблицы и схема из самих файлов — поверх того, что выписал помощник (или вместо него, если его нет)
+    const byFile=exact.filter(E=>E.items.length||E.cables.length||E.conduits.length||Object.keys(E.diag).length), names=byFile.map(E=>E.file); let diagChecks=[];
+    if(read){ const m=smExactMerge(read.spec,byFile.filter(E=>read.files.read.includes(E.file)||!parts.some(p=>p.file===E.file))); read.spec=m.spec; diagChecks=m.checks; read.files.read=[...new Set([...read.files.read,...names])]; read.files.full=[...new Set([...read.files.full,...names.filter(n=>!parts.some(p=>p.file===n))])];
+      if(m.fixed||m.added) m.spec.notes.push(`Сверка по таблицам и схеме файла: исправлено количеств — ${m.fixed}, добавлено пропущенных строк — ${m.added}.`); }
+    else if(byFile.length&&!smAIok()){ const m=smExactMerge({},byFile); diagChecks=m.checks; read={spec:m.spec,files:{read:names,full:names}}; }
+    const C=smExactChecks(exact); if(C.questions.length&&read){ read.spec.questions=read.spec.questions||[]; C.questions.forEach(q=>{ const item=read.spec.items.findIndex(i=>smKey(i)===smKey(q)); read.spec.questions.push({...q,item:item<0?undefined:item}); }); }
+    if(read){ smApplySpec(read.spec,read.files); }
+    if(exact.length){ const seen=new Set(exact.map(E=>E.file)); SE.checks=[...(SE.checks||[]).filter(c=>!seen.has(c.file)),...C.checks,...diagChecks].slice(-60); }
+    if(read||(smAIok()&&parts.length)||ved.length||pdfs.done){}
     else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
     else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/CSV/Word или DXF-чертёж.',1);
     const skipped=smProfileFilter(SE,before); if(skipped) toast(`Пропущено не по профилю: ${skipped}. Список — под спецификацией.`);
-    if(read) smTextCheck(texts);
+    if(read) smTextCheck(texts.filter(t=>!names.includes(t.f)));
     smSave(); }
   catch(er){ errs.push(er.message); }
   if(open&&open.id!==est) SE=open;
@@ -3995,7 +4004,7 @@ async function smRead(){
 /* --- отбор позиций из файлов проекта по профилю фирмы --- */
 const SM_PROF_ON=['cctv','scs','acs','ops','soue','call','net','srv','vks','tel'];
 const smProf=k=>{ const p=(S.settings.smProfile||{})[k]; return p===undefined?SM_PROF_ON.includes(k):!!p; };
-const SM_OUT_HEAD=/пожаротуш|лифт|электроснаб|электрооборуд|электроосвещ|силов|освещ|отоплен|вентиляц|кондиционир|водопровод|водоснаб|канализ|газоснаб|теплоснаб|теплов|архитектур|конструкц|общестроит|отделочн|сантех|технологич|благоустр/i;
+const SM_OUT_HEAD=/светотехн|пожаротуш|лифт|электроснаб|электрооборуд|электроосвещ|силов|освещ|отоплен|вентиляц|кондиционир|водопровод|водоснаб|канализ|газоснаб|теплоснаб|теплов|архитектур|конструкц|общестроит|отделочн|сантех|технологич|благоустр/i;
 /* раздел проекта по заголовку: ключ системы, '~' — чужой раздел, '' — непонятно */
 const smHead=t=>{ const l=String(t||''); return SM_OUT_HEAD.test(l)&&!/сет[иь] связи|слаботоч|видеонаб|скуд|скс|лвс|видеоконференц/i.test(l)?'~':smSysDetect(l); };
 /* строка без ед. и количества с одним текстом — подзаголовок: вернуть новый раздел или null, если это не заголовок */
@@ -4194,14 +4203,14 @@ function smApplySpec(x,files){ const e=SE;
       if(num(old.qty)!==row.qty&&!(partial(old)&&row.qty<num(old.qty))){ rr.changed.push({iid:old.iid,name:old.name,was:num(old.qty),now:row.qty}); old.qty=row.qty; } return; }
     const twin=smFindOld(others,row);           // то же самое уже взято из другого файла — не удваиваем молча
     if(twin){ unm.push({name:row.name,qty:row.qty,unit:row.unit,kind:row.kind,sys:row.sys,source:`похоже на уже взятое из «${twin.file}»: ${fq(twin.qty)}`}); return; }
-    ids[n]=uid(); rr.added++; e.spec.items.push({iid:ids[n],ai:1,file:i.file,source:i.source?String(i.source).slice(0,120):undefined,secSys:row.sys,...row}); });
+    ids[n]=uid(); rr.added++; e.spec.items.push({iid:ids[n],ai:1,file:i.file,source:i.source?String(i.source).slice(0,120):undefined,secSys:i.secSys??row.sys,...row}); });
   if(again) rr.missing=pool.filter(o=>e.spec.items.includes(o)&&!partial(o)).map(o=>{ o.iid=o.iid||uid(); return o.iid; });      // остаются в смете, пока вы сами не уберёте
   const merge=(list,add,val)=>{ const olds=e.spec[list].filter(mine);
     (add||[]).forEach(c=>{ if(!(num(c.meters)>0)) return; const n={...c,kind:val(c)};
       const old=olds.find(o=>smKey(o)===smKey(c)&&o.kind===n.kind)||olds.find(o=>(!o.file||!c.file||o.file===c.file)&&smSameRun(o,n,list));
       if(old){ olds.splice(olds.indexOf(old),1); old.iid=old.iid||uid(); const m=num(c.meters);
         if(num(old.meters)!==m&&!(partial(old)&&m<num(old.meters))){ rr.changed.push({list,iid:old.iid,name:old.name||SMM[SMCAB[old.kind]]?.n||old.kind,was:num(old.meters),now:m}); old.meters=m; } return; }
-      e.spec[list].push({iid:uid(),ai:1,file:c.file,secSys:SMSYS[c.sys]?c.sys:'',name:c.name||'',kind:n.kind,meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}); }); };
+      e.spec[list].push({iid:uid(),ai:1,file:c.file,secSys:c.secSys??(SMSYS[c.sys]?c.sys:''),name:c.name||'',kind:n.kind,meters:num(c.meters),sys:SMSYS[c.sys]?c.sys:''}); }); };
   merge('cables',x.cables,c=>SMCAB[c.kind]?c.kind:smCabType(c.name)); merge('conduits',x.conduits,c=>c.kind==='tray'?'tray':'gofra');
   const p=x.params||{}; if(num(p.height)) e.params.height=num(p.height); if(['concrete','brick','light'].includes(p.wall)) e.params.wall=p.wall; if(num(p.avgRun)) e.params.avgRun=num(p.avgRun);
   if(x.object&&!e.object) e.object=String(x.object);
@@ -4217,7 +4226,7 @@ function smApplySpec(x,files){ const e=SE;
   e.shrunk=(x.shrunk||[]).map(z=>{ const list=z.list||'items', row=list==='items'?smFindOld(e.spec.items,{name:z.name,kind:e.spec.items.find(i=>smKey(i)===smKey(z))?.kind}):e.spec[list].find(o=>smSameRun(o,z,list));
     if(row) row.iid=row.iid||uid(); return {list,iid:row?.iid,name:String(z.name||'').slice(0,200),qty:z.qty,was:z.was,why:z.why||'в одной из частей проекта'}; }).filter(z=>z.iid);
   e.reread={...rr,again};
-  toast(again?`Перечитано: изменено ${rr.changed.length}, добавлено ${rr.added}, не найдено вновь ${rr.missing.length} (оставлены). Проверьте блок «Что изменилось».`:`ИИ-агент нашёл позиций: ${(x.items||[]).length}. Проверьте спецификацию и нажмите «Рассчитать смету»`); }
+  toast(again?`Перечитано: изменено ${rr.changed.length}, добавлено ${rr.added}, не найдено вновь ${rr.missing.length} (оставлены). Проверьте блок «Что изменилось».`:`${smAIok()?'ИИ-агент нашёл позиций':'Из таблиц проекта взято позиций'}: ${(x.items||[]).length}. Проверьте спецификацию и нажмите «Рассчитать смету»`); }
 /* что изменилось после чтения и что не найдено вовсе */
 function smRRDone(){ delete SE.reread; delete SE.specPrev; delete SE.shrunk; smSave(); render(); }
 function smRRRestore(){ if(!SE.specPrev||!confirm('Вернуть перечень, который был до последнего чтения?')) return; SE.spec=JSON.parse(SE.specPrev); delete SE.reread; delete SE.specPrev; smSave(); render(); }
@@ -4320,7 +4329,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
     ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен. Без него читаются: чертежи DXF, таблицы Excel/Word, текст PDF (спецификации и ведомости). Сканы и фото планов читает только ИИ — ключ задаётся в Настройках сервера.':'В локальном режиме читаются чертежи DXF и таблицы Excel/Word. Текст PDF читает сервер, сканы и фото — ИИ-агент в сетевом режиме.'}</p>`:''}
     ${smRRBox(e,ro)}
     ${smQBox(e,ro)}
-    ${(e.notes||[]).length?`<details class="hint"><summary><b>Заметки помощника по проекту (${e.notes.length})</b></summary>${e.notes.map(esc).join('<br>')}</details>`:''}</div>
+    ${(e.notes||[]).length?`<details class="hint"><summary><b>Заметки помощника по проекту (${e.notes.length})</b></summary>${e.notes.map(esc).join('<br>')}</details>`:''}${smChecksHtml(e)}</div>
    <h2>2. Спецификация оборудования</h2><div class="card"><div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th style="width:170px">Раздел</th><th style="width:190px">Вид (для работ)</th><th style="width:90px">Кол-во</th><th style="width:80px">Ед.</th><th style="width:70px">Портов</th><th></th></tr></thead><tbody>
     ${e.spec.items.map((i,n)=>`<tr><td>${n+1}${i.how==='counted'?' <span title="посчитано ИИ по плану — проверьте">👁</span>':''}</td><td><input value="${esc(i.name)}" onchange="SE.spec.items[${n}].name=this.value;smSave()"></td><td><select onchange="SE.spec.items[${n}].sys=this.value;smSave()"><option value="">авто</option>${Object.entries(SMSYS).map(([k,t])=>`<option value="${k}" ${i.sys===k?'selected':''}>${t}</option>`).join('')}</select></td><td><select onchange="SE.spec.items[${n}].kind=this.value;smSave();render()">${kOpts(i.kind)}</select>${i.noWork?'<div class="mut" style="font-size:11px">работы — по ведомости</div>':''}</td>
       <td><input class="num" value="${esc(i.qty)}" onchange="SE.spec.items[${n}].qty=num(this.value);smSave()"></td><td><input value="${esc(i.unit||'шт')}" onchange="SE.spec.items[${n}].unit=this.value;smSave()"></td>
@@ -4616,7 +4625,9 @@ function drwSym(t,x,y,R,c,rot,noSec){
     ${t==='camo'?`<path d="M${x-R*1.6},${y-R*.95}H${x+R*.5}V${y+R*.95}H${x-R*1.6}" fill="none"/>`:''}<rect x="${x-R*1.3}" y="${y-R*.6}" width="${R*1.6}" height="${R*1.2}"/><path d="M${x+R*.3},${y}L${x+R*1.2},${y-R*.65}V${y+R*.65}Z"/></g>`; }
 /* позиции точек по порядку: КМ1, КМ2… (на каждом этаже заново или сквозь все) */
 function drwLabels(){ const byId=new Map(SE.spec.items.map(i=>[i.iid,i])), out=new Map(); let n={};
-  SE.plan.floors.forEach(f=>{ if(SE.plan.num!=='all') n={}; f.pts.forEach(p=>{ const i=byId.get(p.iid); if(!i) return; const t=drwType(i), k=DRW_T[t]?.p||DRW_P[i.kind]||'О'; n[k]=(n[k]||0)+1; out.set(p.id,{label:k+n[k],item:i,sys:drwSys(i),type:t}); }); }); return out; }
+  const taken=new Set(SE.plan.floors.flatMap(f=>f.pts.map(p=>p.tag).filter(Boolean)));          // подписи из проекта не занимаем
+  SE.plan.floors.forEach(f=>{ if(SE.plan.num!=='all') n={}; f.pts.forEach(p=>{ const i=byId.get(p.iid); if(!i) return; const t=drwType(i), k=DRW_T[t]?.p||DRW_P[i.kind]||'О';
+    let label=p.tag; if(!label){ do{ n[k]=(n[k]||0)+1; }while(taken.has(k+n[k])); label=k+n[k]; } out.set(p.id,{label,item:i,sys:drwSys(i),type:t}); }); }); return out; }
 /* трасса точки: перпендикуляром на магистраль и по ней к шкафу; без магистрали — прямым углом */
 function drwRoute(f,p){ const i=SE.spec.items.find(x=>x.iid===p.iid);
   if(i&&DRW_TOCTL.has(i.kind)){ const C=f.pts.filter(q=>SE.spec.items.find(x=>x.iid===q.iid)?.kind==='controller').sort((a,b)=>Math.abs(a.x-p.x)+Math.abs(a.y-p.y)-Math.abs(b.x-p.x)-Math.abs(b.y-p.y))[0]; if(C) return [[p.x,p.y],[C.x,p.y],[C.x,C.y]]; }
@@ -4718,7 +4729,8 @@ function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===v
     <b>Оборудование по смете</b><div class="hint">Нажмите позицию и щёлкайте по плану.</div>
     <div id="drwList">${items.map((i,k)=>{ const n=drwPlaced(i.iid), need=num(i.qty), left=need-n; return `<button class="sm drwi ${DR.item===i.iid&&DR.tool==='add'?'pri':''}" ${dis} style="display:block;width:100%;text-align:left;margin:3px 0;white-space:normal" onclick="drwPick(${k})"><span style="color:${DRW_C[drwSys(i)]}">●</span> ${esc(i.name)}<br><span class="mut">в смете ${fq(need)} · на чертеже ${n}${left>0?` · осталось ${fq(left)}`:left<0?` · лишних ${fq(-left)}`:' · всё'}</span></button>${DRW_T[drwType(i)]?`<div class="mut" style="margin:-2px 0 4px">высота h, м <input class="num" style="width:56px;padding:1px 4px" value="${drwH(i)}" ${dis} onchange="SE.spec.items.find(x=>x.iid===${js(i.iid)}).h=num(this.value);drwDone()"></div>`:''}`; }).join('')||'<p class="mut">В спецификации нет оборудования для размещения.</p>'}</div>
     ${drwLost()?`<div class="warnbox">Точек без позиции в смете: ${drwLost()}. ${ro?'':'<button class="sm" onclick="drwDropLost()">Убрать их</button>'}</div>`:''}
-    ${!ro&&Store.mode==='server'&&smAIok()&&drwSrc(f)?`<button class="sm" style="margin-top:8px" onclick="drwAI(this)">🤖 Найти точки на этом листе (помощник)</button><div class="hint">Положение будет приблизительным — проверьте и поправьте.</div>`:''}
+    ${!ro&&f.marks?.length?`<button class="sm pri" style="margin-top:8px" onclick="drwPlaceMarks()">📍 Расставить по подписям проекта (${f.marks.length})</button>`:''}
+    ${!ro&&!f.marks?.length&&Store.mode==='server'&&smAIok()&&drwSrc(f)?`<button class="sm" style="margin-top:8px" onclick="drwAI(this)">🤖 Найти точки на этом листе (помощник)</button><div class="hint">Положение будет приблизительным — проверьте и поправьте.</div>`:''}
     <label class="f" style="margin-top:8px">Размер значков<input type="range" min="0.4" max="2.5" step="0.1" value="${num(e.plan.size)||1}" ${dis} onchange="SE.plan.size=+this.value;smSave();drwRender()"></label>
    </div></div>`;
   const C=drwCables(); if(C.length){ const tot={}; C.forEach(c=>{ const t=tot[c.cable]||(tot[c.cable]={n:0,len:0,no:0,loop:0}); if(c.loop){ t.loop++; return; } t.n++; t.len+=c.len; if(!c.len) t.no++; });
@@ -4762,7 +4774,7 @@ function drwAddBlank(){ drwNewFloor({src:'',w:2400,h:1700}); }
 async function drwNewFloor(x){ let bg='';
   if(x.src&&Store.mode==='server'){ const body=JSON.stringify({est:SE.id,data:x.src.split(',')[1]}); let r, j;
     for(let n=0;n<8;n++){ r=await fetch('api/planimg',{method:'POST',headers:{'Content-Type':'application/json'},body}); j=await r.json().catch(()=>({})); if(r.ok||!/ещё не сохранена/.test(j.error||'')) break; save(); await new Promise(ok=>setTimeout(ok,1000)); }   /* новая смета могла не успеть сохраниться */ if(!r.ok) throw new Error(j.error||'лист не сохранился'); bg=j.id; DRIMG[bg]=x.src; }
-  const n=SE.plan.floors.length+1; SE.plan.floors.push({id:uid(),name:x.name||n+' этаж',...(bg?{bg}:{src:x.src}),w:x.w,h:x.h,pts:[],hub:null,trunk:[],cov:[],scale:0}); DR.f=n-1; DR.hist=[]; smSave(); render(); }
+  const n=SE.plan.floors.length+1; SE.plan.floors.push({id:uid(),name:x.name||n+' этаж',...(bg?{bg}:{src:x.src}),w:x.w,h:x.h,...(x.marks?.length?{marks:x.marks}:{}),pts:[],hub:null,trunk:[],cov:[],scale:0}); DR.f=n-1; DR.hist=[]; smSave(); render(); }
 async function drwAddFile(file){ if(!file) return;
   try{
     if(/\.pdf$/i.test(file.name)){ if(Store.mode!=='server') throw new Error('PDF открывается в сетевом режиме (через сервер). Без сервера добавьте фото или снимок плана.');
@@ -4778,10 +4790,35 @@ async function drwAddFile(file){ if(!file) return;
       await drwNewFloor({src:cv.toDataURL('image/jpeg',.65),w:cv.width,h:cv.height}); }
   }catch(e){ toast(file.name+': '+e.message,1); } }
 async function drwPages(pages){ const r=await fetch('api/pdfpages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:DR.pdf,pages})}); const j=await r.json().catch(()=>({error:'непонятный ответ сервера'})); if(!r.ok) throw new Error(j.error||'ошибка'); return j; }
+/* --- расстановка по подписям самого проекта: место и номер берутся из файла, без угадывания --- */
+function drwItemFor(items,m){ const nm=i=>String(i.name).toLowerCase(), of=(kinds,types)=>items.filter(i=>kinds.includes(i.kind)&&types.includes(drwType(i))), re=r=>items.filter(i=>r.test(nm(i)));
+  let c=[];
+  if(m.k==='КМ'){ c=of(['outlet','phone'],[m.c==='magenta'?'queue':'lan']); if(!c.length) c=of(['outlet'],['lan','o','queue']); }
+  else if(m.k==='КТ') c=of(['outlet','phone'],['tel']);
+  else if(m.k==='ВН'){ c=of(['camera','ptz'],['cam']); if(!c.length) c=of(['camera','ptz'],['camo']); }
+  else if(m.k==='BIAD'){ const sp=items.filter(i=>i.kind==='speaker'); c=m.w?sp.filter(i=>new RegExp('(?<!\\d)'+m.w+'\\s?вт','i').test(i.name)):[]; if(!c.length&&sp.length===1) c=sp; }
+  else if(m.k==='ИП') c=re(/извещатель.*(дымов|ип ?212)|^ип ?212/);
+  else if(m.k==='ИПР') c=re(/извещатель.*ручн|^ипр/);
+  else if(m.k==='ОПОП') c=re(/оповещатель|опоп/).filter(i=>i.kind!=='speaker'||!/громкоговор/.test(nm(i)));
+  return c.find(i=>num(i.qty)>drwPlaced(i.iid))||c[0]; }
+function drwAutoPlace(f){ const items=drwItems(), have=new Set(f.pts.map(p=>p.tag).filter(Boolean)), lost={}; let n=0;
+  items.forEach(i=>{ if(!i.iid) i.iid=uid(); });
+  (f.marks||[]).forEach(m=>{ const tag=String(m.t); if(have.has(tag)) return; const i=drwItemFor(items,m);
+    if(!i){ const k=m.k+(m.w?' '+m.w+' Вт':''); lost[k]=(lost[k]||0)+1; return; }
+    have.add(tag); f.pts.push({id:uid(),iid:i.iid,x:m.x,y:m.y,rot:0,tag}); n++; });
+  return {n,lost}; }
+const drwPlaceMsg = r => `Расставлено по подписям проекта: ${r.n}.`+(Object.keys(r.lost).length?` Нет позиции в смете для: ${Object.entries(r.lost).map(([k,v])=>k+' — '+v).join(', ')}.`:'');
+function drwPlaceMarks(){ drwDo(f=>{ const r=drwAutoPlace(f); toast(drwPlaceMsg(r),!r.n); }); }
 async function drwTake(){ const want=[...document.querySelectorAll('.drwpg:checked')].map(x=>+x.value); if(!want.length) return toast('Отметьте хотя бы одну страницу',1);
   if(want.length>12) return toast('Не больше 12 страниц за раз',1);
   closeDlg(); toast('Готовлю листы…');
-  try{ for(const n of want){ const p=(await drwPages([n])).pages[0]; if(p) await drwNewFloor({src:p.src,w:p.w,h:p.h}); } DR.pdf=null; }catch(e){ toast(e.message,1); } }
+  try{ let ex=null; try{ ex=await pdfExact(DR.pdf,want); }catch(e){ toast('Подписи на листах не прочитаны: '+e.message,1); }
+    const total={n:0,lost:{}}; let sheets=0;
+    for(const n of want){ const p=(await drwPages([n])).pages[0]; if(!p) continue; const x=(ex?.pages||[]).find(q=>q.n===n), k=x?p.w/x.w:1;
+      const marks=x&&!x.diagram.length?x.labels.map(l=>({k:l.k,n:l.n,t:l.t,x:Math.round(l.x*k),y:Math.round(l.y*k),...(l.c?{c:l.c}:{}),...(l.w?{w:l.w}:{})})).filter(l=>l.x>=0&&l.y>=0&&l.x<=p.w&&l.y<=p.h):[];
+      await drwNewFloor({src:p.src,w:p.w,h:p.h,name:x?.floor?x.floor+' этаж':undefined,marks});
+      if(marks.length){ const r=drwAutoPlace(drwFloor()); sheets++; total.n+=r.n; Object.entries(r.lost).forEach(([a,v])=>total.lost[a]=(total.lost[a]||0)+v); smSave(); render(); } }
+    DR.pdf=null; if(sheets) toast(drwPlaceMsg(total),!total.n); }catch(e){ toast(e.message,1); } }
 /* --- помощник находит точки: лист режется на 4 части с перекрытием, чтобы значки были крупными --- */
 async function drwAI(btn){ let f=drwFloor(); const estId=SE.id, floorId=f.id, want=drwItems().map(i=>({i,left:num(i.qty)-drwPlaced(i.iid)})).filter(x=>x.left>0);
   if(!want.length) return toast('Всё оборудование уже расставлено');
@@ -4911,6 +4948,83 @@ function pdfSpecItems(rows){ let n=0, sys=''; const UN=/^(шт|м|м\.п|п\.?м
     if(k==='cable'||k==='conduit'){ if(/^(м|м\.п|п\.?м|пог)/.test(u)){ if(k==='cable') SE.spec.cables.push({secSys:sec,name,kind:smCabType(name),meters:q,sys:sy}); else SE.spec.conduits.push({secSys:sec,name,kind:/канал|лоток/i.test(name)?'tray':'gofra',meters:q,sys:sy}); } else SE.spec.items.push({secSys:sec,name,qty:q,unit:u,kind:'other',sys:sy}); }
     else SE.spec.items.push({secSys:sec,name,qty:q,unit:u,kind:k,sys:sy,ports:smPorts(name,k),how:'spec'}); n++; });
   return n; }
+
+/* ==== ТОЧНОЕ ЧТЕНИЕ ПРОЕКТА БЕЗ ИИ: таблицы, подписи на планах и структурная схема прямо из файла (pdf_exact.py) ==== */
+async function pdfExact(data,pages){ const r=await fetch('api/pdfexact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,pages})}); const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||'ошибка'); return j; }
+const smLat = t => String(t||'').toUpperCase().replace(/[АВЕКМНОРСТХ]/g,c=>'ABEKMHOPCTX'['АВЕКМНОРСТХ'.indexOf(c)]).replace(/[^A-ZА-Я0-9]/g,'');
+const smNums = t => (String(t||'').replace(/(\d),(\d)/g,'$1.$2').match(/\d+(\.\d+)?/g)||[]);
+/* одна и та же позиция: в названии есть тип из спецификации, либо почти те же слова и не спорят числа */
+function smSameItem(ai,x){ const code=smLat(x.type), name=smLat(ai.name); if(code.length>=4&&/\d|[A-Z]/.test(code)&&name.includes(code)) return 3;
+  const a=smCodes(ai.name).map(smLat), b=smCodes(x.name).map(smLat); if(a.length&&b.length&&!a.some(c=>b.some(d=>c.includes(d)||d.includes(c)))) return 0;
+  const p=smNums(ai.name), q=smNums(x.name); if(p.length&&q.length&&!p.every(n=>q.includes(n))&&!q.every(n=>p.includes(n))) return 0;
+  const words=t=>new Set(smKey({name:t}).split(' ').filter(w=>w.length>2)), u=words(ai.name), v=words(x.name), both=[...u].filter(w=>v.has(w)).length, s=both/(Math.min(u.size,v.size)||1);
+  return both>=2&&s>=.6?s:0; }
+const SM_DIAG={lan:{name:'Информационная розетка (ЛВС)',kind:'outlet',sys:'scs'},queue:{name:'Информационная розетка (электронная очередь и инфокиоск)',kind:'outlet',sys:'scs'},
+  tel:{name:'Телефонная розетка (КТ)',kind:'outlet',sys:'tel'},cam:{name:'Сетевая видеокамера внутренняя',kind:'camera',sys:'cctv'},camo:{name:'Сетевая видеокамера наружная',kind:'camera',sys:'cctv'}};
+const smDiagCat = d => d.k==='КТ'?'tel':d.k==='ВН'?(d.out?'camo':'cam'):d.c==='magenta'?'queue':'lan';
+/* что сказано в самом файле: строки спецификации и количества по структурной схеме */
+function smExactRead(ex,file){ const out={file,items:[],cables:[],conduits:[],works:[],diag:{},marks:[],scans:[]};
+  let cur='';                                     // раздел спецификации продолжается на следующих листах
+  const own={'ПС':'ops','АПС':'ops','ОПС':'ops','ОС':'ops','ОП':'soue','СОУЭ':'soue'}[ex.part]||'';   // из штампа «Раздел-…»
+  (ex.pages||[]).forEach(p=>{ if(p.scan) out.scans.push(p.n);
+    (p.diagram||[]).forEach(d=>{ const c=smDiagCat(d); out.diag[c]=(out.diag[c]||0)+num(d.qty); });
+    if(!(p.diagram||[]).length) (p.labels||[]).forEach(l=>out.marks.push({...l,page:p.n,floor:p.floor}));
+    (p.rows||[]).forEach(r=>{ const name=(r.type&&!smLat(r.name).includes(smLat(r.type))?r.name+' '+r.type:r.name).replace(/\s+/g,' ').trim().slice(0,200);
+      const unit=String(r.unit||'шт').toLowerCase(), q=num(r.qty); if(!(q>0)||name.length<3||/^итого/i.test(name)) return;
+      if(p.kind==='works'){ out.works.push({name,type:r.type,qty:q,unit}); return; }
+      if(!/лот(ок|ка)|металл?о ?конструкц/i.test(r.section||'')) cur=smHead(r.section||'')||cur;   // заголовок про лотки и крепёж раздел не меняет
+      if(/щит ?шс|шкаф связи/i.test(r.section||'')) cur='scs';
+      const hs=/медицинск/i.test(name)?'~':cur||own, sys=hs==='~'?'':hs||smSysDetect(name), kind=smKind(name), row={name,type:r.type,unit,sys,secSys:hs,source:`${file}, стр. ${p.n} (из таблицы)`};
+      if((kind==='cable'||kind==='conduit')&&/^(м|м\.п|п\.?м|пог)/.test(unit)) out[kind==='cable'?'cables':'conduits'].push({...row,meters:q,kind:kind==='cable'?smCabType(name):/канал|лоток/i.test(name)?'tray':'gofra'});
+      else out.items.push({...row,qty:q,kind:kind==='cable'||kind==='conduit'?'other':kind,how:'spec'}); }); });
+  return out; }
+/* таблица из файла главнее пересказа помощника: количество берётся из неё, пропущенные строки добавляются */
+function smExactMerge(spec,E){ const x={items:[],cables:[],conduits:[],notes:[],questions:[],...spec}; let fixed=0, added=0;
+  E.forEach(e=>{
+    const pairs=[]; e.items.forEach((row,r)=>(x.items||[]).forEach((ai,a)=>{ if(ai.exact) return; const s=smSameItem(ai,row); if(s) pairs.push([s+(ai.file===e.file?.5:0),r,a]); }));
+    const usedR=new Set(), usedA=new Set();
+    pairs.sort((p,q)=>q[0]-p[0]).forEach(([,r,a])=>{ if(usedR.has(r)||usedA.has(a)) return; usedR.add(r); usedA.add(a); const row=e.items[r], ai=x.items[a];
+      if(num(ai.qty)!==row.qty){ fixed++; ai.qty=row.qty; } ai.how='spec'; ai.source=row.source; ai.file=e.file; ai.exact=1; if(!ai.sys) ai.sys=row.sys; });
+    e.items.forEach((row,r)=>{ if(!usedR.has(r)){ x.items.push({...row,file:e.file,exact:1}); added++; } });
+    ['cables','conduits'].forEach(l=>{ const used=new Set(); e[l].forEach(row=>{ const hit=x[l].find(c=>!c.exact&&!used.has(c)&&smSameRun(c,row,l));
+      if(hit){ used.add(hit); if(num(hit.meters)!==row.meters){ fixed++; hit.meters=row.meters; } hit.file=e.file; hit.exact=1; }
+      else { const c={...row,file:e.file,exact:1}; x[l].push(c); used.add(c); added++; } }); });
+  });
+  // структурная схема: спецификация старше схемы; чего в таблицах нет — берётся по схеме
+  const checks=[];
+  E.filter(e=>Object.keys(e.diag).length).forEach(e=>{
+    const rows=(kinds,types)=>x.items.filter(i=>kinds.includes(i.kind)&&types.includes(drwType(i))&&!smSkip('items',{...i})&&!/штепсел|заземл|220 ?в/i.test(i.name)), sum=a=>a.reduce((s,i)=>s+num(i.qty),0);
+    const compare=(list,want,what,cat)=>{ const got=sum(list), ok=got===want;
+      checks.push({file:e.file,ok,text:`${what}: в спецификации ${fq(got)}, по структурной схеме ${fq(want)}${ok?' — сходится.':' — не сходится.'}`});
+      if(!ok) x.questions.push({text:`«${what}»: в спецификации ${fq(got)}, по структурной схеме ${fq(want)}. Какое количество закладывать?`,kind:'qty',item:list.length===1?x.items.indexOf(list[0]):undefined,options:[{label:'спецификация',qty:got},{label:'структурная схема',qty:want}]}); };
+    const put=(cat,n)=>{ const d=SM_DIAG[cat], same=rows(['outlet','phone','camera','ptz'],[cat]);
+      if(!same.length) x.items.push({...d,qty:n,unit:'шт',how:'counted',file:e.file,source:`${e.file}: структурная схема`,exact:1});
+      else if(same.length===1){ same[0].qty=n; same[0].source=`${e.file}: структурная схема`; }
+      else if(sum(same)!==n) x.questions.push({text:`«${d.name}»: по структурной схеме ${n}, помощник выписал ${sum(same)} в ${same.length} строках. Проверьте строки.`,kind:'text'}); };
+    const table=l=>l.filter(i=>i.how==='spec'), D=e.diag, data=(D.lan||0)+(D.queue||0), outs=table(rows(['outlet','phone'],['lan','queue','o'])).filter(i=>drwType(i)!=='o'||/rj ?-? ?45|сетев|информац|компьютерн/i.test(i.name)), tels=table(rows(['outlet','phone'],['tel']));
+    if(outs.length&&data) compare(outs,sum(outs)===data+(D.tel||0)?data+D.tel:data,'Информационные розетки');
+    else ['lan','queue'].forEach(c=>{ if(D[c]) put(c,D[c]); });
+    if(D.tel){ if(tels.length) compare(tels,D.tel,'Телефонные розетки'); else if(!(outs.length&&sum(outs)===data+D.tel)) put('tel',D.tel); }
+    [['cam','Камеры внутренние'],['camo','Камеры наружные']].forEach(([c,what])=>{ if(!D[c]) return; const t=table(rows(['camera','ptz'],[c])); if(t.length) compare(t,D[c],what); else put(c,D[c]); });
+  });
+  return {spec:x,fixed,added,checks}; }
+/* сверка: планы против спецификации и схемы, ведомость работ против спецификации */
+function smExactChecks(E){ const out=[], questions=[];
+  E.forEach(e=>{ const add=(ok,text)=>out.push({file:e.file,ok,text}), spec=re=>e.items.filter(i=>re.test(i.name)).reduce((s,i)=>s+i.qty,0);
+    if(e.items.length||e.cables.length) add(true,`Из таблиц взято строк: ${e.items.length+e.cables.length+e.conduits.length}.`);
+    const planned=e.marks.some(m=>m.floor)?e.marks.filter(m=>m.floor):e.marks, uniq=k=>new Set(planned.filter(m=>m.k===k).map(m=>m.page+':'+m.t)).size, cmp=(what,plan,sp)=>{ if(plan&&sp) add(plan===sp,`${what}: на планах подписано ${plan}, в спецификации ${sp}${plan===sp?' — сходится':' — не сходится'}.`); };
+    const loud=planned.filter(m=>m.k==='BIAD'); cmp('Громкоговорители',loud.length,spec(/громкоговорител/i));
+    [...new Set(loud.map(m=>m.w).filter(Boolean))].sort().forEach(w=>cmp(`Громкоговорители ${w} Вт`,loud.filter(m=>m.w===w).length,spec(new RegExp('громкоговорител.*(?<!\\d)'+w+'\\s?Вт','i'))));
+    cmp('Извещатели дымовые',uniq('ИП'),spec(/извещатель.*(дымов|ИП ?212)/i)); cmp('Извещатели ручные',uniq('ИПР'),spec(/извещатель.*ручн|^ИПР /i)); cmp('Оповещатели',uniq('ОПОП'),spec(/оповещатель охранно/i));
+    const diag=Object.values(e.diag).reduce((a,b)=>a+b,0);
+    if(diag){ const plan=e.marks.filter(m=>['КМ','КТ','ВН'].includes(m.k)).length+(e.planMarks||0); add(true,'По структурной схеме: '+Object.entries(e.diag).map(([c,n])=>`${SM_DIAG[c].name.toLowerCase()} — ${n}`).join(', ')+'.');
+      if(plan&&plan!==diag) add(false,`На планах этажей подписано ${plan} из ${diag} точек: остальных подписей в самом PDF нет (обрезаны при выгрузке) — расставьте их вручную. Количество в смете взято по схеме.`); }
+    e.works.forEach(w=>{ const code=smLat(w.type||(smCodes(w.name)[0]||'')), row=e.items.find(i=>{ const c=smLat(i.type); return c.length>=4&&(code===c||smLat(w.name).includes(c)); });
+      if(row&&w.unit===row.unit&&w.qty!==row.qty){ const text=`«${row.name.slice(0,90)}»: в спецификации ${fq(row.qty)}, в ведомости объёмов работ ${fq(w.qty)}. Какое количество закладывать?`; add(false,text);
+        questions.push({text,kind:'qty',name:row.name,options:[{label:'спецификация',qty:row.qty},{label:'ведомость работ',qty:w.qty}]}); } });
+    if(e.scans.length) add(false,`Страницы без текста (скан): ${e.scans.join(', ')}. Точной сверки по ним нет — проверьте эти страницы сами.`); });
+  return {checks:out,questions}; }
+const smChecksHtml = e => (e.checks||[]).length?`<details class="hint" open><summary><b>Сверка по самому проекту${e.checks.some(c=>!c.ok)?` — проверьте: ${e.checks.filter(c=>!c.ok).length}`:''}</b></summary>${e.checks.map(c=>`${c.ok?'✓':'⚠'} <span class="mut">${esc(c.file)}:</span> ${esc(c.text)}`).join('<br>')}</details>`:'';
 
 /* ==== СМЕТА ПО ФОРМЕ РУз: локальная ресурсная смета, ведомость Ф.5, ресурсный расчёт (Excel .xlsx и печать) ==== */
 /* --- минимальная запись .xlsx (zip без сжатия) --- */
