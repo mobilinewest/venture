@@ -138,6 +138,7 @@ class Injection(Base):
     def test_project_reading_needs_estimate_rights(self):
         keeper = self.user("storekeeper")
         self.assertEqual(self.api("api/pdfsplit", {"data": ""}, keeper)[0], 403)
+        self.assertEqual(self.api("api/pdfexact", {"data": ""}, keeper)[0], 403)
         self.assertEqual(self.api("api/ai", {"messages": [{"role": "user", "content": "x"}], "tools": [{"name": "spec"}]}, keeper)[0], 403)
 
     def test_norm_codes_cannot_carry_markup(self):

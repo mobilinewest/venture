@@ -252,7 +252,7 @@ def _words(boxes, cols):
     return out
 
 
-def _table(text, boxes, runs, horiz, vert):
+def _table(text, boxes, runs, horiz, vert, works=False):
     """Строки спецификации из разграфлённой таблицы. Нет таблицы с «Наименование … Кол.» — пусто."""
     heads = [r for r in runs if re.match(r"(?i)наимен", r[4])]
     if not heads:
@@ -270,7 +270,7 @@ def _table(text, boxes, runs, horiz, vert):
             continue
         left, right = cols[name_c], cols[name_c + 1]
         mid = (left + right) / 2
-        ys = _merge(y for y, x0, x1 in horiz if x0 <= mid <= x1)
+        ys = _merge((y for y, x0, x1 in horiz if x0 <= mid <= x1), 9)        # полоска ниже 9 пт — не строка таблицы
         above = [y for y in ys if y < hy]
         below = [y for y in ys if y > hy]
         if not above or not below:
@@ -281,7 +281,7 @@ def _table(text, boxes, runs, horiz, vert):
         def band(y0, y1):
             cells = {}
             for w, cx, cy in words:
-                if y0 < cy < y1 and cols[0] <= cx < cols[-1]:
+                if y0 - 0.5 < cy <= y1 + 0.5 and cy > y0 + 0.01 and cols[0] <= cx < cols[-1]:
                     cells.setdefault(col(cx), []).extend(w)
             return {k: _cell(text, boxes, v) for k, v in cells.items() if k is not None}
         titles = {k: v.lower() for k, v in band(top, bottom).items()}
@@ -291,7 +291,7 @@ def _table(text, boxes, runs, horiz, vert):
         qty_c = find(r"^кол|количес|кол-во")
         unit_c = find(r"^ед\b|^ед\.|единиц")
         type_c = find(r"^тип|марка")
-        if qty_c is None or unit_c is None or type_c is None:   # спецификация всегда с графами «тип» и «ед.»
+        if qty_c is None or unit_c is None or (type_c is None and not works):   # в спецификации всегда есть «тип» и «ед.»
             continue
         section = ""
         grid = below
@@ -307,6 +307,10 @@ def _table(text, boxes, runs, horiz, vert):
                 qty, unit = pair.group(1), "м"
             if not NUM.match(qty):
                 title = " ".join(row[k] for k in sorted(row)).strip()
+                tail = re.fullmatch(r"/ ?(\d+)", title)
+                if tail and rows and rows[-1]["unit"].replace(" ", "") == "шт/м":
+                    rows[-1]["unit"], rows[-1]["qty"] = "м", float(tail.group(1))
+                    continue
                 if re.fullmatch(r"(\d ?){1,30}", title):
                     continue                      # строка с номерами граф
                 if title and len(title) < 160:
@@ -375,7 +379,46 @@ def _labels(text, boxes, runs, paths):
             if best:
                 item["c"], item["x"], item["y"] = best[1], round(best[2], 1), round(best[3], 1)
         out.append(item)
+    _snap(out, squares)
     return out
+
+
+def _snap(marks, symbols):
+    """Ставит точку на значок прибора, а не на подпись. Значки одного вида прибора одного размера; каждый — одной подписи.
+    Не нашёлся значок — точка остаётся на подписи и помечается a=1."""
+    spots = {}
+    for p in symbols:
+        cx, cy = (p[0] + p[2]) / 2, (p[1] + p[3]) / 2
+        spots[(round(cx / 2), round(cy / 2), round(p[2] - p[0]), round(p[3] - p[1]))] = (cx, cy)
+    cells = {}
+    for (_, _, w, h), (cx, cy) in spots.items():
+        cell = cells.setdefault((int(cx // 40), int(cy // 40)), [])
+        if len(cell) < MAX_PER_CELL:
+            cell.append((cx, cy, (w, h)))
+    for kind in {m["k"] for m in marks if m["k"] != "КМ"}:
+        group = [m for m in marks if m["k"] == kind]
+        near = []
+        for m in group:
+            gx, gy = int(m["x"] // 40), int(m["y"] // 40)
+            near.append([(d, cx, cy, size) for i in (gx - 1, gx, gx + 1) for j in (gy - 1, gy, gy + 1)
+                         for cx, cy, size in cells.get((i, j), []) if (d := (cx - m["x"]) ** 2 + (cy - m["y"]) ** 2) < 900])
+        votes = {}
+        for found in near:
+            for size in {f[3] for f in found}:
+                votes[size] = votes.get(size, 0) + 1
+        size = max(votes, key=lambda s: (votes[s], s[0] * s[1])) if votes else None
+        if size is None or votes[size] < 0.8 * len(group):
+            size = None
+        pairs = sorted((f[0], n, f[1], f[2]) for n, found in enumerate(near) for f in found if f[3] == size)
+        done, used = set(), set()
+        for _, n, cx, cy in pairs:
+            if n not in done and (cx, cy) not in used:
+                done.add(n)
+                used.add((cx, cy))
+                group[n]["x"], group[n]["y"] = round(cx, 1), round(cy, 1)
+        for n, m in enumerate(group):
+            if n not in done:
+                m["a"] = 1
 
 
 def _diagram(text, boxes, runs, paths):
@@ -455,7 +498,7 @@ def read(data, only=None):
                               "title": " ".join(title.group().split())[:120] if title else "",
                               "floor": int(title.group(1)) if title else None,
                               "kind": "works" if re.search(r"(?i)ведомость объ[её]м", text) else "spec" if re.search(r"(?i)спецификаци", text) else "",
-                              "rows": _table(text, boxes, runs, *_rules(paths, to)) if want_table else [],
+                              "rows": _table(text, boxes, runs, *_rules(paths, to), works=bool(re.search(r"(?i)ведомость объ[её]м", text))) if want_table else [],
                               "labels": _labels(text, boxes, runs, paths) if want_marks else [],
                               "diagram": _diagram(text, boxes, runs, paths) if want_diag else []})
             finally:

@@ -145,8 +145,8 @@ class App(unittest.TestCase):
             self.assertEqual([(x["type"], x["unit"], x["qty"]) for x in table["rows"]],
                              [("DS-TEST-1143", "шт", 5), ("ИП 212-64", "шт", 2), ("UTP Cat 6", "м", 120), ("Д20", "м", 40)])
             self.assertEqual({x["section"] for x in table["rows"]}, {"Видеонаблюдение"})
-            marks = {x["t"]: x for x in plan["labels"]}
-            self.assertEqual(sorted(marks), ["1BTH1.7", "1BTH1.8", "BIAD1", "ВН1", "КМ1", "КМ2", "КТ1"])
+            marks = {x["t"]: x for x in reversed(plan["labels"])}          # из двух «КМ1» — первая
+            self.assertEqual(sorted(marks), ["1BTH1.7", "1BTH1.8", "BIAD1", "BIAD2", "ВН1", "КМ1", "КМ2", "КТ1"])
             self.assertEqual((marks["КМ1"]["c"], marks["КМ2"]["c"], marks["КМ1"]["h"], marks["BIAD1"]["w"], plan["floor"]),
                              ("red", "magenta", 0.8, 3, 1))
             self.assertEqual(sorted((x["floor"], x["k"], x["qty"]) for x in scheme["diagram"]),
@@ -154,6 +154,9 @@ class App(unittest.TestCase):
             import server
             code, res = server.pdf_exact_read({"data": base64.b64encode(pathlib.Path(pdf).read_bytes()).decode(), "pages": [2]})
             self.assertEqual((code, [x["n"] for x in res["pages"]]), (200, [2]), res)
+            marks = {m["t"]: m for m in res["pages"][0]["labels"]}
+            dot = marks["BIAD2"]                # точка переехала с подписи (300;500) на значок (318;522)
+            self.assertTrue(abs(dot["x"] - 322.5) < 3 and abs(dot["y"] - 526.5) < 3 and not dot.get("a"), dot)
             self.assertEqual(server.pdf_exact_read({"data": base64.b64encode(b"not a pdf").decode()})[0], 400)
             self.assertEqual(server.pdf_exact_read({"data": "eA==", "pages": [1e999]})[0], 400)
             with self.assertRaises(urllib.error.HTTPError) as e:
