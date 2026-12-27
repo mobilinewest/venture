@@ -3887,7 +3887,7 @@ const SMSYS = {cctv:'Видеонаблюдение', scs:'Локальная с
 const smSysDetect = t => { t=String(t||'').toLowerCase().replace(/[_\-.]/g,' '); return /видеонаб|видеокамер|cctv/.test(t)?'cctv':/видеоконференц|(^|[^а-я])вкс([^а-я]|$)/.test(t)?'vks':/сервер(?!н)|компьютерн[а-я]* (техник|оборудован)/.test(t)?'srv':/оповещ|соуэ|громкоговор|звук/.test(t)?'soue':/вызывн/.test(t)?'call':/телефон/.test(t)?'tel':/скуд|доступ|домофон|турникет/.test(t)?'acs':/пожарн|охранн|(^|[^а-я])о?пс([^а-я]|$)|сигнализац/.test(t)?'ops':/лвс|локальн|(^|[^а-я])скс|вычисл|сеть|(^|[^а-я])сет([^а-я]|$)|wi-?fi|(^|[^a-z])lan([^a-z]|$)/.test(t)?'scs':''; };
 const SMCAB = {utp:'m_utp', ftp:'m_ftp', kspv:'m_kspv', shvvp:'m_shvvp', optic:'m_opt', power:'m_pwr'};
 function smKind(n){ const t=String(n||'').toLowerCase().replace(/ё/g,'е');
-  if(/патч-?корд|коннектор|клипс|дюбел|хомут|стяжк|изолент|наконечник/.test(t)) return 'consumable';
+  if(/патч[- ]?корд|коннектор|клипс|дюбел|хомут|стяжк|изолент|наконечник/.test(t)) return 'consumable';
   if(/гофр|кабель-?канал|кабельный канал|труба пнд|труба пвх|лоток/.test(t)) return 'conduit';
   if(/кабел|utp|ftp|кспв|шввп|витая пара|оптическ|ввг|пвс|кпсв/.test(t)) return 'cable';
   if(/кронштейн|монтажн(ая|ой) коробк|распаечн|переходник/.test(t)) return 'bracket';
@@ -4602,8 +4602,15 @@ function printAct2(){ const sp=byId('suppliers',ACT2.sup), cp=byId('customers',A
    База: файл normy.js рядом с программой + нормы, загруженные из ваших ресурсных ведомостей
    ============================================================ */
 const NB = () => window.NORMY || {n:{}, res:{}, price:{}};
+/* из локальной ресурсной сметы заказчика (ABC4): нормы, которых нет в базе, и цены ресурсов, для которых в базе цены нет.
+   База normy.js собирается скриптом заново, поэтому эти записи лежат здесь. */
+const NB_ABC_SRC='ваша смета ABC4';
+const NB_ABC={n:{
+  '08-03-572-06':['Блок управления шкафного исполнения или распределительный пункт (шкаф), устанавливаемый на стене — по вашей смете ABC4','шт.',[['L',3.49]]],
+  '08-03-572-07':['Блок управления шкафного исполнения или распределительный пункт (шкаф), устанавливаемый на полу, до 1700×1100 мм — по вашей смете ABC4','шт.',[['L',4.66],['С30484',0.06],['С35377',0.3]]]},
+  price:{'М23478':803.57,'С30434':8700,'С35101':13914000,'С35102':13914000,'С35377':14900,'С41014':870,'С58630':870}};
 const normUser = () => S.settings.normUser || {};
-function normGet(code){ const u=normUser()[code]; if(u) return {code, name:u[0], unit:u[1], res:u[2], tab:u[3], user:true}; const n=NB().n[code]; return n?{code, name:n[0], unit:n[1], res:n[2], tab:n[3]}:null; }
+function normGet(code){ const u=normUser()[code]; if(u) return {code, name:u[0], unit:u[1], res:u[2], tab:u[3], user:true}; const n=NB().n[code]||NB_ABC.n[code]; return n?{code, name:n[0], unit:n[1], res:n[2], tab:n[3]}:null; }
 function resInfo(code){ return NB().res[code] || (S.settings.resUser||{})[code] || [code,'','T']; }
 /* код из ведомости «Ц1009-003-07» / «Ц802-412-3» → шифр сборника «10-09-003-07» */
 const cleanCode = c => String(c??'').replace(/[<>"'`\\]/g,'');
@@ -4613,7 +4620,7 @@ function normCanon(c){ c=cleanCode(c).trim().toUpperCase().replace(/\s/g,''); co
   return c; }
 const normSize = u => { const m=String(u||'').match(/^\s*(\d+)/); return m?+m[1]:1; };
 const rateLabor = () => num(S.settings.rateLabor);
-function resPrice(code){ const own=(S.settings.resPrices||{})[code]; if(own!==undefined&&own!=='') return {p:num(own), own:true}; const d=NB().price?.[code]; return d?{p:num(d[0]), src:d[1], per:d[2]}:{p:0, none:true}; }
+function resPrice(code){ const own=(S.settings.resPrices||{})[code]; if(own!==undefined&&own!=='') return {p:num(own), own:true}; const d=NB().price?.[code]; return d?{p:num(d[0]), src:d[1], per:d[2]}:NB_ABC.price[code]?{p:NB_ABC.price[code], src:NB_ABC_SRC}:{p:0, none:true}; }
 /* Стоимость одной единицы нормы */
 function normCost(code){ const n=normGet(code); if(!n) return null; const o={n, lab:0, mlab:0, labC:0, machC:0, matC:0, mach:[], mat:[], miss:[]};
   n.res.forEach(([rc,q])=>{ const k=resInfo(rc)[2];
@@ -5270,7 +5277,7 @@ function smForm(e){ const P=e.params, IX=smIdxOf(e), ixc=c=>c==='I'?IX.lab:c==='
       if(nc&&normCost(nc)){ if(!r.norm) auto++; const c=normCost(nc), k=q/normSize(c.n.unit), res=[], kL=num(r.kL)||1, kM=num(r.kM)||1;
         res.push({code:'1', name:String(resInfo('L')[0]||'Затраты труда рабочих').toUpperCase(), unit:'ЧЕЛ.-Ч', per:c.lab*kL, q:c.lab*kL*k, p:rl, col:'I'});
         R.lab.q+=c.lab*kL*k; R.lab.c+=Math.round(c.lab*kL*k*rl);
-        [...c.mach.map(x=>({...x,q:x.q*kM,p:r2(x.p*IX.mach*100)/100,col:'J'})),...c.mat.map(x=>({...x,p:r2(x.p*IX.mat*100)/100,col:'K'}))].forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
+        (P.normRes==='lab'?[]:[...c.mach.map(x=>({...x,q:x.q*kM,p:r2(x.p*IX.mach*100)/100,col:'J'})),...c.mat.map(x=>({...x,p:r2(x.p*IX.mat*100)/100,col:'K'}))]).forEach(x=>{ const ri=resInfo(x.rc); if(!x.p) miss.add(x.rc);
           res.push({code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), per:x.q, q:x.q*k, p:x.p, col:x.col});
           add(x.col==='J'?R.mach:R.mat, x.rc, {code:smResDisp(x.rc), name:String(ri[0]).toUpperCase(), unit:smUnitDisp(ri[1]), p:x.p}, x.q*k, Math.round(x.q*k*x.p)); });
         items.push({n, code:smCodeDisp(nc), name:String(c.n.name).toUpperCase(), unit:smUnitDisp(c.n.unit), qty:r2(k*1e4)/1e4, res}); return; }
@@ -5375,6 +5382,7 @@ function smFormDlg(){ const e=SE, F=smForm(e), C=F.C, T=F.T, ed=canSet(), fl=(k,
    ${F.auto?`<p class="hint">Работ без своей нормы: ${F.auto} — в форме они рассчитаны по типовым нормам ШНК (зарплата, машины, материалы по ресурсам), поэтому итог отличается от сметы по договорным ценам.</p>`:''}
    <p class="hint">Начисления по умолчанию взяты из вашего образца локальной ресурсной сметы. Проверьте их по договору и действующим нормативам — значения сохраняются для всех смет.</p>
    <div class="grid">${fl('soc','Социальный налог, % от зарплаты')}${fl('trMat','Транспорт материалов, %')}${fl('trCab','Транспорт кабельной продукции, %')}${fl('trEq','Транспорт оборудования, %')}${fl('other','Прочие затраты и расходы подрядчика, % от прямых')}${fl('ins','Страхование строительных рисков, % (0,8×0,004 = 0,32)')}${fl('vat','НДС, %')}</div>
+   <label class="f" style="max-width:640px">Машины и материалы из норм ШНК<select ${can('kp:edit')?'':'disabled'} onchange="SE.params.normRes=this.value;smSave();smFormDlg()"><option value="">включать все ресурсы норм (по ШНК)</option><option value="lab" ${e.params.normRes==='lab'?'selected':''}>не включать — только труд (материалы и оборудование идут отдельными строками)</option></select></label>
    <h3 style="margin:10px 0 4px">Индексы пересчёта цен в текущий уровень (для этой сметы)</h3><p class="hint">Цены ресурсов и строк умножаются на индекс. 1 — без пересчёта. Индексы берите из действующих публикаций Минстроя или договора.</p>
    <div class="grid">${Object.entries(SM_IDX_K).map(([k,t])=>`<label class="f">Индекс ${t}<input type="number" step="0.0001" value="${smIdxOf(e)[k]}" ${can('kp:edit')?'':'disabled'} onchange="smIdxSet('${k}',this.value)"></label>`).join('')}</div>
    <table style="max-width:520px;margin-top:8px"><tbody>${tr('Зарплата (гр. 9)',T.lab)}${tr('Социальный налог',T.soc)}${tr('Машины и механизмы (гр. 10)',T.mach)}${tr('Материалы (гр. 11)',T.mat)}${tr('Транспорт материалов',T.trMat)}${tr('Кабельная продукция (гр. 13)',T.cab)}${tr('Транспорт кабеля',T.trCab)}
