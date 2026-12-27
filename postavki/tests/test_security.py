@@ -153,26 +153,34 @@ class Injection(Base):
         for path in ("pdftext", "pdfnorms", "pdfpages", "pdfexact", "pdfsplit"):
             code, res = self.api("api/" + path, {"data": junk})
             self.assertEqual((code, bool(res.get("error"))), (400, True), (path, res))
-        saved = server.PDF_JOBS["text"]
-        server.PDF_JOBS["text"] = (saved[0], 0.001)                 # разбор не уложился в срок
+        saved = server.PDF_PART_SECONDS
+        server.PDF_PART_SECONDS = 0.001                             # разбор не уложился в срок
         try:
             code, res = self.api("api/pdftext", {"data": junk})
         finally:
-            server.PDF_JOBS["text"] = saved
+            server.PDF_PART_SECONDS = saved
         self.assertEqual(code, 400)
         self.assertIn("слишком долго", res["error"])
         self.assertEqual(self.api("api/me")[0], 200)
 
+    def test_computer_check_is_for_the_administrator(self):
+        self.assertEqual(self.api("api/selfcheck", {}, self.user("manager"))[0], 403)
+        code, res = self.api("api/selfcheck", {})
+        self.assertEqual(code, 200, res)
+        self.assertEqual([c["name"] for c in res["checks"] if not c["ok"] and c["name"] not in ("Память компьютера", "Свободное место на диске с базой")], [], res)
+        self.assertNotIn("test.sqlite", str(res))
+
     def test_pdf_queue_is_short(self):
+        junk = {"data": base64.b64encode(b"%PDF-1.7 junk").decode()}
         taken = 0
         while server.PDF_QUEUE.acquire(blocking=False):
             taken += 1
         try:
-            self.assertEqual(self.api("api/pdftext", {"data": ""})[0], 503)
+            self.assertEqual(self.api("api/pdftext", junk)[0], 503)
         finally:
             for _ in range(taken):
                 server.PDF_QUEUE.release()
-        self.assertEqual(self.api("api/pdftext", {"data": ""})[0], 400)
+        self.assertEqual(self.api("api/pdftext", junk)[0], 400)
 
     def test_pdf_reading_has_a_memory_limit(self):
         code = ("import sys; sys.path.insert(0, sys.argv[1]); import server\n"

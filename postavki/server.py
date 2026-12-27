@@ -10,6 +10,9 @@
 """
 import argparse
 import os
+import platform
+import shutil
+import tempfile
 import subprocess
 import sys
 import urllib.request
@@ -999,21 +1002,15 @@ def ai_status(store):
 SPLIT_MAX = 90_000_000                     # все части вместе: страницы с общими картинками копируются в каждую часть
 
 
-def pdf_split(body):
+def pdf_split(path, args):
     """Большой PDF — частями по страницам: помощник читает каждую часть внимательно и ничего не пропускает."""
+    from pypdf import PdfWriter
     try:
-        from pypdf import PdfReader, PdfWriter
-    except ImportError:
-        return 501, {"error": "На сервере нет модуля pypdf — переустановите сервер или выполните: pip install pypdf"}
-    try:
-        raw = base64.b64decode(str(body.get("data") or ""), validate=True)
-        rd = PdfReader(io.BytesIO(raw))
-        if rd.is_encrypted:
-            rd.decrypt("")
+        rd = _pypdf(path)
         total, step, parts, size = len(rd.pages), 8, [], 0
         if total <= 12:
             return 200, {"total": total, "parts": []}           # читается целиком
-        for a in range(0, min(total, 240), step):
+        for a in range(0, total, step):
             w = PdfWriter()
             for n in range(a, min(a + step, total)):
                 w.add_page(rd.pages[n])
@@ -1028,37 +1025,34 @@ def pdf_split(body):
     return 200, {"total": total, "parts": parts}
 
 
-PDF_TEXT_MAX = 8_000_000                     # знаков на весь файл
+PDF_MAX = 100_000_000                       # наибольший PDF, байт
+PDF_ANSWER_MAX = 80_000_000                 # байт ответа на весь файл: дальше страницы называются непрочитанными
+PDF_SOFT = 45                               # секунд: столько берёт один заход, остальное — следующим
 
 
-def pdf_text(body):
-    """Текст PDF по страницам с сохранением колонок (pypdf, без интернета). Сканы без текстового слоя дадут пустые страницы."""
-    try:
-        from pypdf import PdfReader
-    except ImportError:
-        return 501, {"error": "На сервере нет модуля pypdf — переустановите сервер или выполните: pip install pypdf"}
-    try:
-        raw = base64.b64decode(str(body.get("data") or ""), validate=True)
-    except (ValueError, TypeError):
-        return 400, {"error": "Файл не прочитан"}
-    if not raw.startswith(b"%PDF"):
-        return 400, {"error": "Это не PDF"}
-    try:
-        rd = PdfReader(io.BytesIO(raw))
-        if rd.is_encrypted:
-            rd.decrypt("")
-        pages, total = [], 0
-        for pg in rd.pages[:300]:
-            try:
-                t = pg.extract_text(extraction_mode="layout") or ""
-            except Exception:
-                t = pg.extract_text() or ""
-            pages.append(t[:max(0, min(200_000, PDF_TEXT_MAX - total))])
-            total += len(pages[-1])
-        return 200, {"pages": pages}
-    except Exception as e:
-        return 400, {"error": "PDF не прочитан: " + str(e)[:200]}
+def _pypdf(path):
+    from pypdf import PdfReader
+    rd = PdfReader(path)
+    if rd.is_encrypted:
+        rd.decrypt("")
+    return rd
 
+
+def pdf_text_part(path, args):
+    """Текст страниц с сохранением колонок (pypdf, без интернета). Сканы без текстового слоя дадут пустые страницы."""
+    rd, out, start = _pypdf(path), [], time.monotonic()
+    for n in args["pages"]:
+        if out and time.monotonic() - start > PDF_SOFT:
+            break
+        pg = rd.pages[n - 1]
+        try:
+            t = pg.extract_text(extraction_mode="layout") or ""
+        except MemoryError:
+            raise
+        except Exception:                                   # noqa: BLE001 — необычный шрифт: читаем без колонок
+            t = pg.extract_text() or ""
+        out.append([n, t[:400_000]])
+    return 200, {"pages": out}
 
 
 # ---------- Официальные сборники ШНК (PDF с текстовым слоем) → нормы: ресурсы на единицу ----------
@@ -1193,13 +1187,11 @@ def shnk_parse(pages, prefix=""):
     return {"norms": out, "res": res, "tables": len(tabs), "warn": warn}
 
 
-def pdf_norms(body):
-    code, r = pdf_text(body)
-    if code != 200:
-        return code, r
-    pre = str(body.get("prefix") or "")[:4]
-    d = shnk_parse(r["pages"], pre)
-    head = " ".join(p[:3000] for p in r["pages"][:3])
+def pdf_norms(path, args):
+    """path — файл с текстом страниц (JSON), извлечённым заранее по частям."""
+    pages = json.loads(Path(path).read_text("utf-8"))
+    d = shnk_parse(pages, str(args.get("prefix") or "")[:4])
+    head = " ".join(p[:3000] for p in pages[:3])
     d["title"] = re.sub(r"\s+", " ", (re.search(r"(ШН[КҚ]\s*\d\.\d{2}\.\d{2}\s*-\s*\d{2})", head) or [""])[0] if re.search(r"ШН[КҚ]", head) else "").strip()
     d["kind"] = "4.17" if re.search(r"МОНТАЖ\s+ОБОРУДОВАНИЯ|4\.17", head) else "4.02" if re.search(r"СТРОИТЕЛЬНЫЕ\s+РАБОТЫ|4\.02", head) else ("pnr" if re.search(r"ПУСКОНАЛАДОЧ", head) else "")
     return 200, d
@@ -1228,69 +1220,103 @@ def plan_upload(store, body):
     return (200, {"id": pid}) if pid else (400, {"error": "Место для чертежей на сервере закончилось"})
 
 
-def pdf_pages(body):
-    """Страницы PDF картинками — подложка для чертежа по смете. pages не заданы: миниатюры и подписи всех страниц."""
-    try:
-        import pypdfium2 as pdfium
-    except ImportError:
-        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
-    try:
-        data = base64.b64decode(str(body.get("data") or ""), validate=True)
-        want = [int(n) for n in body.get("pages") or []][:12]
-    except (ValueError, TypeError):
-        return 400, {"error": "Файл передан неверно"}
-    if not 0 < len(data) <= 36_000_000:
-        return 400, {"error": "PDF пустой или больше 36 МБ"}
-    out = []
-    try:
-        doc = pdfium.PdfDocument(data)
-        total = len(doc)
-        for n in want or range(1, min(total, 60) + 1):
-            if not 1 <= n <= total:
-                continue
-            page = doc[n - 1]
-            w, h = page.get_size()                              # с учётом поворота страницы
-            side = 4600 if want else 260
-            img = page.render(scale=side / max(w, h, 1), grayscale=not want).to_pil()   # листы — в цвете проекта
-            buf = io.BytesIO()
-            img.convert("RGB" if want else "L").save(buf, "JPEG", quality=60 if want else 55)
-            text = "" if want else page.get_textpage().get_text_bounded()[:600]
-            out.append({"page": n, "w": img.width, "h": img.height, "text": text,
-                        "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
-        doc.close()
-    except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
-        return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
-    return 200, {"total": total, "pages": out}
+def pdf_pages_part(path, args):
+    """Страницы картинками: thumbs — миниатюры с подписями, иначе листы в цвете проекта."""
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(path)
+    thumbs, out, start = args.get("thumbs"), [], time.monotonic()
+    for n in args["pages"]:
+        if out and time.monotonic() - start > PDF_SOFT:
+            break
+        page = doc[n - 1]
+        w, h = page.get_size()                              # с учётом поворота страницы
+        side = 260 if thumbs else 4600
+        img = page.render(scale=side / max(w, h, 1), grayscale=bool(thumbs)).to_pil()
+        buf = io.BytesIO()
+        img.convert("L" if thumbs else "RGB").save(buf, "JPEG", quality=55 if thumbs else 60)
+        out.append({"page": n, "w": img.width, "h": img.height,
+                    "text": page.get_textpage().get_text_bounded()[:600] if thumbs else "",
+                    "src": "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()})
+    return 200, {"pages": out}
 
 
-def pdf_exact_run(body):
+def pdf_exact_part(path, args):
     """Точное чтение проекта без ИИ (pdf_exact.py)."""
+    import pdf_exact
+    return 200, pdf_exact.read(Path(path).read_bytes(), set(args["pages"]))
+
+
+def pdf_info(path, args):
+    """Открывается ли файл и сколько в нём страниц."""
+    if args.get("lib") == "pypdf":
+        return 200, {"total": len(_pypdf(path).pages)}
+    import pypdfium2 as pdfium
+    return 200, {"total": len(pdfium.PdfDocument(path))}
+
+
+def pdf_limit_probe(path, args):
+    """Самопроверка: действует ли предел памяти на этом компьютере."""
+    if not limit_memory(PDF_MEMORY):
+        return 200, {"limit": False}
     try:
-        import pdf_exact
-    except ImportError:
-        return 501, {"error": "На сервере нет модуля pypdfium2 — переустановите сервер или выполните: pip install pypdfium2"}
-    try:
-        data = base64.b64decode(str(body.get("data") or ""), validate=True)
-        only = {int(n) for n in (body.get("pages") or [])[:pdf_exact.MAX_PAGES]}
-    except (ValueError, TypeError, OverflowError):
-        return 400, {"error": "Файл передан неверно"}
-    if not 0 < len(data) <= 36_000_000:
-        return 400, {"error": "PDF пустой или больше 36 МБ"}
-    try:
-        return 200, pdf_exact.read(data, only or None)
-    except Exception as e:  # noqa: BLE001 — повреждённый или защищённый файл
-        return 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+        bytearray(PDF_MEMORY)
+    except MemoryError:
+        return 200, {"limit": True}
+    return 200, {"limit": False}
 
 
 # ---------- Разбор PDF — только отдельным процессом ----------
 # Испорченный или огромный файл не должен подвесить или уронить сервер, за которым работают все сотрудники:
-# у каждого разбора свой процесс с пределом времени и памяти, одновременно — не больше двух.
-PDF_JOBS = {"text": (pdf_text, 120), "norms": (pdf_norms, 240), "pages": (pdf_pages, 240), "split": (pdf_split, 180),
-            "exact": (pdf_exact_run, 90)}                 # вид: (функция, секунд не больше)
+# у каждого захода свой процесс с пределом времени и памяти. Большой файл читается по частям; страница,
+# которая не читается, пропускается и называется по номеру — остальные не теряются.
+PDF_KINDS = {"info": pdf_info, "text": pdf_text_part, "norms": pdf_norms, "pages": pdf_pages_part,
+             "split": pdf_split, "exact": pdf_exact_part, "limit": pdf_limit_probe}
+PDF_PART_SECONDS = 180          # один заход
+PDF_TOTAL_SECONDS = 1500        # весь файл
+PDF_CHUNK = 20                  # страниц за заход
+PDF_PAGE_MAX = 1000             # страниц в одном файле
+PDF_BAD_MAX = 20                # столько нечитаемых страниц — дальше файл не мучаем
 PDF_SLOTS = threading.BoundedSemaphore(2)
-PDF_QUEUE = threading.BoundedSemaphore(6)                  # два читаются и не больше четырёх ждут: тела запросов лежат в памяти
-PDF_MEMORY = 1_500_000_000
-PDF_BROKEN = "PDF не открывается: файл повреждён, защищён или слишком велик"
+PDF_QUEUE = threading.BoundedSemaphore(6)                  # два читаются и не больше четырёх ждут
+PDF_BROKEN = "PDF не открывается: файл повреждён, защищён паролем или устроен так, что прочитать его нельзя"
+
+
+PDF_ROUTES = ("/api/pdftext", "/api/pdfnorms", "/api/pdfpages", "/api/pdfexact", "/api/pdfsplit")
+
+
+def pdf_temp():
+    """Папка для читаемых сейчас PDF: что осталось после выключения компьютера, стирается при запуске сервера."""
+    folder = Path(tempfile.gettempdir()) / "uchet_pdf"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    return str(folder)
+
+
+def pdf_temp_clear():
+    for f in Path(pdf_temp()).iterdir():
+        try:
+            if time.time() - f.stat().st_mtime > 3600:
+                f.unlink()
+        except OSError:
+            pass
+
+
+def ram_bytes():
+    try:
+        if os.name != "nt":
+            return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        import ctypes
+
+        class Status(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_uint32), ("load", ctypes.c_uint32)] + [(f"v{i}", ctypes.c_uint64) for i in range(7)]
+        st = Status()
+        st.size = ctypes.sizeof(st)
+        ctypes.WinDLL("kernel32").GlobalMemoryStatusEx(ctypes.byref(st))
+        return st.v0
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+PDF_MEMORY = max(1_500_000_000, min(ram_bytes() // 3, 4_000_000_000))
 
 
 def limit_memory(limit):
@@ -1321,54 +1347,241 @@ def limit_memory(limit):
                 and k.AssignProcessToJobObject(job, k.GetCurrentProcess()))
 
 
-def pdf_job(kind, body):
-    """Выполнить разбор PDF в дочернем процессе и вернуть (код ответа, ответ)."""
-    seconds = PDF_JOBS[kind][1]
-    busy = 503, {"error": "Сервер ещё читает предыдущие файлы — повторите через минуту"}
-    if not PDF_QUEUE.acquire(blocking=False):
-        return busy
+def _pdf_process(kind, path, args, seconds):
+    """Один заход: дочерний процесс → (код, ответ). Упал или не успел — (400, причина)."""
     try:
-        if not PDF_SLOTS.acquire(timeout=seconds):
-            return busy
-        try:
-            return _pdf_process(kind, body, seconds)
-        finally:
-            PDF_SLOTS.release()
-    finally:
-        PDF_QUEUE.release()
-
-
-def _pdf_process(kind, body, seconds):
-    try:
-        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--pdf-job", kind],
-                           input=json.dumps(body).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--pdf-job", kind, path],
+                           input=json.dumps(args).encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                            timeout=seconds, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
-        return 400, {"error": "PDF читается слишком долго — разделите его на части"}
+        return 400, {"error": "PDF читается слишком долго"}
     except OSError as e:
         return 500, {"error": f"Не удалось запустить чтение PDF: {e}"}
     try:
         if r.returncode:
             raise ValueError
         code, res = json.loads(r.stdout)
+        if code == 200 and isinstance(res, dict):
+            res["_size"] = len(r.stdout)
         return int(code), res
     except (ValueError, TypeError):
         return 400, {"error": PDF_BROKEN}
 
 
-def pdf_job_child(kind):
-    """Дочерний процесс: запрос на входе, ответ на выходе."""
+def _pdf_ranges(kind, path, wanted, args):
+    """Читает страницы заход за заходом. Сломавшийся заход делится пополам, пока не найдётся виновная страница."""
+    got, unread, i, size, end = [], [], 0, PDF_CHUNK, time.monotonic() + PDF_TOTAL_SECONDS
+    total_size = 0
+    while i < len(wanted):
+        left = end - time.monotonic()
+        if left <= 0 or len(unread) >= PDF_BAD_MAX or total_size > PDF_ANSWER_MAX:
+            unread += wanted[i:]
+            break
+        chunk = wanted[i:i + size]
+        code, res = _pdf_process(kind, path, {**args, "pages": chunk}, min(PDF_PART_SECONDS, left))
+        if code in (500, 501):
+            return code, res, unread
+        if code == 200 and res.get("pages"):
+            got.append(res)
+            i += len(res["pages"])
+            total_size += res.pop("_size", 0)
+            size = PDF_CHUNK
+        elif len(chunk) > 1:
+            size = len(chunk) // 2
+        else:
+            unread.append(chunk[0])
+            i += 1
+            size = PDF_CHUNK
+    return 200, got, unread
+
+
+def _pdf_work(kind, path, body):
+    lib = "pypdf" if kind in ("text", "norms", "split") else "pdfium"
+    code, info = _pdf_process("info", path, {"lib": lib}, PDF_PART_SECONDS)
+    if code != 200:
+        return code, info
+    total = info["total"]
+    if not isinstance(total, int) or not 0 <= total <= 1_000_000:          # число страниц берётся из самого файла
+        return 400, {"error": PDF_BROKEN}
+    if kind == "split" and total > 3000:
+        return 200, {"total": total, "parts": []}
+    if kind == "split":
+        code, res = _pdf_process("split", path, {}, PDF_PART_SECONDS * 3)
+        res.pop("_size", None)
+        return code, res
     try:
-        limit_memory(PDF_MEMORY)
-    except (OSError, ValueError):
-        pass                                               # без предела памяти разбор всё равно отделён от сервера
+        asked = [int(n) for n in (body.get("pages") or [])[:PDF_PAGE_MAX]]
+    except (ValueError, TypeError, OverflowError):
+        return 400, {"error": "Файл передан неверно"}
+    wanted = sorted({n for n in asked if 1 <= n <= total})
+    thumbs = kind == "pages" and not asked
+    if kind == "pages":
+        wanted = list(range(1, min(total, 200) + 1)) if thumbs else wanted[:12]
+    elif not asked:
+        wanted = list(range(1, min(total, PDF_PAGE_MAX) + 1))
+    part_kind = "text" if kind == "norms" else kind
+    code, got, unread = _pdf_ranges(part_kind, path, wanted, {"thumbs": thumbs})
+    if code != 200:
+        return code, got
+    if wanted and not got:
+        return 400, {"error": PDF_BROKEN}
+    if not asked and total > PDF_PAGE_MAX:
+        unread += range(PDF_PAGE_MAX + 1, min(total, PDF_PAGE_MAX + 100) + 1)
+    if kind == "pages":
+        return 200, {"total": total, "pages": [p for r in got for p in r["pages"]], "unread": unread}
+    if kind == "exact":
+        stamps = {}
+        for r in got:
+            for name, n in (r.get("parts") or {}).items():
+                stamps[name] = stamps.get(name, 0) + n
+        return 200, {"total": total, "pages": [p for r in got for p in r["pages"]], "partial": bool(unread),
+                     "unread": unread, "part": max(stamps, key=stamps.get) if stamps else ""}
+    texts = dict(p for r in got for p in r["pages"])
+    pages = [texts.get(n, "") for n in wanted]
+    if kind == "text":
+        return 200, {"pages": pages, "unread": unread}
+    fd, joined = tempfile.mkstemp(suffix=".json", dir=pdf_temp())
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(pages, f)
+        code, res = _pdf_process("norms", joined, {"prefix": body.get("prefix")}, PDF_PART_SECONDS * 2)
+    finally:
+        os.unlink(joined)
+    if code == 200:
+        res.pop("_size", None)
+        res["unread"] = unread
+    return code, res
+
+
+def pdf_job(kind, body, queued=False):
+    """Разбор PDF из запроса: kind — text, norms, pages, split или exact. Возвращает (код ответа, ответ)."""
+    busy = 503, {"error": "Сервер ещё читает предыдущие файлы — повторите через минуту"}
+    try:
+        data = base64.b64decode(str(body.pop("data", "") or ""), validate=True)
+    except (ValueError, TypeError):
+        return 400, {"error": "Файл передан неверно"}
+    if not 0 < len(data) <= PDF_MAX:
+        return 400, {"error": f"PDF пустой или больше {PDF_MAX // 1_000_000} МБ"}
+    if b"%PDF" not in data[:1024]:
+        return 400, {"error": "Это не PDF"}
+    if not queued and not PDF_QUEUE.acquire(blocking=False):
+        return busy
+    path = ""
+    try:
+        fd, path = tempfile.mkstemp(suffix=".pdf", dir=pdf_temp())
+        with os.fdopen(fd, "wb") as f:                     # пока файл ждёт очереди, в памяти сервера его нет
+            f.write(data)
+        del data
+        if not PDF_SLOTS.acquire(timeout=PDF_PART_SECONDS):
+            return busy
+        try:
+            return _pdf_work(kind, path, body)
+        finally:
+            PDF_SLOTS.release()
+    except OSError as e:
+        return 500, {"error": f"Не удалось прочитать PDF: {e.strerror or e}"}
+    finally:
+        if not queued:
+            PDF_QUEUE.release()
+        if path and os.path.exists(path):
+            os.unlink(path)
+
+
+def pdf_job_child(kind, path):
+    """Дочерний процесс: параметры на входе, ответ на выходе."""
+    if kind != "limit":
+        try:
+            limit_memory(PDF_MEMORY)
+        except (OSError, ValueError):
+            pass                                           # без предела памяти разбор всё равно отделён от сервера
     out, sys.stdout = sys.stdout.buffer, sys.stderr        # посторонний вывод библиотек не должен попасть в ответ
     try:
-        code, res = PDF_JOBS[kind][0](json.loads(sys.stdin.buffer.read()))
-        data = json.dumps([code, res], ensure_ascii=False, allow_nan=False).encode("utf-8", "replace")   # без одиночных суррогатов
+        code, res = PDF_KINDS[kind](path, json.loads(sys.stdin.buffer.read()))
+    except ImportError:
+        code, res = 501, {"error": "На сервере нет модуля для чтения PDF — переустановите сервер или выполните: pip install pypdf pypdfium2"}
     except MemoryError:
-        data = json.dumps([400, {"error": PDF_BROKEN}]).encode()
-    out.write(data)
+        code, res = 400, {"error": PDF_BROKEN}
+    except Exception as e:                                  # noqa: BLE001 — повреждённый или защищённый файл
+        code, res = 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+    out.write(json.dumps([code, res], ensure_ascii=False, allow_nan=False).encode("utf-8", "replace"))   # без одиночных суррогатов
+
+
+def sample_pdf(pages, extra=(), stream_dict=""):
+    """Маленький PDF из готовых команд рисования — для самопроверки и тестов."""
+    n = len(pages)
+    kids = " ".join(f"{3 + 2 * i} 0 R" for i in range(n))
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Count {n} /Kids [{kids}] >>".encode()]
+    font = 3 + 2 * n
+    for i, content in enumerate(pages):
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {4 + 2 * i} 0 R /Resources << /Font << /F1 {font} 0 R >> >> >>".encode())
+        data = content.encode("latin-1") if isinstance(content, str) else content
+        objs.append(f"<< /Length {len(data)} {stream_dict}>>\nstream\n".encode() + data + b"\nendstream")
+    objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    objs += [o.encode("latin-1") if isinstance(o, str) else o for o in extra]
+    out, offs = bytearray(b"%PDF-1.5\n"), []
+    for i, o in enumerate(objs):
+        offs.append(len(out))
+        out += f"{i + 1} 0 obj\n".encode() + o + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{o:010d} 00000 n \n" for o in offs).encode()
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+def app_version():
+    try:
+        m = re.search(r"APP_VER='([0-9.]+)'", Path(__file__).with_name("Vzaimoraschety.html").read_text("utf-8", "replace"))
+    except OSError:
+        m = None
+    return m.group(1) if m else ""
+
+
+def self_check(store):
+    """Проверка этого компьютера изнутри установленной программы. Ничего в базе не меняет; имён и адресов не сообщает."""
+    checks = []
+
+    def add(name, ok, detail=""):
+        checks.append({"name": name, "ok": bool(ok), "detail": str(detail)[:200]})
+
+    add("Windows и Python", True, f"{platform.system()} {platform.release()} ({platform.version()}), Python {platform.python_version()}, {platform.machine()}")
+    ram = ram_bytes()
+    add("Память компьютера", ram >= 3_500_000_000, f"{ram / 1e9:.1f} ГБ" if ram else "не определена")
+    free = shutil.disk_usage(Path(store.path).resolve().parent).free
+    add("Свободное место на диске с базой", free > 2_000_000_000, f"{free / 1e9:.1f} ГБ")
+    reader = sqlite3.connect(Path(store.path).resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+    try:                                                    # своё соединение: сотрудники не ждут конца проверки
+        state = reader.execute("PRAGMA quick_check").fetchone()[0]
+    finally:
+        reader.close()
+    add("База данных цела", state == "ok", state)
+    text = "BT /F1 12 Tf " + "".join(f"1 0 0 1 60 {700 - 20 * i} Tm (Line {i} test 100) Tj " for i in range(6)) + "ET"
+    sample = base64.b64encode(sample_pdf([text] * 14)).decode()
+    for kind, title in (("text", "Импорт текста из PDF"), ("exact", "Точное чтение проекта"), ("pages", "Листы PDF картинками"), ("split", "Разбиение большого PDF")):
+        start = time.monotonic()
+        code, res = pdf_job(kind, {"data": sample, **({"pages": [1]} if kind == "pages" else {})})
+        ok = code == 200 and not res.get("unread") and (res.get("parts") if kind == "split" else res.get("pages"))
+        add(title, ok, f"{time.monotonic() - start:.1f} с" if ok else res.get("error", code))
+    code, res = pdf_job("pages", {"data": base64.b64encode(b"%PDF-1.7 broken").decode()})
+    add("Испорченный файл получает отказ, программа работает", code == 400, res.get("error", code))
+    fd, empty = tempfile.mkstemp()
+    os.close(fd)
+    try:
+        code, res = _pdf_process("limit", empty, {}, 60)
+    finally:
+        os.unlink(empty)
+    add("Ограничение памяти при чтении PDF", code == 200 and res.get("limit"), f"не больше {PDF_MEMORY / 1e9:.1f} ГБ на файл")
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+        def run(*cmd):
+            try:
+                return subprocess.run(cmd, capture_output=True, timeout=30, creationflags=flags).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                return False
+        add("Автозапуск при включении компьютера", run("schtasks", "/Query", "/TN", "MobilineUchet"))
+        add("Правило брандмауэра для рабочих мест", run("netsh", "advfirewall", "firewall", "show", "rule", "name=Mobiline Uchet discovery"))
+    return {"version": app_version(), "ok": all(c["ok"] for c in checks), "checks": checks}
 
 
 def ai_request_error(body):
@@ -2114,6 +2327,31 @@ def make_handler(store):
         def log_message(self, *a):
             pass
 
+        def send_slow(self, job):
+            """Долгая работа: пока она идёт, браузер получает пробелы и не обрывает ожидание; ошибка — в поле error."""
+            box = []
+
+            def work():
+                try:
+                    box.append(job())
+                except Exception as e:  # noqa: BLE001
+                    box.append((500, {"error": f"Ошибка сервера: {type(e).__name__}"}))
+            t = threading.Thread(target=work, daemon=True)
+            t.start()
+            t.join(20)
+            if not t.is_alive():
+                return self.send(*box[0])
+            self.begin_slow()
+            try:
+                while t.is_alive():
+                    self.wfile.write(b" ")
+                    self.wfile.flush()
+                    t.join(10)
+                self.wfile.write(json.dumps(box[0][1], ensure_ascii=False).encode("utf-8"))
+            except OSError:
+                pass                                        # страницу закрыли — работа закончится сама
+            return None
+
         def begin_slow(self):
             """Заголовки ответа без длины: тело придёт позже, конец — закрытие соединения."""
             self.close_connection = True
@@ -2342,6 +2580,40 @@ def make_handler(store):
                                        "ai": ai_status(store), "here": str(HERE), "db": str(Path(store.path).resolve())})
             self.send(404, {"error": "not found"})
 
+        def pdf_upload(self, path):
+            """PDF до 100 МБ: сначала право и место в очереди, только потом читаем тело."""
+            refuse = None
+            if "kp:edit" not in store.perms(self.user()["role"]):
+                refuse = 403, "Нет прав"
+            elif not PDF_QUEUE.acquire(blocking=False):
+                refuse = 503, "Сервер ещё читает предыдущие файлы — повторите через минуту"
+            if refuse:
+                self.close_connection = True
+                if 0 <= self.length() <= 1_000_000:        # маленькое тело дочитываем, чтобы отказ дошёл до браузера
+                    self.rfile.read(self.length())
+                return self.send(refuse[0], {"error": refuse[1]})
+            held = [True]
+
+            def done():
+                if held.pop() if held else False:
+                    PDF_QUEUE.release()
+            running = False
+            try:
+                body = self.body(140_000_000)
+                if not isinstance(body, dict):
+                    return self.send(400, {"error": "bad json"})
+
+                def job():
+                    try:
+                        return pdf_job(path[len("/api/pdf"):], body, queued=True)
+                    finally:
+                        done()                             # место свободно, когда закончена работа, а не соединение
+                running = True
+                return self.send_slow(job)
+            finally:
+                if not running:
+                    done()
+
         def do_POST(self):
             path = urlparse(self.path).path
             if path == "/api/prices/upload":                 # файл Excel без JSON-обёртки
@@ -2353,6 +2625,8 @@ def make_handler(store):
             elif not self.user():
                 self.close_connection = True
                 return self.send(401, {"error": "auth"})
+            elif path in PDF_ROUTES:
+                return self.pdf_upload(path)
             else:
                 body = self.body()
             if not isinstance(body, dict):
@@ -2429,10 +2703,10 @@ def make_handler(store):
                     return self.send(code, res)
                 self.wfile.write(json.dumps(res, ensure_ascii=False).encode("utf-8"))   # статус уже 200, ошибка — в поле error
                 return None
-            if path in ("/api/pdfnorms", "/api/pdfpages", "/api/pdfexact", "/api/pdfsplit", "/api/pdftext"):
-                if "kp:edit" not in store.perms(me["role"]):
+            if path == "/api/selfcheck":
+                if me["role"] != "admin":
                     return self.send(403, {"error": "Нет прав"})
-                return self.send(*pdf_job(path[len("/api/pdf"):], body))
+                return self.send_slow(lambda: (200, self_check(store)))
             if path in ("/api/planimg", "/api/planimg/del"):
                 if "kp:edit" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
@@ -2752,6 +3026,7 @@ def main():
         sys.stdout = sys.stderr = f
     global CHAT_DIR
     CHAT_DIR = Path(a.db).resolve().parent / "chat_files"   # файлы чата — рядом с базой
+    pdf_temp_clear()
     store = Store(a.db)
     for fn in (backup_loop, rates_loop, prices_loop, tg_loop, tg_prices_loop):
         threading.Thread(target=fn, args=(store,), daemon=True).start()
@@ -2788,6 +3063,6 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--pdf-job"]:
-        pdf_job_child(sys.argv[2])
+        pdf_job_child(sys.argv[2], sys.argv[3])
     else:
         main()

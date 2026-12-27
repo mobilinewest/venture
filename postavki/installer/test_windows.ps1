@@ -60,6 +60,16 @@ Set-Content $probe -Encoding ASCII -Value @('import sys', 'sys.path.insert(0, sy
 $out = & $py $probe $dir
 Check ("$out".Trim().EndsWith("stopped")) "разбор PDF ограничен по памяти ($out)"
 
+Step "Кнопка «Проверить этот компьютер»"
+$sc = Post "api/selfcheck" @{}
+$sc.checks | ForEach-Object { Write-Output ("    {0} {1} — {2}" -f $(if ($_.ok) { "+" } else { "-" }), $_.name, $_.detail) }
+Check (@($sc.checks | Where-Object { -not $_.ok }).Count -eq 0) "самопроверка без замечаний"
+
+Step "Вредные и очень большие PDF на этой Windows"
+& $py (Join-Path $PSScriptRoot "..\tests\test_pdf_hostile.py")
+Check ($LASTEXITCODE -eq 0) "на каждый вредный файл есть ответ, большой читается по частям"
+[void](Invoke-WebRequest "$base/api/ping" -UseBasicParsing); Check $true "сервер после этого отвечает"
+
 Step "Перезапуск"
 Stop-ScheduledTask -TaskName MobilineUchet
 Check (Wait-Ping $false) "сервер остановился"

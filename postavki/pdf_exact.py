@@ -463,11 +463,10 @@ def read(data, only=None):
     try:
         total = len(doc)
         pages, parts, start = [], {}, time.monotonic()
-        for n in range(min(total, MAX_PAGES)):
-            if only and n + 1 not in only:
-                continue
-            if time.monotonic() - start > MAX_SECONDS:
-                return {"total": total, "pages": pages, "partial": True}
+        wanted = sorted(n - 1 for n in only if 1 <= n <= total) if only else range(min(total, MAX_PAGES))
+        for n in wanted:
+            if pages and time.monotonic() - start > MAX_SECONDS:
+                break                                       # остальное прочтёт следующий заход
             page = doc[n]
             try:
                 w, h = page.get_size()
@@ -496,7 +495,7 @@ def read(data, only=None):
                               "diagram": _diagram(text, boxes, runs, paths) if want_diag else []})
             finally:
                 page.close()
-        return {"total": total, "pages": pages, "partial": total > MAX_PAGES,
-                "part": max(parts, key=parts.get) if parts else ""}
+        return {"total": total, "pages": pages, "partial": len(pages) < len(wanted) or (not only and total > MAX_PAGES),
+                "parts": parts, "part": max(parts, key=parts.get) if parts else ""}
     finally:
         doc.close()
