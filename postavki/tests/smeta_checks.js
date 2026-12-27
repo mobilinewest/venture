@@ -40,6 +40,20 @@ const { chromium } = require('playwright');
   await page.waitForFunction(() => !Store.pending().puts.length && !Store.busy, null, { timeout: 30000 });
   eq('восстановлено из копии', (await server()).find(e => e.id === id).object, 'ошибка 500');
 
+  // копия не затирает молча более новую правку другого пользователя; отклонённое не считается сохранённым
+  const rec = await page.evaluate(async id => { const old = JSON.stringify(S.estimates.find(e => e.id === id));
+    const mine = JSON.parse(old); mine.object = 'моя старая'; const d = { ts: Date.now(), body: JSON.stringify({ puts: [{ coll: 'estimates', obj: mine }], dels: [] }), base: { ['estimates/' + id]: old } };
+    SE = S.estimates.find(e => e.id === id); SE.object = 'правка директора'; smSave(); await Store.busy;
+    const c = window.confirm, asked = []; window.confirm = q => { asked.push(q.slice(0, 2)); return asked.length === 1; };   // восстановить — да, заменить новую — нет
+    Store.draftPending = true; Store.restoreDraft(d); await Store.busy; window.confirm = c;
+    const kept = S.estimates.find(e => e.id === id).object;
+    SE.date = '2026"x'; smSave(); await Store.busy; const rejected = [!!Store.failed, !!localStorage.getItem('vzr_unsaved_' + ME.id)];
+    SE.date = today(); smSave(); await Store.busy;
+    return { kept, asked: asked.length, rejected, after: [!!Store.failed, !!localStorage.getItem('vzr_unsaved_' + ME.id)] }; }, id);
+  eq('чужая новая правка сохранена', [rec.kept, rec.asked], ['правка директора', 2]);
+  eq('отклонённое сервером', [rec.rejected, rec.after], [[true, true], [false, false]]);
+  await page.evaluate(async id => { SE.object = 'ошибка 500'; smSave(); await Store.busy; }, id);
+
   // 2. цены из прайса по формуле
   const out = await page.evaluate(async id => {
     const bad = [], eq = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(what + ': ' + JSON.stringify(got) + ' вместо ' + JSON.stringify(want)); };
@@ -91,6 +105,30 @@ const { chromium } = require('playwright');
     return bad;
   }, id);
   bad.push(...out);
+
+  // 5. чертёж строится вместе со сметой; стрелки справа листают страницу
+  await page.evaluate(() => { smNew(); SE.spec.items = [{ name: 'Камера внутренняя', qty: 4, unit: 'шт', kind: 'camera' }, { name: 'Розетка RJ45', qty: 30, unit: 'шт', kind: 'outlet' }]; smCalc(); });
+  await page.waitForFunction(() => !DRWBUSY && SE.plan?.floors?.length, null, { timeout: 30000 });
+  eq('чертёж сам', await page.evaluate(() => [SE.plan.floors.length, SE.plan.floors[0].pts.length, SE.plan.floors[0].auto]), [1, 34, 1]);
+  await page.evaluate(async () => { SE.spec.items[0].qty = 6; smCalc(); });
+  await page.waitForFunction(() => !DRWBUSY && SE.plan.floors[0].pts.length === 36, null, { timeout: 30000 });
+  await page.evaluate(() => { drwOpen(); drwDo(f => f.pts.pop()); drwBack(); smCalc(); });
+  await page.waitForTimeout(1500);
+  eq('правленный лист не перестраивается', await page.evaluate(() => [SE.plan.floors[0].pts.length, !!SE.plan.floors[0].auto]), [35, false]);
+  // подписи листа без позиций в смете: предупреждение и добавление
+  await page.evaluate(() => { SE.plan.floors[0].marks = [{ k: 'КТ', t: '1', x: 500, y: 300 }, { k: 'КТ', t: '2', x: 900, y: 320 }]; drwOpen(); });
+  eq('предупреждение о подписях', await page.evaluate(() => document.querySelector('#main .warnbox')?.textContent.includes('Розетка телефонная')), true);
+  await page.click('button:has-text("Добавить в смету и расставить")');
+  eq('добавлено по подписям', await page.evaluate(() => [SE.spec.items.at(-1).qty, SE.plan.floors[0].pts.filter(p => p.tag).length]), [2, 2]);
+  await page.evaluate(() => drwBack());
+
+  await page.evaluate(() => { nav('smedit', SE.id); document.querySelector('main').scrollTo(0, 0); });
+  await page.waitForTimeout(300);
+  eq('в начале — только вниз', [await page.isVisible('#jumpUp'), await page.isVisible('#jumpDown')], [false, true]);
+  await page.click('#jumpDown');
+  await page.waitForFunction(() => { const m = document.querySelector('main'); return m.scrollTop > m.scrollHeight - m.clientHeight - 90; }, null, { timeout: 15000 });
+  await page.click('#jumpUp');
+  await page.waitForFunction(() => document.querySelector('main').scrollTop < 5, null, { timeout: 15000 });
   if (bad.length || errors.length) { console.log(bad.join('\n'), errors.join('\n')); process.exit(1); }
   console.log('OK'); await browser.close();
 })().catch(e => { console.log('FAIL', e.message); process.exit(1); });

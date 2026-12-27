@@ -185,6 +185,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 }
 @media (max-width:480px){.grid{grid-template-columns:1fr!important}}
 @media print{aside,.bar,.noprint{display:none!important}main{padding:0;height:auto}body{background:#fff}}
+.jump{position:fixed;right:14px;bottom:76px;display:flex;flex-direction:column;gap:8px;z-index:40}.jump button{width:46px;height:42px;border:0;border-radius:9px;background:#1f3a68;color:#fff;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 0 0 3px rgba(31,58,104,.35);padding:0}.jump button[hidden]{display:none}@media print{.jump{display:none!important}}
 </style>
 </head>
 <body>
@@ -342,9 +343,10 @@ const Store = {
       puts.forEach(({coll,obj},i)=>{ const id=coll==='settings'?'main':obj.id; if(bad.has(coll+'/'+id)) return; if(coll==='settings') this.shadow.settings=js[i]; else this.shadow[coll].set(id,js[i]); });
       dels.forEach(({coll,id})=>{ if(!bad.has(coll+'/'+id)) this.shadow[coll].delete(id); });
       (r.fixes||[]).forEach(f=>{ const d=S.docs.find(x=>x.id===f.id); if(d){ const was=this.shadow.docs.get(f.id); d.number=f.number; if(was) this.shadow.docs.set(f.id,JSON.stringify({...JSON.parse(was),number:f.number})); toast('Номер документа изменён на '+f.number+' (номер был занят)'); } });
-      this.done();
-      if(rej.length){ const why=rej.find(x=>x.why);
-        if(why){ toast('Не сохранено на сервере: '+why.why+'. Исправьте это поле — изменения остались на экране.',1); return false; }
+      if(!rej.length) this.done();
+      else { const why=rej.find(x=>x.why);
+        if(why){ this.keepDraft(body); this.failed=why.why; this.mark(); toast('Не сохранено на сервере: '+why.why+'. Исправьте это поле — изменения остались на экране.',1); return false; }
+        this.done();
         toast('Недостаточно прав: часть изменений не сохранена',1); await this.reload(); return false; }
       return true;
     }catch(e){
@@ -356,18 +358,33 @@ const Store = {
       return false;
     }
   },
-  done(){ if(this.failed) toast('Связь восстановлена — всё сохранено'); this.failed=''; this.wait=0; clearTimeout(this.retryT); this.savedAt=Date.now(); try{ localStorage.removeItem('vzr_unsaved_'+(ME?.id||'')); }catch(e){} this.mark(); },
+  done(){ if(this.failed) toast('Связь восстановлена — всё сохранено'); this.failed=''; this.wait=0; clearTimeout(this.retryT); this.savedAt=Date.now(); if(!this.draftPending) this.dropDraft(); this.mark(); },
+  draftKey(){ return 'vzr_unsaved_'+(ME?.id||''); },
+  dropDraft(){ try{ localStorage.removeItem(this.draftKey()); }catch(e){} },
   /* копия несохранённого на этом компьютере: не пропадёт, если окно закрыли или выключили свет */
-  keepDraft(body){ try{ localStorage.setItem('vzr_unsaved_'+(ME?.id||''), JSON.stringify({ts:Date.now(), body})); }catch(e){} },
-  readDraft(){ try{ return JSON.parse(localStorage.getItem('vzr_unsaved_'+(ME?.id||''))||'null'); }catch(e){ return null; } },
-  restoreDraft(d){ let o; try{ o=JSON.parse(d.body); }catch(e){ return; }
-    const n=(o.puts||[]).length+(o.dels||[]).length;
-    if(n && confirm(`В прошлый раз ${n} изменений не дошли до сервера (${new Date(d.ts).toLocaleString('ru-RU')}). Восстановить их?`)){
-      (o.puts||[]).forEach(({coll,obj})=>{ scrub(obj,coll); if(coll==='settings'){ const x={...obj}; delete x.id; Object.assign(S.settings,x); return; } const a=S[coll]; if(!a) return; const i=a.findIndex(x=>x.id===obj.id); if(i>=0) a[i]=obj; else a.push(obj); });
-      (o.dels||[]).forEach(({coll,id})=>{ if(S[coll]) S[coll]=S[coll].filter(x=>x.id!==id); });
-      this.save(); render(); }
-    else { try{ localStorage.removeItem('vzr_unsaved_'+(ME?.id||'')); }catch(e){} }
-  },
+  keepDraft(body){ try{ const o=JSON.parse(body), base={};                       // какими записи были на сервере до правки
+      o.puts.forEach(({coll,obj})=>base[coll+'/'+obj.id]=coll==='settings'?this.shadow.settings:this.shadow[coll].get(obj.id));
+      o.dels.forEach(({coll,id})=>base[coll+'/'+id]=this.shadow[coll].get(id));
+      localStorage.setItem(this.draftKey(), JSON.stringify({ts:Date.now(), body, base})); }catch(e){} },
+  readDraft(){ let d=null; try{ d=JSON.parse(localStorage.getItem(this.draftKey())||'null'); }catch(e){}
+    if(d&&Date.now()-d.ts>14*86400e3){ this.dropDraft(); return null; }
+    this.draftPending=!!d; return d; },
+  restoreDraft(d){ let o; try{ o=JSON.parse(d.body); }catch(e){ this.draftPending=false; return this.dropDraft(); }
+    const base=d.base||{}, ok=[], clash=[];
+    (o.puts||[]).forEach(({coll,obj})=>{ const key=coll+'/'+obj.id, was=base[key]; scrub(obj,coll);
+      if(coll==='settings'){ const old=was?JSON.parse(was):{}, ch={}; Object.keys(obj).forEach(k=>{ if(k!=='id'&&JSON.stringify(obj[k])!==JSON.stringify(old[k])) ch[k]=obj[k]; });   // только то, что меняли вы
+        if(Object.keys(ch).length) (Object.keys(ch).some(k=>JSON.stringify(S.settings[k])!==JSON.stringify(old[k])&&JSON.stringify(S.settings[k])!==JSON.stringify(ch[k]))?clash:ok).push(()=>Object.assign(S.settings,ch)); return; }
+      const a=S[coll]; if(!a) return; const cur=a.find(x=>x.id===obj.id), j=cur&&JSON.stringify(cur); if(j===JSON.stringify(obj)) return;
+      const put=()=>{ const i=S[coll].findIndex(x=>x.id===obj.id); if(i>=0) S[coll][i]=obj; else S[coll].push(obj); };
+      (was===undefined?!cur:j===was)?ok.push(put):clash.push(put); });
+    (o.dels||[]).forEach(({coll,id})=>{ const cur=S[coll]?.find(x=>x.id===id); if(!cur) return; (JSON.stringify(cur)===base[coll+'/'+id]?ok:clash).push(()=>{ S[coll]=S[coll].filter(x=>x.id!==id); }); });
+    const n=ok.length+clash.length, when=new Date(d.ts).toLocaleString('ru-RU');
+    let take=false, over=false;
+    if(n){ take=confirm(`Не дошли до сервера изменения от ${when}: ${n}. Восстановить их?`);
+      if(!take && !confirm('Удалить эту копию без восстановления? «Отмена» — спросить ещё раз при следующем запуске.')) return;
+      if(take&&clash.length) over=confirm(`${clash.length} из них за это время изменили на сервере. OK — заменить своей старой версией, «Отмена» — оставить то, что на сервере.`); }
+    this.draftPending=false; this.dropDraft();
+    if(take){ ok.forEach(f=>f()); if(over) clash.forEach(f=>f()); this.save(); render(); } },
   mark(){ const el=document.getElementById('smSaveState'); if(el) el.innerHTML=this.stateText(); },
   stateText(){ if(this.mode==='local') return 'Сохраняется в этом браузере'; if(this.failed) return `<span class="neg">Не сохранено: ${esc(this.failed)} — повторяю</span>`;
     return this.savedAt?'Сохранено на сервере в '+new Date(this.savedAt).toLocaleTimeString('ru-RU'):'Сохраняется автоматически'; },
@@ -384,13 +401,16 @@ const Store = {
       let changed=false;
       r.puts.forEach(({coll,obj})=>{ scrub(obj,coll);
         if(coll==='settings'){ const o={...obj}; delete o.id; const next=Object.assign(blankSettings(),o), j=JSON.stringify(next); if(j===this.shadow.settings) return;
-          if(JSON.stringify(S.settings)===this.shadow.settings){ S.settings=next; changed=true; } this.shadow.settings=j; return; }
+          const old=JSON.parse(this.shadow.settings||'{}'), merged={...next}; let mine=false;
+          for(const k in S.settings){ if(JSON.stringify(S.settings[k])===JSON.stringify(old[k])) continue; mine=true;            // ваша ещё не отправленная настройка
+            merged[k]=k==='smLinks'?{...(next[k]||{}),...Object.fromEntries(Object.entries(S.settings[k]||{}).filter(([n,v])=>JSON.stringify(v)!==JSON.stringify(old[k]?.[n])))}:S.settings[k]; }
+          S.settings=merged; changed=true; this.shadow.settings=j; return; }
         const a=S[coll]; if(!a) return; const j=JSON.stringify(obj), was=this.shadow[coll].get(obj.id); if(j===was) return;   // своё же изменение вернулось
-        const i=a.findIndex(x=>x.id===obj.id), dirty=i>=0 && was!==undefined && JSON.stringify(a[i])!==was;
+        const i=a.findIndex(x=>x.id===obj.id), dirty=i>=0 && JSON.stringify(a[i])!==(was??j);
         this.shadow[coll].set(obj.id,j);
-        if(dirty) return;                                   // здесь есть несохранённая правка — не затирать её
+        if(dirty){ if(was!==undefined) toast(`«${a[i].number||a[i].name||'Запись'}» изменил и другой пользователь — сохранится ваша версия. Проверьте её.`,1); return; }
         changed=true; if(i>=0){ a[i]=obj; if(coll==='estimates' && SE && SE.id===obj.id && !SMBUSY) SE=obj; } else { a.push(obj); try{ notifyNew(coll,obj,false); }catch(e){} } });
-      r.dels.forEach(({coll,id})=>{ if(!S[coll]) return; const n=S[coll].length; S[coll]=S[coll].filter(x=>x.id!==id); this.shadow[coll]?.delete(id); if(n!==S[coll].length) changed=true; });
+      r.dels.forEach(({coll,id})=>{ if(!S[coll]) return; const n=S[coll].length, me=S[coll].find(x=>x.id===id); if(me&&this.shadow[coll]?.has(id)&&JSON.stringify(me)!==this.shadow[coll].get(id)) toast(`«${me.number||me.name||'Запись'}», которую вы меняли, удалил другой пользователь`,1); S[coll]=S[coll].filter(x=>x.id!==id); this.shadow[coll]?.delete(id); if(n!==S[coll].length) changed=true; });
       this.rev=r.rev; if(!changed) return true;
       if($('#dlg').open || view==='kpedit' || (view==='smdrw'&&(DR.drag||DR.tmp))) this.pendingRender=true; else render();
       return true;
@@ -4046,7 +4066,7 @@ function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i
   const rk=r=>[r.sec,r.sys||'',r.key||'',String(r.name).toLowerCase()].join('\u0001'), mine=new Map(e.rows.filter(r=>r.src==='auto'&&(r.manual||r.usd||r.cat?.picked)).map(r=>[rk(r),r]));
   rows.forEach(r=>{ const o=mine.get(rk(r)); if(o){ Object.assign(r,{price:o.price,note:o.note,manual:o.manual,usd:o.usd,cat:o.cat}); return; }
     const l=r.sec==='mat'&&r.key!=='eq'&&S.settings.smLinks?.[r.key]; if(l&&smCatItem(l)){ r.cat={...l}; const x=smRowPrice(r); if(x){ r.price=x.p; r.note=x.src; } } });
-  e.rows=[...rows,...keep]; e.calcAt=Date.now(); smSave(); render();
+  e.rows=[...rows,...keep]; e.calcAt=Date.now(); smSave(); render(); setTimeout(()=>drwBuild(e.id),0);
   const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast(`Смета рассчитана по разделам: ${Object.keys(G).map(k=>SMSYS[k]||'Общие').join(', ')||'—'}`+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
 /* --- чтение файлов проекта --- */
 async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$/i.test(f.name)){ toast(f.name+': формат DWG закрыт — в AutoCAD: Файл → Сохранить как → DXF (или в PDF) и загрузите его',1); continue; }
@@ -4065,7 +4085,7 @@ async function smRead(){
   const pdfs=[], parts=[], texts=[], exact=[];
   for(const f of list){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
       if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ smNow(`Читаю таблицы и подписи: ${f.name}…`);
-        try{ const ex=await pdfExact(b64of(await f.arrayBuffer())), E=smExactRead(ex,f.name); if(pdfUnread(ex)) errs.push(f.name+': '+pdfUnread(ex)); if(E.items.length||E.cables.length||E.conduits.length||E.marks.length||Object.keys(E.diag).length||E.scans.length) exact.push(E); }catch(er){ errs.push(f.name+': точная сверка не прошла — '+er.message); }
+        try{ const ex=await pdfExact(b64of(await f.arrayBuffer())), E=smExactRead(ex,f.name); SMEX=SMEX.filter(x=>!(x.est===est&&x.name===f.name)).concat({est,name:f.name,file:f,ex}); if(pdfUnread(ex)) errs.push(f.name+': '+pdfUnread(ex)); if(E.items.length||E.cables.length||E.conduits.length||E.marks.length||Object.keys(E.diag).length||E.scans.length) exact.push(E); }catch(er){ errs.push(f.name+': точная сверка не прошла — '+er.message); }
         const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(exact.some(E=>E.file===f.name&&(E.items.length||E.cables.length||Object.keys(E.diag).length))){} else if(!smAIok()) pdfs.push(pr); else texts.push({f:f.name,rows:pr}); } }
       if(smAIok()&&!(t?.rows&&isVed(t.rows))) parts.push(...await smParts(f,errs)); }catch(er){ errs.push(f.name+': '+er.message); } }
   let read=null; try{ if(smAIok()&&parts.length) read=await smReadParts(parts,errs); }catch(er){ errs.push(er.message); }
@@ -4466,7 +4486,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
       <td>${i.kind==='outlet'?`<input class="num" value="${esc(i.ports||1)}" onchange="SE.spec.items[${n}].ports=num(this.value);smSave()">`:''}</td><td><button class="sm del" onclick="SE.spec.items.splice(${n},1);smSave();render()">✕</button></td></tr>`).join('')||'<tr><td colspan="8" class="mut">Пусто — распознайте проект или добавьте строки вручную</td></tr>'}</tbody></table></div>
     ${(e.spec.works||[]).length?`<p class="hint"><b>Работы из ресурсной ведомости:</b> ${e.spec.works.length} норм ШНК (${[...new Set(e.spec.works.map(w=>SMSYS[w.sys]||'без раздела'))].join(', ')}). <button class="sm" onclick="SE.spec.works=[];smSave();render()">убрать</button></p>`:''}
     ${smProfPanel(e,ro)}
-    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({keep:1,name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?'<button onclick="drwOpen()">📐 Чертёж по этажам</button>':''}${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[],works:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
+    <div class="bar" style="margin-top:6px"><button onclick="SE.spec.items.push({keep:1,name:'',qty:1,unit:'шт',kind:'camera'});smSave();render()">+ Строка</button>${e.spec.items.length?(DRWBUSY===e.id?'<button disabled>⏳ Строю чертёж…</button>':`<button onclick="drwOpen()">📐 Чертёж по этажам${e.plan?.floors?.length?' · листов '+e.plan.floors.length:''}</button>`):''}${e.spec.items.length?`<button onclick="if(confirm('Очистить спецификацию?')){SE.spec={items:[],cables:[],conduits:[],works:[]};SE.notes=[];SE.questions=[];smSave();render()}">Очистить</button>`:''}</div>
     ${e.spec.cables.length||e.spec.conduits.length?`<p class="hint"><b>Длины из проекта:</b> ${[...e.spec.cables.map(c=>esc(c.name||SMM[SMCAB[c.kind]]?.n)+' — '+fq(c.meters)+' м'),...e.spec.conduits.map(c=>esc(c.name||'')+' — '+fq(c.meters)+' м')].join('; ')} <button class="sm" onclick="SE.spec.cables=[];SE.spec.conduits=[];smSave();render()">убрать</button></p>`:''}
     ${apsPanel(e,ro)}
     <h3>Условия монтажа</h3><div class="grid"><label class="f">Расценки работ<select onchange="SE.params.method=this.value;smSave();render()"><option value="price" ${P.method!=='norm'?'selected':''}>Ваши цены за единицу</option><option value="norm" ${P.method==='norm'?'selected':''}>По нормативам ШНК (чел.-ч, маш.-ч)</option></select></label>${pin('avgRun','Средняя длина линии до шкафа, м')}${pin('reserve','Запас кабеля, %')}
@@ -4854,6 +4874,8 @@ function vDrw(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id===v
   if(!F.length) return h+`<div class="card"><p>Добавьте по листу на каждый этаж: выберите файл проекта и отметьте нужные страницы планов. Листы других разделов (электрика, отопление и т. п.) просто не добавляйте.</p>
     <p class="hint">Затем расставьте оборудование из сметы, отметьте шкаф и проведите магистраль — трассы к точкам программа построит сама.</p></div>`;
   const mode=(v,l)=>`<button class="sm ${(f.mode==='orig')===(v==='orig')?'pri':''}" data-mode="${v||'ours'}" ${dis} onclick="drwDo(f=>f.mode='${v}')">${l}</button>`;
+  const miss=drwNoItem(f);
+  if(Object.keys(miss).length) h+=`<div class="warnbox">На этом листе есть точки проекта, которых нет в смете, поэтому они не показаны: ${Object.entries(miss).map(([n,q])=>`${esc(n)} — <b>${q}</b>`).join(', ')}. ${ro?'':'<button class="sm" onclick="drwAddByMarks()">Добавить в смету и расставить</button>'}</div>`;
   h+=`<div class="bar"><b>Вид листа:</b>${mode('','Наш чертёж (только наше)')}${mode('orig','Как в проекте')}<span class="mut">${f.mode==='orig'?'Лист проекта в цвете, без добавлений; лишнее закрывается «▭».':'Лист проекта бледно, поверх — только наши знаки и трассы.'}</span></div>`;
   h+=`<div class="bar" style="flex-wrap:wrap">${F.map((x,k)=>`<button class="sm ${k===DR.f?'pri':''}" onclick="DR.f=${k};DR.hist=[];render()">${esc(x.name)}</button>`).join('')}</div>
   <div class="bar" style="flex-wrap:wrap">${ro?'':tb('sel','✋ Двигать','Перетащите точку или шкаф')+tb('del','✕ Удалить','Щёлкните точку или белую заплатку')+tb('hub','■ Шкаф','Щёлкните, где стоит шкаф')+tb('trunk','〰 Магистраль','Щёлкайте по коридору от шкафа')+tb('cov','▭ Закрыть лишнее','Обведите прямоугольником то, что не нужно')+tb('cal','📏 Масштаб','Два щелчка по размеру на плане')+tb('rot','↻ Повернуть камеру','Щёлкните камеру')+
@@ -4896,7 +4918,7 @@ function drwTool(t){ DR.tool=t; DR.item=null; DR.tmp=null; render(); }
 function drwPick(k){ if(drwFloor().mode==='orig') drwFloor().mode=''; DR.tool='add'; DR.item=drwItems()[k]?.iid; DR.tmp=null; render(); }
 function drwKeep(){ DR.hist.push(JSON.stringify(drwFloor(),(k,v)=>k==='src'?undefined:v)); if(DR.hist.length>60) DR.hist.shift(); }
 function drwDone(){ smSave(); render(); }
-function drwDo(fn){ if(!can('kp:edit')) return noRight(); drwKeep(); fn(drwFloor()); drwDone(); }
+function drwDo(fn){ if(!can('kp:edit')) return noRight(); drwKeep(); delete drwFloor().auto; fn(drwFloor()); drwDone(); }
 function drwUndo(){ if(!DR.hist.length) return toast('Нечего отменять'); const f=drwFloor(); SE.plan.floors[DR.f]={...JSON.parse(DR.hist.pop()),...(f.src?{src:f.src}:{})}; drwDone(); }
 function drwBind(){ const sv=$('#drwSvg'); if(!sv||!can('kp:edit')) return;
   const at=e=>{ const p=sv.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const r=p.matrixTransform(sv.getScreenCTM().inverse()), f=drwFloor(); return {x:Math.round(Math.max(0,Math.min(f.w,r.x))),y:Math.round(Math.max(0,Math.min(f.h,r.y)))}; };
@@ -4916,12 +4938,13 @@ function drwBind(){ const sv=$('#drwSvg'); if(!sv||!can('kp:edit')) return;
     else { const o=g.hub?f.hub:f.pts.find(p=>p.id===g.pt); if(o){ o.x=q.x; o.y=q.y; g.moved=true; } } drwRender(); };
   sv.onpointerup=()=>{ const g=DR.drag; DR.drag=null; if(!g) return; DR.tmp=null;
     if(g.cov){ const a=g.cov, b=g.to; if(b&&Math.abs(b.x-a.x)>8&&Math.abs(b.y-a.y)>8) drwDo(f=>(f.cov=f.cov||[]).push({x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)})); else drwRender(); }
-    else if(g.moved) drwDone(); else DR.hist.pop(); }; }
+    else if(g.moved){ delete drwFloor().auto; drwDone(); } else DR.hist.pop(); }; }
 /* --- добавление листов --- */
 function drwAddBlank(){ drwNewFloor({src:'',w:2400,h:1700}); }
 async function drwNewFloor(x){ let bg='';
   if(x.src&&Store.mode==='server'){ const body=JSON.stringify({est:SE.id,data:x.src.split(',')[1]}); let r, j;
     for(let n=0;n<8;n++){ r=await fetch('api/planimg',{method:'POST',headers:{'Content-Type':'application/json'},body}); j=await r.json().catch(()=>({})); if(r.ok||!/ещё не сохранена/.test(j.error||'')) break; save(); await new Promise(ok=>setTimeout(ok,1000)); }   /* новая смета могла не успеть сохраниться */ if(!r.ok) throw new Error(j.error||'лист не сохранился'); bg=j.id; DRIMG[bg]=x.src; }
+  if(x.src) SE.plan.floors=SE.plan.floors.filter(f=>!f.auto);
   const n=SE.plan.floors.length+1; SE.plan.floors.push({id:uid(),name:x.name||n+' этаж',...(bg?{bg}:{src:x.src}),w:x.w,h:x.h,...(x.marks?.length?{marks:x.marks}:{}),pts:[],hub:null,trunk:[],cov:[],scale:0}); DR.f=n-1; DR.hist=[]; smSave(); render(); }
 async function drwAddFile(file){ if(!file) return;
   try{
@@ -4938,6 +4961,61 @@ async function drwAddFile(file){ if(!file) return;
       await drwNewFloor({src:cv.toDataURL('image/jpeg',.65),w:cv.width,h:cv.height}); }
   }catch(e){ toast(file.name+': '+e.message,1); } }
 async function drwPages(pages){ const j=await pdfApi('pdfpages',{data:DR.pdf,pages}); if(pdfUnread(j)) toast(DR.pdfName+': '+pdfUnread(j),1); return j; }
+/* --- чертёж вместе со сметой --- */
+let SMEX=[], DRWBUSY='';                      // что прочитано из файлов открытой сметы: листы с подписями берутся отсюда
+const drwIn = (e,fn) => { const was=SE, dr=DR.f; SE=e; try{ return fn(); }finally{ SE=was; DR.f=dr; } };
+const drwMarks = (x,p) => { const k=p.w/x.w; return x.labels.map(l=>({k:l.k,n:l.n,t:l.t,x:Math.round(l.x*k),y:Math.round(l.y*k),...(l.c?{c:l.c}:{}),...(l.w?{w:l.w}:{}),...(l.h!==undefined?{h:l.h}:{}),...(l.a?{a:1}:{})})).filter(l=>l.x>=0&&l.y>=0&&l.x<=p.w&&l.y<=p.h); };
+/* один и тот же этаж из двух файлов не должен удваивать точки */
+function drwPickPages(list){ const out=[]; list.slice().sort((a,b)=>b.x.labels.length-a.x.labels.length).forEach(c=>{ const tags=new Set(c.x.labels.map(l=>l.k+l.t));
+    if(out.some(o=>o.x.floor===c.x.floor&&[...tags].filter(t=>o.tags.has(t)).length>tags.size*0.7)) return; if(out.length<12) out.push({...c,tags}); });
+  return out.sort((a,b)=>(a.x.floor||99)-(b.x.floor||99)||a.order-b.order); }
+async function drwSheets(e){ const found=[]; let order=0;
+  if(Store.mode!=='server') return found;
+  for(const f of SMEX.filter(x=>x.est===e.id)) (f.ex.pages||[]).forEach(x=>{ if(!x.diagram.length&&x.labels.length) found.push({f,x,order:order++}); });
+  return drwPickPages(found); }
+/* шкаф слева и магистраль по самой широкой свободной полосе между точками (обычно это коридор); это черновик, его двигают */
+function drwAutoTrunk(f){ if(f.hub||f.pts.length<2) return; const ys=f.pts.map(p=>p.y).sort((a,b)=>a-b), q=k=>ys[Math.floor((ys.length-1)*k)];
+  let y=q(0.5), gap=0; for(let i=1;i<ys.length;i++){ const m=(ys[i]+ys[i-1])/2; if(m>=q(0.15)&&m<=q(0.85)&&ys[i]-ys[i-1]>gap){ gap=ys[i]-ys[i-1]; y=m; } }
+  const xs=f.pts.map(p=>p.x), x0=Math.round(Math.max(f.w*0.02,Math.min(...xs)-f.w*0.03)); y=Math.round(y);
+  f.hub={x:x0,y}; f.trunk=[[Math.round(Math.max(...xs)),y]]; }
+/* подписи на листе, для которых в смете нет позиции */
+const DRW_MARK={КМ:['Розетка RJ45','outlet'],КТ:['Розетка телефонная','outlet'],ВН:['Камера видеонаблюдения','camera'],BIAD:['Громкоговоритель','speaker'],ИП:['Извещатель пожарный дымовой','detector'],ИПР:['Извещатель пожарный ручной','detector'],ОПОП:['Оповещатель охранно-пожарный','detector']};
+const drwMarkName = m => m.k==='КМ'&&m.c==='magenta'?'Розетка RJ45 (электронная очередь)':m.k==='BIAD'&&m.w?`Громкоговоритель ${m.w} Вт`:DRW_MARK[m.k]?.[0];
+function drwNoItem(f){ const items=drwItems(), o={}; (f.marks||[]).forEach(m=>{ if(DRW_MARK[m.k]&&!drwItemFor(items,m)){ const n=drwMarkName(m); o[n]=(o[n]||0)+1; } }); return o; }
+function drwAddByMarks(){ if(!can('kp:edit')) return noRight(); const add=new Map();
+  SE.plan.floors.forEach(f=>(f.marks||[]).forEach(m=>{ if(!DRW_MARK[m.k]||drwItemFor(drwItems(),m)) return; const n=drwMarkName(m), a=add.get(n)||{name:n,kind:DRW_MARK[m.k][1],qty:0,unit:'шт',keep:1,tags:new Set()}; a.tags.add((f.name||'')+m.k+m.t); a.qty=a.tags.size; add.set(n,a); }));
+  if(!add.size) return toast('Все подписи уже есть в смете');
+  if(!confirm('Добавить в спецификацию по подписям на листах?\n'+[...add.values()].map(a=>`${a.name} — ${a.qty} шт`).join('\n'))) return;
+  add.forEach(({tags,...a})=>SE.spec.items.push({...a,iid:uid()}));
+  SE.plan.floors.forEach(f=>{ drwAutoPlace(f); drwAutoTrunk(f); }); DR.hist=[]; drwDone(); toast('Добавлено и расставлено. Нажмите «Рассчитать смету», чтобы они попали в суммы.'); }
+/* схема без плана проекта: места условные, их можно перетащить */
+function drwSchemeSheet(){ const items=drwItems(), total=Math.min(600,items.reduce((a,i)=>a+Math.floor(num(i.qty)),0)); if(!total) return null;
+  const w=2400, h=1700, cols=Math.max(1,Math.ceil(Math.sqrt(total*(w-500)/(h-200)))), rows=Math.ceil(total/cols), dx=(w-500)/cols, dy=(h-200)/Math.max(rows,1), pts=[];
+  items.slice().sort((a,b)=>drwSys(a).localeCompare(drwSys(b))).forEach(i=>{ for(let k=0;k<Math.floor(num(i.qty))&&pts.length<600;k++){ const n=pts.length; pts.push({id:uid(),iid:i.iid,x:Math.round(420+dx*(n%cols+0.5)),y:Math.round(120+dy*(Math.floor(n/cols)+0.5)),rot:0}); } });
+  return {id:uid(),name:'Схема расстановки',auto:1,src:'',w,h,pts,hub:{x:180,y:h/2},trunk:[],cov:[],scale:0}; }
+async function drwBuild(estId){ const e=S.estimates.find(x=>x.id===estId); if(!e||!can('kp:edit')||DRWBUSY) return;
+  e.plan=e.plan&&e.plan.floors?e.plan:{floors:[]};
+  if(e.plan.floors.some(f=>!f.auto)) return;                           // листы, с которыми уже работали, не трогаем
+  DRWBUSY=estId; if(view==='smedit') render(); let note='';
+  try{ drwIn(e,()=>drwItems().forEach(i=>{ if(!i.iid) i.iid=uid(); }));
+    const sheets=await drwSheets(e), made=[], total={n:0,lost:{},loose:0,cams:0,outdoor:0};
+    for(const {f,x} of sheets){ try{ f.b64=f.b64||b64of(await f.file.arrayBuffer()); const p=(await pdfApi('pdfpages',{data:f.b64,pages:[x.n]})).pages[0]; if(!p) continue;
+          let bg=''; const body=JSON.stringify({est:e.id,data:p.src.split(',')[1]});
+          for(let n=0;n<8;n++){ const r=await fetch('api/planimg',{method:'POST',headers:{'Content-Type':'application/json'},body}), j=await r.json().catch(()=>({})); if(r.ok){ bg=j.id; break; } if(!/ещё не сохранена/.test(j.error||'')) throw new Error(j.error||'лист не сохранился'); save(); await new Promise(ok=>setTimeout(ok,1000)); }
+          if(!bg) continue; DRIMG[bg]=p.src;
+          made.push({id:uid(),name:x.floor?x.floor+' этаж':'стр. '+x.n,bg,w:p.w,h:p.h,marks:drwMarks(x,p),pts:[],hub:null,trunk:[],cov:[],scale:0});
+        }catch(er){ note=f.name+', стр. '+x.n+': '+er.message; } }
+    if(!S.estimates.includes(e)&&!S.estimates.some(x=>x.id===e.id)) return;
+    const cur=S.estimates.find(x=>x.id===e.id); cur.plan=cur.plan&&cur.plan.floors?cur.plan:{floors:[]};
+    if(cur.plan.floors.some(f=>!f.auto)) return;
+    drwIn(cur,()=>{ drwItems().forEach(i=>{ if(!i.iid) i.iid=uid(); });
+      if(made.length){ cur.plan.floors=[]; made.forEach(f=>{ cur.plan.floors.push(f); const r=drwAutoPlace(f); total.n+=r.n; drwAutoTrunk(f); }); }
+      else { const sh=drwSchemeSheet(); cur.plan.floors=sh?[sh]:[]; }
+      smSave(); });
+    const n=cur.plan.floors.length;
+    if(n) toast(made.length?`Чертёж построен: листов ${n}, точек расставлено ${total.n}. Шкаф и магистраль поставлены предварительно — перетащите на место.`:'Чертёж построен схемой: плана проекта с подписями нет, места точек условные. Добавьте PDF плана и пересчитайте смету.'+(note?' ('+note+')':''));
+  }catch(er){ toast('Чертёж не построен: '+er.message,1); }
+  finally{ DRWBUSY=''; if(view==='smedit') render(); } }
 /* --- расстановка по подписям самого проекта: место и номер берутся из файла, без угадывания --- */
 function drwItemFor(items,m){ const nm=i=>String(i.name).toLowerCase(), of=(kinds,types)=>items.filter(i=>kinds.includes(i.kind)&&types.includes(drwType(i))), re=r=>items.filter(i=>r.test(nm(i)));
   let c=[];
@@ -4969,7 +5047,7 @@ async function drwTake(){ const want=[...document.querySelectorAll('.drwpg:check
     for(const n of want){ const p=(await drwPages([n])).pages[0]; if(!p) continue; const x=(ex?.pages||[]).find(q=>q.n===n), k=x?p.w/x.w:1;
       const marks=x&&!x.diagram.length?x.labels.map(l=>({k:l.k,n:l.n,t:l.t,x:Math.round(l.x*k),y:Math.round(l.y*k),...(l.c?{c:l.c}:{}),...(l.w?{w:l.w}:{}),...(l.h!==undefined?{h:l.h}:{}),...(l.a?{a:1}:{})})).filter(l=>l.x>=0&&l.y>=0&&l.x<=p.w&&l.y<=p.h):[];
       await drwNewFloor({src:p.src,w:p.w,h:p.h,name:x?.floor?x.floor+' этаж':'стр. '+n,marks});
-      if(marks.length){ const r=drwAutoPlace(drwFloor()); sheets++; total.n+=r.n; total.loose+=r.loose; total.cams+=r.cams; total.outdoor=r.outdoor; Object.entries(r.lost).forEach(([a,v])=>total.lost[a]=(total.lost[a]||0)+v); smSave(); render(); } }
+      if(marks.length){ const r=drwAutoPlace(drwFloor()); drwAutoTrunk(drwFloor()); sheets++; total.n+=r.n; total.loose+=r.loose; total.cams+=r.cams; total.outdoor=r.outdoor; Object.entries(r.lost).forEach(([a,v])=>total.lost[a]=(total.lost[a]||0)+v); smSave(); render(); } }
     DR.pdf=null; if(sheets) toast(drwPlaceMsg(total),!total.n); }catch(e){ toast(e.message,1); } }
 /* --- помощник находит точки: лист режется на 4 части с перекрытием, чтобы значки были крупными --- */
 async function drwAI(btn){ let f=drwFloor(); const estId=SE.id, floorId=f.id, want=drwItems().map(i=>({i,left:num(i.qty)-drwPlaced(i.iid)})).filter(x=>x.left>0);
@@ -5572,6 +5650,15 @@ function smObjPrint(){ const D=smObjData(), f=v=>fmt(v,0);
 /* ============================================================
    СТАРТ
    ============================================================ */
+/* стрелки справа: в начало и в конец страницы */
+(()=>{ const box=document.createElement('div'); box.className='jump';
+  box.innerHTML='<button id="jumpUp" type="button" title="В начало страницы" aria-label="В начало страницы" hidden>↑</button><button id="jumpDown" type="button" title="В конец страницы" aria-label="В конец страницы" hidden>↓</button>';
+  document.body.appendChild(box);
+  const main=()=>document.querySelector('main'), sc=()=>{ const m=main(); return m&&m.scrollHeight>m.clientHeight+4&&getComputedStyle(m).overflowY!=='visible'?m:document.scrollingElement; };
+  const upd=()=>{ const s=sc(), more=s.scrollHeight-s.clientHeight; box.children[0].hidden=!(more>150&&s.scrollTop>80); box.children[1].hidden=!(more>150&&s.scrollTop<more-80); };
+  box.children[0].onclick=()=>sc().scrollTo({top:0,behavior:'smooth'});
+  box.children[1].onclick=()=>sc().scrollTo({top:sc().scrollHeight,behavior:'smooth'});
+  document.addEventListener('scroll',upd,true); addEventListener('resize',upd); new MutationObserver(()=>requestAnimationFrame(upd)).observe(main()||document.body,{childList:true,subtree:true}); upd(); })();
 (async()=>{
   const st=await Store.init();
   const raw = st ? JSON.parse(JSON.stringify(st)) : {settings:null};

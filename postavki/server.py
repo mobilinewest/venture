@@ -382,17 +382,9 @@ class Store:
             self.db.commit()
 
     def sync(self, puts, dels, role="admin"):
-        try:
-            return self._sync(puts, dels, role)
-        except Exception:
-            with self.lock:
-                self.db.rollback()                 # не оставляем половину изменений
-            raise
-
-    def _sync(self, puts, dels, role):
         fixes, rejected = [], []
         perms = self.perms(role) if role != "admin" else None
-        with self.lock:
+        with self.lock, self.db:               # ошибка на середине пакета откатывается, пока замок ещё наш
             rev = self.rev()
             for p in puts:
                 coll, obj = p.get("coll"), p.get("obj") or {}
