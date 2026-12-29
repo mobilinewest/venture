@@ -18,7 +18,7 @@ const path = require('path');
   eq('тот же файл не добавляется дважды', await page.evaluate(() => SMF.length), 1);
   const one = await read();
   eq('.xls: оборудование (одинаковые строки ведомости остаются)', one.items.length, 4);
-  eq('.xls: работы по нормам, строка с номерами граф и подстроки не в счёт', one.works.length, 1);
+  eq('.xls: работы по нормам, строка с номерами граф и подстроки не в счёт', one.works.length, 2);
   const two = await read();
   eq('повторное чтение: позиции', two.items, one.items); eq('повторное чтение: работы', two.works, one.works);
   const c1 = await calc(), c2 = await calc();
@@ -28,7 +28,17 @@ const path = require('path');
   // строки прежней версии программы (без имени файла) заменяются, добавленная вручную остаётся
   eq('старые дубли убираются при чтении', await page.evaluate(async () => { const keep = { name: 'Ручная позиция', qty: 1, unit: 'шт', kind: 'other', keep: 1, iid: 'man' };
     SE.spec.items = SE.spec.items.filter(i => i.file).flatMap(i => { const o = { ...i }; delete o.file; return [o, { ...o }]; }).concat(keep); SE.spec.works.forEach(w => delete w.file);
-    await smRead(); return [SE.spec.items.length, SE.spec.works.length, SE.spec.items.some(i => i.iid === 'man')]; }), [5, 1, true]);
+    await smRead(); return [SE.spec.items.length, SE.spec.works.length, SE.spec.items.some(i => i.iid === 'man')]; }), [5, 2, true]);
+
+  // та же ведомость из PDF: столько же строк; вместе с .xls не удваивается
+  for (const set of [['ved.pdf'], ['ved.xls', 'ved.pdf']]) {
+    await page.evaluate(() => { smNew(); SMF = []; render(); }); await add(set);
+    const a = await read(); eq(set.join('+') + ': как из .xls', [a.items.length, a.works.length], [one.items.length, one.works.length]);
+    eq(set.join('+') + ': повторно', (await read()).items, a.items);
+  }
+  // правки в таблице и ручные строки переживают повторное чтение
+  eq('правки после повторного чтения', await page.evaluate(async () => { smEdit(0, 'qty', 77); smEdit(0, 'name', 'Переименовано'); SE.spec.cables.push({ keep: 1, iid: 'k1', name: 'Ручной кабель', kind: 'utp', meters: 5, sys: 'scs' });
+    await smRead(); await smRead(); return [SE.spec.items.length, SE.spec.items.filter(i => i.qty === 77 && i.name === 'Переименовано').length, SE.spec.cables.length]; }), [one.items.length, 1, 1]);
 
   // .doc
   await page.evaluate(() => { smNew(); SMF = []; }); await add(['spec.doc']);
