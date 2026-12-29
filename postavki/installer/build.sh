@@ -15,6 +15,7 @@ if ! ls build/wheels/cffi-*cp314*.whl >/dev/null 2>&1; then
 fi
 ls build/wheels/pypdf-*.whl >/dev/null 2>&1 || python3 -m pip download -q pypdf --no-deps -d build/wheels
 ls build/wheels/pypdfium2-*win_amd64.whl >/dev/null 2>&1 || python3 -m pip download -q pypdfium2 --no-deps --platform win_amd64 --only-binary=:all: -d build/wheels
+ls build/wheels/xlrd-*.whl >/dev/null 2>&1 || python3 -m pip download -q xlrd --no-deps -d build/wheels
 # Защищённая копия программы (сжатие и запутывание скриптов) — build/app
 [ -d build/node/node_modules/terser ] || (mkdir -p build/node && cd build/node && echo '{}' > package.json && npm install --silent --no-audit --no-fund terser@5.36.0)
 node protect.js

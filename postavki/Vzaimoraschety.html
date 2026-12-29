@@ -1137,12 +1137,22 @@ function vImport(){
   return h;
 }
 function impReset(){ impRows=null; impMap=null; impFile=null; impMeta={}; impNote=''; }
+const wordTable = d => { const all=d.tables.filter(t=>t.length>1), t=all.slice().sort((a,b)=>b.length*(b[0]?.length||0)-a.length*(a[0]?.length||0))[0]; return {rows:t||null, text:d.text, sheets:all.map((rows,i)=>({name:'таблица '+(i+1),rows}))}; };
+/* .xls и .doc разбирает сервер; «.xls» бывает и новой книгой, и веб-страницей — смотрим по содержимому */
+async function readOld(f){
+  if(Store.mode!=='server') throw new Error('старые форматы .xls и .doc читаются в сетевом режиме — или сохраните файл как .xlsx/.docx');
+  const buf=await f.arrayBuffer(), j=await pdfApi('pdfold',{data:b64of(buf)});
+  if(j.zip){ try{ const sheets=await readXlsxAll(buf); return {rows:sheets[0].rows, sheets}; }catch(e){ return wordTable(await readDocx(buf)); } }
+  if(j.html){ const head=new TextDecoder().decode(buf.slice(0,2000)), cs=/charset=["']?([\w-]+)/i.exec(head)?.[1]; let text; try{ text=new TextDecoder(cs||'utf-8').decode(buf); }catch(e){ text=new TextDecoder().decode(buf); }
+    const doc=new DOMParser().parseFromString(text,'text/html'); return wordTable({text:doc.body?.textContent||'', tables:[...doc.querySelectorAll('table')].map(t=>[...t.rows].map(r=>[...r.cells].map(c=>c.textContent.replace(/\s+/g,' ').trim())))}); }
+  if(j.sheets){ if(j.cut?.length) toast(f.name+': '+j.cut.join('; '),1); if(!j.sheets.length) throw new Error('в файле нет листов'); return {rows:j.sheets[0].rows, sheets:j.sheets}; }
+  return wordTable(j); }
 /* Таблица файла → строки; для PDF/фото — только файл (распознаёт ИИ) */
 async function fileTable(f){
   const n=f.name.toLowerCase();
-  if(/\.xls$/.test(n)) throw new Error('старый формат .xls — откройте в Excel и сохраните как .xlsx');
-  if(/\.xlsx$/.test(n)) return {rows:await readXlsx(await f.arrayBuffer())};
-  if(/\.docx$/.test(n)){ const d=await readDocx(await f.arrayBuffer()); const t=d.tables.slice().sort((a,b)=>b.length*(b[0]?.length||0)-a.length*(a[0]?.length||0))[0]; return {rows:t&&t.length>1?t:null, text:d.text}; }
+  if(/\.xlsx$/.test(n)){ const sheets=await readXlsxAll(await f.arrayBuffer()); return {rows:sheets[0].rows, sheets}; }
+  if(/\.docx$/.test(n)) return wordTable(await readDocx(await f.arrayBuffer()));
+  if(/\.(xls|doc)$/.test(n)) return readOld(f);
   if(/\.(csv|txt)$/.test(n)){ const t=await readText(f); return {rows:parseCSV(t), text:t}; }
   return {rows:null};
 }
@@ -1183,12 +1193,15 @@ function zipOpen(buf){
     const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); return new TextDecoder().decode(out); };
   return {names:Object.keys(files), get};
 }
-async function readXlsx(buf){
+async function readXlsx(buf){ return (await readXlsxAll(buf))[0].rows; }
+async function readXlsxAll(buf){
   const z=zipOpen(buf), get=z.get;
   const strings=[]; const ss=await get('xl/sharedStrings.xml');
   if(ss){ const x=new DOMParser().parseFromString(ss,'application/xml'); for(const si of x.getElementsByTagName('si')) strings.push([...si.getElementsByTagName('t')].map(t=>t.textContent).join('')); }
-  const sheet=z.names.filter(f=>/^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)))[0];
-  if(!sheet) throw new Error('это не .xlsx');
+  const all=z.names.filter(f=>/^xl\/worksheets\/sheet\d+\.xml$/.test(f)).sort((a,b)=>parseInt(a.match(/\d+/))-parseInt(b.match(/\d+/)));
+  if(!all.length) throw new Error('это не .xlsx');
+  const out=[];
+  for(const [si,sheet] of all.entries()){
   const sx=new DOMParser().parseFromString(await get(sheet),'application/xml'); const rows=[];
   const colIdx=ref=>{ let c=0; for(const ch of ref.replace(/\d+/g,'')) c=c*26+(ch.charCodeAt(0)-64); return c-1; };
   for(const r of sx.getElementsByTagName('row')){ const ri=(+r.getAttribute('r')||rows.length+1)-1; const row=[];
@@ -1196,7 +1209,8 @@ async function readXlsx(buf){
       if(t==='s') v=strings[+v]??''; else if(t==='inlineStr') v=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');
       row[colIdx(c.getAttribute('r')||'A')]=v; }
     rows[ri]=row; }
-  return Array.from(rows,r=>r||[]);
+  out.push({name:'лист '+(si+1), rows:Array.from(rows,r=>r||[])}); }
+  return out;
 }
 /* Word .docx: весь текст и таблицы */
 async function readDocx(buf){
@@ -1219,7 +1233,8 @@ async function fileBlocks(f){
   if(ext==='pdf'){ if(f.size>20e6) throw new Error('PDF больше 20 МБ'); return [{type:'document',source:{type:'base64',media_type:'application/pdf',data:b64of(await f.arrayBuffer())},title:f.name}]; }
   if(IMG_MIME[ext]){ if(f.size>5e6) throw new Error('фото больше 5 МБ — уменьшите'); return [{type:'image',source:{type:'base64',media_type:IMG_MIME[ext],data:b64of(await f.arrayBuffer())}}]; }
   const t=await fileTable(f); let txt;
-  if(ext==='docx') txt=t.text; else if(t.rows) txt=t.rows.filter(r=>r&&r.some(c=>String(c??'').trim())).map(r=>Array.from(r,c=>String(c??'').replace(/\s+/g,' ').trim()).join('\t')).join('\n');
+  const lines=rows=>rows.filter(r=>r&&r.some(c=>String(c??'').trim())).map(r=>Array.from(r,c=>String(c??'').replace(/\s+/g,' ').trim()).join('\t')).join('\n');
+  if(ext==='docx'||ext==='doc') txt=t.text; else if(t.rows) txt=(t.sheets||[{rows:t.rows}]).map(x=>lines(x.rows)).join('\n\n');
   else throw new Error('этот формат не поддерживается (нужен PDF, Excel, Word, CSV или фото)');
   if(txt.length>120000) txt=txt.slice(0,120000)+'\n…(файл обрезан)';
   return [{type:'text',text:`Содержимое файла «${f.name}»${ext==='docx'?'':' (таблица, столбцы через табуляцию)'}:\n${txt}`}];
@@ -2133,7 +2148,8 @@ const usdCash = r => r2(num(r[3])*catRate());
 const usdBank = r => r2(catDiv() ? num(r[3])*catRate()/catDiv() : num(r[3])*catRate()*(1+catBank()/100));
 const catCash = r => catFromUsd(r) ? usdCash(r) : 0;                                       // наличными (только если цена в долларах)
 const catCost = r => catFromUsd(r) ? usdBank(r) : r[4]!=null ? num(r[4]) : 0;              // закупка по безналу, в сумах
-function catPrice(r){ const c=catCost(r); if(!c) return 0; const m=catDiv()&&catFromUsd(r)?0:num(S.settings.catMarkup); if(!m && !catFromUsd(r)) return c;   // в формуле наценка уже внутри коэффициента
+const catMark = r => smMark(smFx) ?? (catDiv()&&catFromUsd(r)?0:num(S.settings.catMarkup));
+function catPrice(r){ const c=catCost(r); if(!c) return 0; const m=catMark(r); if(!m && !catFromUsd(r)) return c;   // в формуле наценка уже внутри коэффициента
    return Math.ceil(c*(1+m/100)/100)*100; }
 /* курс, надбавка и наценка: один блок для каталога, выбора из прайса и сметы */
 function priceTerms(after){ const st=S.settings, ro=can('set:prices')?'':'disabled', cur=esc(st.currency||'сум');
@@ -3107,14 +3123,14 @@ function priceManual(){ openDlg('Внести цены вручную', `<label 
 async function priceManualSave(){ const j=await priceApi('api/prices/manual',{source:$('#pmSrc').value,text:$('#pmText').value}); if(!j) return; closeDlg(); katReload(); toast(`Внесено цен: ${j.count}`); render(); }
 async function priceForget(src){ if(!confirm(`Удалить цены «${src}»?`)) return; if(await priceApi('api/prices/forget',{src})){ katReload(); render(); } }
 /* загрузка нового прайс-листа на сервер */
-async function priceUpload(){
+async function priceUpload(forEst){
   if(Store.mode!=='server') return openDlg('Новый прайс-лист','<p>Обновлять каталог из Excel умеет сервер. В офлайн-режиме положите прайсы рядом с программой и выполните <b>python katalog_build.py прайс1.xlsx …</b>, либо установите сервер (MobilineUchet-Server-Setup.exe).</p>','<button onclick="closeDlg()">Понятно</button>');
   if(!can('set:server')) return toast('Загружать прайсы может администратор (право «Автосохранение, папка прайсов…»)',1);
   const inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.xls'; inp.multiple=true;
   inp.onchange=async()=>{ for(const f of inp.files){ toast('Загружаю '+f.name+'…');
       const r=await fetch('api/prices/upload',{method:'POST',headers:{'X-File-Name':encodeURIComponent(f.name)},body:f}); const j=await r.json().catch(()=>({}));
       if(!r.ok) return toast(j.error||'Не удалось загрузить',1); }
-    toast('Прайс загружен — каталог пересобирается (до минуты). Затем нажмите «Обновить цены номенклатуры».'); };
+    toast('Прайс загружен — каталог пересобирается (до минуты). Затем нажмите '+(forEst===true?'«Подобрать из прайсов и пересчитать».':'«Обновить цены номенклатуры».')); };
   inp.click(); }
 
 /* ============================================================
@@ -3334,8 +3350,8 @@ const SGF_KEYS={name:['наименование','название','наим','
 const sgGuessKind = n => /монтаж|установк|настройк|прокладк|пусконалад|ремонт|демонтаж|обжим|подключени|работ/i.test(n)?'work':/услуг|обслуживан|доставк|аренд|подписк|лицензи|консультац|сопровожд/i.test(n)?'service':'item';
 function sgFile(){ const inp=document.createElement('input'); inp.type='file'; inp.accept='.xlsx,.csv,.txt'; inp.onchange=()=>sgRead(inp.files[0]); inp.click(); }
 async function sgRead(f){
-  if(!f) return; if(/\.xls$/i.test(f.name)) return toast('Старый формат .xls: откройте файл в Excel и сохраните как .xlsx',1);
-  let rows; try{ rows=/\.xlsx$/i.test(f.name)?await readXlsx(await f.arrayBuffer()):parseCSV(await readText(f)); }catch(e){ return toast('Не удалось прочитать файл: '+e.message,1); }
+  if(!f) return;
+  let rows; try{ rows=/\.xlsx?$/i.test(f.name)?(await fileTable(f)).rows:parseCSV(await readText(f)); }catch(e){ return toast('Не удалось прочитать файл: '+e.message,1); }
   rows=rows.map(r=>Array.from(r||[],c=>String(c??'').trim())); const W=Math.max(0,...rows.map(r=>r.length)); rows=rows.map(r=>Array.from({length:W},(_,i)=>r[i]||''));
   if(!rows.some(r=>r.some(Boolean))) return toast('Файл пустой',1);
   const norm=c=>c.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');
@@ -3972,14 +3988,15 @@ function smTotals(e){ const P=e.params, sum=sec=>e.rows.filter(r=>r.sec===sec).r
 /* --- цены оборудования: справочник товаров → каталог прайсов --- */
 const smOwnFx = P => !!P && (num(P.usdRate)>0 || num(P.bankDiv)>0 || String(P.bankPct??'')!=='');
 /* курс и коэффициент открытой сметы действуют на всё, что считается внутри fn */
-function smWithFx(fn){ const was=smFx; smFx=SE&&smOwnFx(SE.params)?SE.params:null; try{ return fn(); }finally{ smFx=was; } }
+const smMark = P => P&&String(P.markup??'')!=='' ? num(P.markup) : null;          // наценка этой сметы вместо общей
+function smWithFx(fn){ const was=smFx; smFx=SE&&(smOwnFx(SE.params)||smMark(SE.params)!==null)?SE.params:null; try{ return fn(); }finally{ smFx=was; } }
 /* сколько штук или метров в упаковке прайса; null — в названии не сказано */
 function smPack(name,unit){ const n=String(name).toLowerCase();
   if(/^м$|^метр/i.test(unit||'')){ const m=/(?:^|[^\d.,х×x*])(\d{2,4})\s*(?:метр\w*|м|m)(?![а-яa-z²³\d])/.exec(n)||/(?:^|\s)(305)(?![\d.,])/.exec(n); return m?+m[1]:null; }
   const m=/(?:коробк|упаковк|упак\.?|пачк)[а-я]*\s*(?:по\s*)?(\d{2,5})\s*шт/.exec(n)||/(\d{2,5})\s*шт\.?\s*(?:в\s*)?(?:коробк|упаковк|пачк)/.exec(n); return m?+m[1]:1; }
 const smRound = v => v<10000?Math.ceil(v-1e-6):Math.ceil(v/100-1e-6)*100;     // дешёвые единицы (метр, разъём) не округляем до 100
 /* цена за единицу строки сметы из позиции прайса */
-function smUnitPrice(r,pack){ if(!(pack>1)) return catPrice(r); const c=catCost(r); if(!c) return 0; const m=catDiv()&&catFromUsd(r)?0:num(S.settings.catMarkup); return smRound(c*(1+m/100)/pack); }
+function smUnitPrice(r,pack){ if(!(pack>1)) return catPrice(r); const c=catCost(r); if(!c) return 0; return smRound(c*(1+catMark(r)/100)/pack); }
 let smLinkMap=null;
 function smCatItem(l){ const K=KAT(); if(!K||!l) return null; if(!smLinkMap||smLinkMap.K!==K){ const m=new Map(); K.items.forEach((r,i)=>{ const k=r[0]+'\u0001'+r[2]; if(!m.has(k)) m.set(k,i); }); smLinkMap={K,m}; }
   let i=smLinkMap.m.get(l.sup+'\u0001'+l.title); if(i===undefined) i=catByName(l.title); return i>=0&&i!==undefined?K.items[i]:null; }
@@ -4013,13 +4030,13 @@ function smFromCat(name,unit){ const own=S.settings.smLinks?.[smNameKey(name)], 
 /* цена оборудования: со своим курсом — из прайса по формуле; иначе сначала справочник товаров */
 function smPriceFor(name,unit){ return smWithFx(()=>{ const n=String(name||'').trim().toLowerCase(); if(!n) return {p:0};
   const c=smFromCat(name,unit), usd=c&&c.cat&&catFromUsd(smCatItem(c.cat));
-  if(smFx&&usd) return c;
+  if(smFx&&(usd||smMark(smFx)!==null)&&c?.p) return c;
   const it=S.items.find(i=>i.name.toLowerCase()===n)||S.items.find(i=>n.length>6&&(i.name.toLowerCase().includes(n)||n.includes(i.name.toLowerCase())));
   if(it&&num(it.salePrice)) return {p:num(it.salePrice), src:'справочник (не из прайса): '+it.name};
   return c||{p:0}; }); }
-const smUsdPrice = usd => smWithFx(()=>{ const r=[0,0,'',usd,null]; return catDiv()?smRound(usdBank(r)):smRound(usdBank(r)*(1+num(S.settings.catMarkup)/100)); });
+const smUsdPrice = usd => smWithFx(()=>{ const r=[0,0,'',usd,null]; return smRound(usdBank(r)*(1+catMark(r)/100)); });
 /* цена строки заново: из долларовой цены, из связанной позиции прайса, из подбора по названию. null — строка остаётся как есть */
-function smRowPrice(r){ if(r.usd) return {p:smUsdPrice(num(r.usd)), src:`${fq(r.usd)} $ по курсу сметы`};
+function smRowPrice(r){ if(r.usd) return {p:smUsdPrice(num(r.usd)), src:r.web?`${fq(r.usd)} $ из интернета: ${r.web}`:`${fq(r.usd)} $ по курсу сметы`};
   if(r.cat){ const x=smCatItem(r.cat); if(x) return {p:smWithFx(()=>smUnitPrice(x,r.cat.pack)), src:smLinkNote(r.cat)}; return null; }
   if(r.manual||r.note==='из проекта'||r.note==='цена введена вручную'||(r.src==='manual'&&num(r.price))) return null;
   const old=/^(?:каталог[^:]*|прайс|похожая модель, проверьте): (.+?)(?: \(÷(\d+) в упаковке\))?(?: · .*)?$/.exec(r.note||'');
@@ -4028,24 +4045,26 @@ function smRowPrice(r){ if(r.usd) return {p:smUsdPrice(num(r.usd)), src:`${fq(r.
   if(r.sec==='mat'){ const l=S.settings.smLinks?.[r.key]; if(l&&smCatItem(l)){ r.cat={...l}; return smRowPrice(r); } if(r.key!=='eq') return null; }
   const x=smPriceFor(r.name,r.unit); if(!x.p) return null; if(x.cat) r.cat=x.cat; return x; }
 /* строки, цена которых взята не из прайса (и не из долларов) */
-const smOffList = e => e.rows.filter(r=>(r.sec==='eq'&&e.params.eqInclude||r.sec==='mat')&&(!r.cat||r.cat.approx)&&!r.usd);
+const smOffList = e => e.rows.filter(r=>(r.sec==='eq'&&e.params.eqInclude||r.sec==='mat')&&(!r.cat||r.cat.approx)&&!r.usd&&!r.web);
 /* пересчитать цены всех строк оборудования и материалов, не трогая количество и цены, введённые вручную */
 function smReprice(){ let n=0; SE.rows.forEach(r=>{ if(r.sec!=='eq'&&r.sec!=='mat') return; const x=smRowPrice(r); if(!x||!x.p) return; if(num(r.price)!==x.p){ r.price=x.p; n++; } r.note=x.src; }); return n; }
 function smRepriceNow(){ const n=smReprice(), off=smOffList(SE).length; smSave(); render(); toast(`Цены обновлены: ${n}${off?`. Не из прайса осталось строк: ${off} — они отмечены`:''}`); }
 function smFxSet(k,v){ if((SE.acts||[]).length&&!confirm('По смете уже есть акты: их суммы тоже изменятся. Продолжить?')) return render(); let x=v.trim()===''?'':num(v);
+  if(k==='markup'&&x!==''&&!(x>=0&&x<=500)){ toast('Наценка — число процентов от 0 до 500',1); return render(); }
   if(k==='bankDiv'&&x!==''){ if(x>1&&x<=100) x=x/100; if(!(x>=0.1&&x<=1)){ toast('Коэффициент — число от 0,10 до 1, например 0,80',1); return render(); } }
   SE.params[k]=x; const n=smReprice(), off=smOffList(SE).length; smSave(); render();
   toast(SE.rows.length?`Цены пересчитаны: ${n}${off?`. Не из прайса: ${off} строк — отмечены в смете`:''}`:'Курс сохранён — нажмите «Рассчитать смету»'); }
+function smMarkupAsk(){ const v=prompt('Наценка на товар для этой сметы, % (пусто — общая наценка из настроек):',SE.params.markup??''); if(v!==null) smFxSet('markup',v.replace('%','')); }
 function smFxBox(P,ro){ const cur=esc(S.settings.currency||'сум'), dis=ro?'disabled':''; smFx=P; const rate=catRate(), pct=catBank(), k=catDiv(), bank=usdBank([0,0,0,50]); smFx=null;
-  const m=num(S.settings.catMarkup), total=Math.ceil(bank*(1+(k?0:m)/100)/100)*100, kf=x=>x.toFixed(2).replace('.',',');
+  const mk=smMark(P), m=mk??(k?0:num(S.settings.catMarkup)), total=Math.ceil(bank*(1+m/100)/100)*100, kf=x=>x.toFixed(2).replace('.',',');
   return `<div class="card" style="margin-bottom:10px"><b>Курс и безнал для этой сметы</b><div class="grid" style="max-width:900px;margin-top:6px;align-items:start">
     <label class="f">Курс доллара, ${cur}<input class="num" id="smRate" ${dis} value="${esc(P.usdRate??'')}" placeholder="${fmt(catRate(),2)}" onchange="smFxSet('usdRate',this.value)"></label>
     <div class="f"><label class="f">Коэффициент (делить на)<input class="num" id="smDiv" ${dis} value="${k?String(k).replace('.',','):''}" placeholder="например 0,75" onchange="smFxSet('bankDiv',this.value)"></label>
       <div style="display:flex;gap:4px;margin-top:4px">${[0.7,0.8,0.9].map(x=>`<button class="sm smdiv ${k===x?'pri':''}" ${dis} onclick="smFxSet('bankDiv','${x}')">${kf(x)}</button>`).join('')}<button class="sm" ${dis} onclick="smFxSet('bankDiv','')">без коэф.</button></div></div>
-    <label class="f">Или процент за безнал, %<input class="num" id="smBank" ${dis||(k?'disabled':'')} value="${esc(P.bankPct??'')}" placeholder="${catBank()}" onchange="smFxSet('bankPct',this.value)"></label></div>
-    <p class="hint" style="margin:8px 0 0">Пример: 50 $ × ${fmt(rate,0)} ${k?'÷ '+kf(k):'× (1 + '+pct+'%)'+(m?' + наценка '+m+'%':'')} = <b>${fmt(total,0)}</b> ${cur} (вверх до 100). Действует только на эту смету и на цены, заданные в долларах.</p></div>`; }
+    <label class="f">Или процент за безнал, %<input class="num" id="smBank" ${dis||(k?'disabled':'')} value="${esc(P.bankPct??'')}" placeholder="${catBank()}" onchange="smFxSet('bankPct',this.value)"></label><label class="f">Наценка на товар, %<input class="num" id="smMarkup" ${dis} value="${esc(P.markup??'')}" placeholder="${k?0:num(S.settings.catMarkup)}" onchange="smFxSet('markup',this.value)"></label></div>
+    <p class="hint" style="margin:8px 0 0">Пример: 50 $ × ${fmt(rate,0)} ${k?'÷ '+kf(k):'× (1 + '+pct+'%)'}${m?' + наценка '+m+'%':''} = <b>${fmt(total,0)}</b> ${cur} (вверх до 100). Действует только на эту смету и на цены, заданные в долларах.</p></div>`; }
 /* --- расчёт сметы по спецификации и нормам --- */
-function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i.name).trim()&&num(i.qty)>0), keep=e.rows.filter(r=>r.src==='manual'), rows=[], works=e.spec.works||[];
+function smCalc(){ const e=SE, P=e.params, cables=[...e.spec.cables], conduits=[...e.spec.conduits], items=e.spec.items.filter(i=>String(i.name).trim()&&num(i.qty)>0), keep=e.rows.filter(r=>r.src==='manual'), rows=[], works=e.spec.works||[];
   if(works.length&&P.method!=='norm') P.method='norm';
   const K=k=>KPW[k], res=1+num(P.reserve)/100;
   const W=(sys,k,qty,note,norm)=>{ if(!(qty>0)) return; const w=K(k); const ex=rows.find(r=>r.key===k&&r.sys===sys&&(r.norm||'')===(norm||'')); if(ex){ ex.qty=r2(num(ex.qty)+qty); return ex; } const r={sec:'work',sys,key:k,name:w.n,unit:w.u,qty:r2(qty),price:kpPrice(k,w.p),note,src:'auto'}; if(norm) r.norm=norm; rows.push(r); return r; };
@@ -4056,8 +4075,8 @@ function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i
   items.forEach(i=>{ const k=SMK[i.kind]?i.kind:smKind(i.name), d=SMK[k], q=num(i.qty); let sys=sysOf(i,d);
     if(k==='cable'){ const t=smCabType(i.name), m=/м|метр|^m$/i.test(i.unit||'м')?q:q*305;
       if(i.noWork){ const pr=num(i.price)?{p:num(i.price),src:'из проекта'}:smPriceFor(i.name,'м'); rows.push({sec:'mat',sys:sys||'common',key:'eq',name:i.name,unit:'м',qty:m,price:pr.p||kpPrice(SMCAB[t],SMM[SMCAB[t]].p),note:pr.p?pr.src:'по проекту, цена не из прайса',cat:pr.cat||undefined,src:'auto'}); return; }
-      if(sys){ g(sys).given[t]=(g(sys).given[t]||0)+m; } else e.spec.cables.push({name:i.name,kind:t,meters:m}); return; }
-    if(k==='conduit'){ const ck=/канал|лоток/i.test(i.name)?'tray':'gofra'; if(sys) g(sys).cond[ck]+=q; else e.spec.conduits.push({name:i.name,kind:ck,meters:q}); i.kind='conduit_done'; return; }
+      if(sys){ g(sys).given[t]=(g(sys).given[t]||0)+m; } else cables.push({name:i.name,kind:t,meters:m}); return; }
+    if(k==='conduit'){ const ck=/канал|лоток/i.test(i.name)?'tray':'gofra'; if(sys) g(sys).cond[ck]+=q; else conduits.push({name:i.name,kind:ck,meters:q}); return; }
     if(!sys) sys=Object.keys(G)[0]||'common';
     if(P.eqInclude||k==='consumable'||k==='bracket'){ const pr=num(i.price)?{p:num(i.price),src:'из проекта'}:smPriceFor(i.name,i.unit);
       rows.push({sec:k==='consumable'?'mat':'eq', sys, key:'eq', grp:SMSYS[sys]||'Оборудование', name:String(i.name).trim(), unit:i.unit||'шт', qty:q, price:pr.p, note:pr.src||'цена не найдена — укажите', cat:pr.cat||undefined, src:'auto'}); }
@@ -4065,13 +4084,12 @@ function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i
     const G1=g(sys); if(d.w) W(sys,d.w,q,'',P.method==='norm'&&i.norm?normCanon(i.norm):'');
     if(d.line){ const n=q*(k==='outlet'?Math.max(1,num(i.ports)||1):1); G1.lines[d.line]=(G1.lines[d.line]||0)+n; G1.all+=n; if(d.line==='utp') G1.utp+=n; }
     if(k==='camera'||k==='ptz') G1.cams+=q; });
-  e.spec.items=e.spec.items.filter(i=>i.kind!=='conduit_done');
   /* 2. работы прямо из ресурсной ведомости проекта */
   works.forEach(w=>{ const sys=SMSYS[w.sys]?w.sys:'common', n=normGet(w.norm); rows.push({sec:'work',sys,key:'n:'+w.norm,norm:w.norm,name:n?.name||w.name,unit:w.unit,qty:num(w.qty),price:0,note:'',src:'auto'}); });
   /* 3. кабель и трассы без системы — делим пропорционально числу линий */
   const sysList=Object.keys(G); const share=(t,m)=>{ const tot=sysList.reduce((a,s)=>a+(t?(G[s].lines[t]||0):G[s].all),0); if(!sysList.length) return {common:m}; const o={}; sysList.forEach(s=>{ const l=t?(G[s].lines[t]||0):G[s].all; if(tot) o[s]=m*l/tot; }); if(!tot) o[sysList[0]]=m; return o; };
-  e.spec.cables.filter(c=>num(c.meters)>0).forEach(c=>{ const t=SMCAB[c.kind]?c.kind:smCabType(c.name+' '+(c.kind||'')); const sh=SMSYS[c.sys]?{[c.sys]:num(c.meters)}:share(t,num(c.meters)); Object.entries(sh).forEach(([s,m])=>{ g(s).given[t]=(g(s).given[t]||0)+m; }); });
-  e.spec.conduits.filter(c=>num(c.meters)>0).forEach(c=>{ const sh=SMSYS[c.sys]?{[c.sys]:num(c.meters)}:share('',num(c.meters)); Object.entries(sh).forEach(([s,m])=>{ g(s).cond[c.kind==='tray'?'tray':'gofra']+=m; }); });
+  cables.filter(c=>num(c.meters)>0).forEach(c=>{ const t=SMCAB[c.kind]?c.kind:smCabType(c.name+' '+(c.kind||'')); const sh=SMSYS[c.sys]?{[c.sys]:num(c.meters)}:share(t,num(c.meters)); Object.entries(sh).forEach(([s,m])=>{ g(s).given[t]=(g(s).given[t]||0)+m; }); });
+  conduits.filter(c=>num(c.meters)>0).forEach(c=>{ const sh=SMSYS[c.sys]?{[c.sys]:num(c.meters)}:share('',num(c.meters)); Object.entries(sh).forEach(([s,m])=>{ g(s).cond[c.kind==='tray'?'tray':'gofra']+=m; }); });
   /* 4. по каждой системе: кабель, трассы, расходники, проверка, настройка */
   Object.entries(G).forEach(([sys,G1])=>{ let cableM=0;
     Object.keys(SMCAB).forEach(t=>{ const gv=G1.given[t]; const m=gv?Math.ceil(gv*res):G1.lines[t]?Math.ceil(G1.lines[t]*num(P.avgRun)*res):0;
@@ -4092,13 +4110,13 @@ function smCalc(){ const e=SE, P=e.params, items=e.spec.items.filter(i=>String(i
   if(P.doc){ const d=W('common','w_doc',1); if(d&&P.method==='norm') smNormApply(d); }
   /* выбранное из прайса и введённое вручную переживает пересчёт; количество берётся новое */
   const rk=r=>[r.sec,r.sys||'',r.key||'',String(r.name).toLowerCase()].join('\u0001'), mine=new Map(e.rows.filter(r=>r.src==='auto'&&(r.manual||r.usd||r.cat?.picked)).map(r=>[rk(r),r]));
-  rows.forEach(r=>{ const o=mine.get(rk(r)); if(o){ Object.assign(r,{price:o.price,note:o.note,manual:o.manual,usd:o.usd,cat:o.cat}); return; }
+  rows.forEach(r=>{ const o=mine.get(rk(r)); if(o){ Object.assign(r,{price:o.price,note:o.note,manual:o.manual,usd:o.usd,cat:o.cat,web:o.web}); return; }
     const l=r.sec==='mat'&&r.key!=='eq'&&S.settings.smLinks?.[r.key]; if(l&&smCatItem(l)){ r.cat={...l}; const x=smRowPrice(r); if(x){ r.price=x.p; r.note=x.src; } } });
   e.rows=[...rows,...keep]; e.calcAt=Date.now(); smSave(); render(); setTimeout(()=>drwBuild(e.id),0);
-  const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast(`Смета рассчитана по разделам: ${Object.keys(G).map(k=>SMSYS[k]||'Общие').join(', ')||'—'}`+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
+  const noPrice=rows.filter(r=>r.sec==='eq'&&!num(r.price)).length; toast(`Смета рассчитана по разделам: ${smSysList(e).map(smSecName).join(', ')||'—'}`+(noPrice?` — у ${noPrice} позиций нет цены, укажите`:''), !!noPrice); }
 /* --- чтение файлов проекта --- */
 async function smAddFiles(list){ for(const f of [...list]){ if(/\.dwg$/i.test(f.name)){ toast(f.name+': формат DWG закрыт — в AutoCAD: Файл → Сохранить как → DXF (или в PDF) и загрузите его',1); continue; }
-    if(/\.dxf$/i.test(f.name)){ await dxfOpen(f); continue; } SMF.push(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
+    if(/\.dxf$/i.test(f.name)){ await dxfOpen(f); continue; } SMF=SMF.filter(x=>x.name!==f.name).concat(f); if(!SE.files.includes(f.name)) SE.files.push(f.name); } render(); }
 /* независимая сверка: строки «наименование — ед. — количество» из текста PDF против перечня помощника */
 function smTextCheck(texts){ const e=SE, keep=SE; if(!texts.length) return;
   const found=texts.flatMap(t=>{ const tmp={spec:{items:[],cables:[],conduits:[]}}; SE=tmp; try{ pdfSpecItems(t.rows); }finally{ SE=keep; } return tmp.spec.items.map(i=>({...i,file:t.f})); });
@@ -4107,34 +4125,79 @@ function smTextCheck(texts){ const e=SE, keep=SE; if(!texts.length) return;
     const hit=smFindOld(have,{name:x.name});
     if(!hit){ if(!(e.unmerged||[]).some(u=>smKey(u)===smKey(x))) (e.unmerged=e.unmerged||[]).push({name:x.name.slice(0,200),qty:x.qty,unit:x.unit,kind:x.kind,sys:x.sys==='~'?'':x.sys,source:'по тексту PDF «'+x.file+'»'}); return; }
     if(x.qty>num(hit.o.qty)&&e.spec.items.includes(hit.o)&&!(e.shrunk||[]).some(z=>z.iid===hit.o.iid)){ hit.o.iid=hit.o.iid||uid(); (e.shrunk=e.shrunk||[]).push({list:'items',iid:hit.o.iid,name:hit.o.name,qty:num(hit.o.qty),was:x.qty,why:'по тексту PDF'}); } }); }
+/* ---- строки из файлов: повторное чтение заменяет прежние, а не добавляет ещё раз ---- */
+const SM_ROW_LISTS=['items','cables','conduits','works'];
+function smParse(fn){ const keep=SE; SE={params:{...keep.params},spec:{items:[],cables:[],conduits:[],works:[]}}; try{ fn(); return {spec:SE.spec,method:SE.params.method}; }finally{ SE=keep; } }
+const smRowKey = o => [o.norm||smKey(o), o.unit||'', o.secSys||''].join('\u0001');
+const smSig = spec => SM_ROW_LISTS.flatMap(l=>(spec[l]||[]).map(o=>[o.norm||smKey(o),r2(num(o.qty??o.meters))].join('|')));
+/* один и тот же документ в двух видах (Excel и PDF): почти все строки с количествами совпадают */
+function smSameDoc(a,b){ if(a.length<3||b.length<3) return false; const have=new Map(); a.forEach(k=>have.set(k,(have.get(k)||0)+1));
+  let hit=0; b.forEach(k=>{ const n=have.get(k); if(n){ hit++; have.set(k,n-1); } }); return hit>=0.8*Math.min(a.length,b.length); }
+/* files: [{file, spec}] — разобранные таблицы; возвращает, что изменилось */
+function smPutFiles(e,files){
+  e.spec.works=e.spec.works||[]; const before=JSON.stringify(e.spec), pool=[], note={changed:[],added:0,had:false};
+  const skipped=()=>e.spec.skipped||[];
+  files.forEach(({file,spec})=>{ const sig=smSig(spec); if(!sig.length) return;
+    const all=SM_ROW_LISTS.flatMap(l=>(e.spec[l]||[]).map(o=>({l,o})).concat(skipped().filter(x=>x.l===l).map(x=>({l,o:x.o}))));
+    const names=[...new Set(all.map(x=>x.o.file).filter(f=>f&&f!==file&&!files.some(z=>z.file===f)))];
+    const same=new Set(names.filter(f=>smSameDoc(all.filter(x=>x.o.file===f).map(x=>smSig({[x.l]:[x.o]})[0]),sig)));
+    /* строки прежних версий программы без имени файла: из таблиц (не добавленные вручную и не помощником) */
+    const old=all.filter(({l,o})=>o.file===file||same.has(o.file)||(!o.file&&!o.keep&&!o.ai&&!o.aps&&o.how!=='counted'&&(l!=='items'||o.noWork||o.how==='spec'||o.price!==undefined)));
+    const gone=new Set(old.map(x=>x.o)); pool.push(...old);
+    SM_ROW_LISTS.forEach(l=>e.spec[l]=(e.spec[l]||[]).filter(o=>!gone.has(o))); e.spec.skipped=skipped().filter(x=>!gone.has(x.o)); });
+  note.had=pool.length>0;
+  const start=smCounts(e);
+  files.forEach(({file,spec})=>SM_ROW_LISTS.forEach(l=>(spec[l]||[]).forEach(row=>{ row.file=file; row.iid=uid();
+    let i=pool.findIndex(x=>x.l===l&&smRowKey(x.o)===smRowKey(row)); if(i<0) i=pool.findIndex(x=>x.l===l&&smKey(x.o)===smKey(row)&&(x.o.norm||'')===(row.norm||''));
+    if(i>=0){ const o=pool.splice(i,1)[0].o; if(o.iid) row.iid=o.iid; if(o.keep) row.keep=1; if(num(o.price)&&!num(row.price)) row.price=o.price;
+      const f=l==='items'||l==='works'?'qty':'meters'; if(num(o[f])!==num(row[f])&&l!=='works') note.changed.push({list:l,iid:row.iid,name:row.name||row.kind,was:num(o[f]),now:num(row[f])}); }
+    else note.added++;
+    (e.spec[l]=e.spec[l]||[]).push(row); })));
+  note.before=before; note.start=start; return note; }
+
 async function smRead(){
+  if(SMBUSY) return;
   if(!SMF.length) return toast('Добавьте файлы проекта',1); SMBUSY=true; SMNOW=''; render(); const tables=[], errs=[], est=SE.id, list=SMF.slice();
-  const isVed=rows=>rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2;
   const pdfs=[], parts=[], texts=[], exact=[];
-  for(const f of list){ try{ let t=null; if(/\.(xlsx|csv|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(()=>null); if(t?.rows) tables.push({f:f.name,rows:t.rows}); }
+  for(const f of list){ try{ let t=null; if(/\.(xlsx|xls|csv|doc|docx|txt)$/i.test(f.name)){ t=await fileTable(f).catch(er=>{ errs.push(f.name+': '+er.message); return null; }); if(t?.rows) (t.sheets||[{rows:t.rows}]).forEach(x=>tables.push({f:f.name,rows:x.rows})); }
       if(/\.pdf$/i.test(f.name)&&Store.mode==='server'){ smNow(`Читаю таблицы и подписи: ${f.name}…`);
         try{ const ex=await pdfExact(b64of(await f.arrayBuffer())), E=smExactRead(ex,f.name); SMEX=SMEX.filter(x=>!(x.est===est&&x.name===f.name)).concat({est,name:f.name,file:f,ex}); if(pdfUnread(ex)) errs.push(f.name+': '+pdfUnread(ex)); if(E.items.length||E.cables.length||E.conduits.length||E.marks.length||Object.keys(E.diag).length||E.scans.length) exact.push(E); }catch(er){ errs.push(f.name+': точная сверка не прошла — '+er.message); }
-        const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(exact.some(E=>E.file===f.name&&(E.items.length||E.cables.length||Object.keys(E.diag).length))){} else if(!smAIok()) pdfs.push(pr); else texts.push({f:f.name,rows:pr}); } }
-      if(smAIok()&&!(t?.rows&&isVed(t.rows))) parts.push(...await smParts(f,errs)); }catch(er){ errs.push(f.name+': '+er.message); } }
+        const pr=await pdfRows(f).catch(er=>{ if(!smAIok()) errs.push(f.name+': '+er.message); return null; }); if(pr){ if(isVed(pr)){ tables.push({f:f.name,rows:pr}); t={rows:pr}; } else if(exact.some(E=>E.file===f.name&&(E.items.length||E.cables.length||Object.keys(E.diag).length))){} else if(!smAIok()) pdfs.push({f:f.name,rows:pr}); else texts.push({f:f.name,rows:pr}); } }
+      if(smAIok()&&!(t?.rows&&smIsVed(t.rows))) parts.push(...await smParts(f,errs)); }catch(er){ errs.push(f.name+': '+er.message); } }
   let read=null; try{ if(smAIok()&&parts.length) read=await smReadParts(parts,errs); }catch(er){ errs.push(er.message); }
   // пока шло чтение, могли открыть другую смету — результат идёт в ту, для которой читали
   const open=SE, target=S.estimates.find(x=>x.id===est); SMBUSY=false; SMNOW='';
   if(!target){ render(); return toast('Смета, для которой читался проект, удалена',1); }
   SE=target; const before=smCounts(SE);
   try{
-    const ved=tables.filter(t=>isVed(t.rows)); if(ved.length) smFromTables(ved);
-    if(pdfs.length){ const n=pdfs.reduce((a,r)=>a+pdfSpecItems(r),0); toast(n?`Из текста PDF без ИИ найдено позиций: ${n}. Проверьте спецификацию.`:'В тексте PDF не нашлось строк «наименование — ед. — количество»',!n); if(n) pdfs.done=1; }
+    /* таблицы: ведомости и (без помощника) спецификации. Excel раньше PDF — из двух копий берётся он */
+    const vedAll=tables.filter(t=>smIsVed(t.rows)).sort((a,b)=>/\.pdf$/i.test(a.f)-/\.pdf$/i.test(b.f));
+    const parsed=[], vedFiles=new Set(), lost=[];
+    const put=(file,r)=>{ const old=parsed.find(x=>x.file===file); if(old) SM_ROW_LISTS.forEach(l=>old.spec[l].push(...r.spec[l])); else parsed.push({file,spec:r.spec}); if(r.method==='norm') SE.params.method='norm'; };
+    for(const name of [...new Set(vedAll.map(t=>t.f))]){ const r=smParse(()=>vedAll.filter(t=>t.f===name).forEach(t=>lost.push(...smFromVed(t.rows).lost))); r.method='norm';
+      /* листы одной книги и две копии одной ведомости не складываются */
+      vedFiles.add(name); const twin=parsed.find(x=>smSameDoc(smSig(x.spec),smSig(r.spec)));
+      if(twin){ errs.push(`${name}: та же ведомость, что и «${twin.file}», — взята один раз`); continue; } put(name,r); }
+    const extra=tables.filter(t=>!smIsVed(t.rows)&&!vedFiles.has(t.f));
+    if(!smAIok()) for(const name of [...new Set(extra.map(t=>t.f))]) put(name,smParse(()=>smFromTables(extra.filter(t=>t.f===name))));
+    pdfs.forEach(x=>put(x.f,smParse(()=>pdfSpecItems(x.rows))));
+    if(read) read.spec.items=(read.spec.items||[]).filter(i=>!vedFiles.has(i.file));
+    const fromTables=parsed.reduce((a,x)=>a+smSig(x.spec).length,0);
+    const note=smPutFiles(SE,parsed), mine=new Set(vedFiles);
+    Object.assign(before,note.start);
+    if(lost.length) errs.push(`Без количества, не добавлены строки: ${lost.length} (${lost.slice(0,3).join('; ')}${lost.length>3?'…':''})`);
+    if(!read&&fromTables) toast(note.had?`Перечитано: строк ${fromTables}, повторы не добавлены`:`Прочитано строк из файлов: ${fromTables}`);
+    else if(!read&&pdfs.length) toast('В тексте PDF не нашлось строк «наименование — ед. — количество»',1);
     // таблицы и схема из самих файлов — поверх того, что выписал помощник (или вместо него, если его нет)
-    const byFile=exact.filter(E=>E.items.length||E.cables.length||E.conduits.length||Object.keys(E.diag).length), names=byFile.map(E=>E.file); let diagChecks=[];
+    const byFile=exact.filter(E=>!mine.has(E.file)&&(E.items.length||E.cables.length||E.conduits.length||Object.keys(E.diag).length)), names=byFile.map(E=>E.file); let diagChecks=[];
     if(read){ const m=smExactMerge(read.spec,byFile.filter(E=>read.files.read.includes(E.file)||!parts.some(p=>p.file===E.file))); read.spec=m.spec; diagChecks=m.checks; read.files.read=[...new Set([...read.files.read,...names])]; read.files.full=[...new Set([...read.files.full,...names.filter(n=>!parts.some(p=>p.file===n))])];
       if(m.fixed||m.added) m.spec.notes.push(`Сверка по таблицам и схеме файла: исправлено количеств — ${m.fixed}, добавлено пропущенных строк — ${m.added}.`); }
     else if(byFile.length&&!smAIok()){ const m=smExactMerge({},byFile); diagChecks=m.checks; read={spec:m.spec,files:{read:names,full:names}}; }
     const C=smExactChecks(exact); if(C.questions.length&&read){ read.spec.questions=read.spec.questions||[]; C.questions.forEach(q=>{ const item=read.spec.items.findIndex(i=>smKey(i)===smKey(q)); read.spec.questions.push({...q,item:item<0?undefined:item}); }); }
     if(read){ smApplySpec(read.spec,read.files); }
     if(exact.length){ const seen=new Set(exact.map(E=>E.file)); SE.checks=[...(SE.checks||[]).filter(c=>!seen.has(c.file)),...C.checks,...diagChecks].slice(-60); }
-    if(read||(smAIok()&&parts.length)||ved.length||pdfs.done){}
-    else if(tables.length){ const n=smFromTables(tables); toast(n?`Найдено позиций в спецификации: ${n}`:'В таблицах не найдено оборудования',!n); }
-    else toast(Store.mode==='server'?'Чтобы читать PDF и планы, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel/Word читаются и без него.':'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/CSV/Word или DXF-чертёж.',1);
+    if(note.had){ const rr=SE.reread||{changed:[],missing:[],added:0}; SE.reread={changed:[...note.changed,...(rr.changed||[])],missing:rr.missing||[],added:(rr.added||0)+note.added,again:true}; SE.specPrev=note.before; }
+    if(!read&&!parts.length&&!fromTables&&!pdfs.length) toast(Store.mode==='server'?(tables.length?'В таблицах не найдено оборудования':'Чтобы читать PDF и планы без спецификации, включите ИИ-агента в Настройках (ключ на сервере). Таблицы Excel и Word читаются и без него.'):'PDF и планы читает ИИ-агент — он работает в сетевом режиме. Сейчас можно загрузить спецификацию Excel/CSV/Word или DXF-чертёж.',1);
     const skipped=smProfileFilter(SE,before); if(skipped) toast(`Пропущено не по профилю: ${skipped}. Список — под спецификацией.`);
     if(read) smTextCheck(texts.filter(t=>!names.includes(t.f)));
     smSave(); }
@@ -4210,16 +4273,21 @@ function smProfPanel(e,ro){ const K=e.spec.skipped||[], W=[...new Set(K.map(x=>x
   return `<div class="bar" style="flex-wrap:wrap;margin-top:8px"><b>Брать из файлов:</b>${Object.entries(SMSYS).filter(([k])=>k!=='common').map(([k,t])=>`<label class="chk"><input type="checkbox" ${smProf(k)?'checked':''} ${ro||!canSet()?'disabled':''} onchange="smProfSet('${k}',this.checked)"> ${t}</label>`).join('')}</div>
    ${K.length?`<details class="card" ${SKOPEN?'open':''} ontoggle="SKOPEN=this.open"><summary><b>Не наш профиль — пропущено позиций: ${K.length}</b> (проверьте перед расчётом)</summary>
     <div class="tw" style="max-height:40vh;overflow:auto"><table><tbody>${W.map((w,k)=>`<tr class="grp"><td colspan="2"><b>${esc(w)}</b></td><td>${ro?'':`<button class="sm" onclick="smUnskipWhy(${k})">Вернуть все</button>`}</td></tr>`+K.map((x,i)=>x.why!==w?'':`<tr><td>${esc(x.o.name||SMM[SMCAB[x.o.kind]]?.n||'')}</td><td class="n">${fq(x.o.qty??x.o.meters)} ${esc(x.o.unit||(x.o.meters?'м':''))}</td><td>${ro?'':`<button class="sm" onclick="smUnskip(${i})">Вернуть</button>`}</td></tr>`).join('')).join('')}</tbody></table></div></details>`:''}`; }
-function smFromVed(rows){ let sys='', n=0, w=0; SE.spec.works=SE.spec.works||[];
+function smFromVed(rows){ let sys='', n=0, w=0; SE.spec.works=SE.spec.works||[]; const lost=[];
   rows.forEach(r=>{ const c0=String(r[0]??'').trim(), code=String(r[1]??'').trim(), name=String(r[2]??'').trim(), unit=String(r[3]??'').trim(), q=num(String(r[4]??'').replace(',','.'));
-    if(/^раздел/i.test(c0)){ sys=smHead(c0); return; } if(!/^\d+$/.test(c0)||!code||!(q>0)) return;
+    if(/^раздел/i.test(c0)){ sys=smHead(c0); return; } if(!/^\d+\.?$/.test(c0)||!code) return;
+    if(!/[a-zа-яё]{2}/i.test(name)) return;                                   // строка с номерами граф «1 2 3 4 5»
+    if(!(q>0)){ lost.push(c0+' '+name.slice(0,50)); return; }
     const cc=normCanon(code);
     if(/^\d{2}-\d{2}-\d{3}-\d{2}$/.test(cc)){ const sz=normSize(unit); SE.spec.works.push({secSys:sys,norm:cc,name,qty:r2(q*sz),unit:sz>1?unit.replace(/^\s*\d+\s*/,'').toLowerCase()||'шт':(unit.toLowerCase()||'шт'),sys:sys==='~'?'':sys}); w++; return; }
     const sz=normSize(unit), u=(sz>1?unit.replace(/^\s*[\d\s]+/,''):unit).toLowerCase().trim()||'шт'; let k=smKind(name); if(k==='cable'&&!/^м|метр/.test(u)) k='other';
     SE.spec.items.push({secSys:sys,name,qty:r2(q*sz),unit:u,kind:k,sys:(sys==='~'?'':sys)||smSysDetect(name),code,noWork:true}); n++; });
-  return {n,w}; }
+  return {n,w,lost}; }
+/* ресурсная ведомость: два шифра норм, или заголовок «ресурсная ведомость» и хотя бы один */
+function smIsVed(rows){ const n=rows.filter(r=>r&&/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length;
+  return n>=2||(n>=1&&rows.slice(0,15).some(r=>/ресурсн\S* ведомост/i.test((r||[]).join(' ')))); }
 function smFromTables(tables){ let n=0;
-  for(const t of tables){ if(t.rows.filter(r=>/^Ц\d|^\d{2}-\d{2}-\d{3}-\d{1,2}$/.test(String(r[1]??'').trim())).length>=2){ const x=smFromVed(t.rows); SE.params.method='norm'; toast(`Ресурсная ведомость: работ по нормам ${x.w}, оборудования и материалов ${x.n}`); n+=x.n+x.w; t.done=1; } }
+  for(const t of tables){ if(smIsVed(t.rows)){ const x=smFromVed(t.rows); SE.params.method='norm'; toast(`Ресурсная ведомость: работ по нормам ${x.w}, оборудования и материалов ${x.n}`+(x.lost.length?`. Без количества, не добавлены: ${x.lost.length} (${x.lost.slice(0,3).join('; ')}…)`:''),!!x.lost.length); n+=x.n+x.w; t.done=1; } }
   tables=tables.filter(t=>!t.done);
   tables.forEach(({rows})=>{ let hi=rows.findIndex(r=>r.filter(c=>/наимен|оборудован|описание|name|кол-?во|количеств|ед\.? ?изм|цена|qty/i.test(String(c))).length>=2); if(hi<0) hi=rows.findIndex(r=>r.some(c=>/наимен|name/i.test(String(c)))); const H=hi>=0?rows[hi].map(c=>String(c).toLowerCase()):[];
     const col=re=>H.findIndex(c=>re.test(c)); let cN=col(/наимен|оборудован|описание|name|марка/), cQ=col(/кол|qty|кол-во|количество/), cU=col(/ед|изм|unit/), cP=col(/цена|price|стоим/);
@@ -4460,6 +4528,9 @@ function vSmList(){ const all=S.estimates.slice().sort((a,b)=>(b.created||0)-(a.
 function smCopy(id){ const o=S.estimates.find(e=>e.id===id); if(!o) return; const c=JSON.parse(JSON.stringify(o)), d=today();
   Object.assign(c,{id:uid(), created:Date.now(), updated:Date.now(), date:d, number:smNum(d)}); delete c.acts; delete c.plan;   // акты и листы чертежа остаются у исходной
   S.estimates.push(c); save(); toast('Копия создана: '+c.number); smOpen(c.id); }
+function smDelete(){ const e=SE, acts=(e.acts||[]).length;
+  if(!confirm(`Удалить смету ${e.number}${e.object?' («'+e.object+'»)':''}?${acts?' По ней есть акты: '+acts+' — они удалятся вместе со сметой.':''} Отменить удаление нельзя.`)) return;
+  S.estimates=S.estimates.filter(x=>x.id!==e.id); SE=null; SMF=[]; save(); nav('smeta'); toast('Смета '+e.number+' удалена'); }
 async function smSaveNow(){ smSave(); const ok=await Store.busy; Store.mark(); if(ok!==false&&!Store.failed) toast('Смета '+SE.number+' сохранена'+(SE.customerId?' за заказчиком «'+(cus(SE.customerId)?.name||'')+'»':'')); }
 
 /* ---- файлы смет: папка «Сметы» → папка заказчика ---- */
@@ -4493,7 +4564,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
   smAIload(); e.params={...smBlankParams(),...e.params}; const P=e.params, ro=!can('kp:edit'), T=smTotals(e), kOpts=sel=>Object.entries(SMK).map(([k,d])=>`<option value="${k}" ${k===sel?'selected':''}>${d.n}</option>`).join('');
   const pin=(k,lab,step)=>`<label class="f">${lab}<input type="number" step="${step||1}" value="${esc(P[k])}" onchange="SE.params.${k}=num(this.value);smSave()"></label>`;
   smDirLoad();
-  let h=`<h1>Смета ${esc(e.number)}</h1><div class="bar">${ro?'':'<button class="pri" onclick="smSaveNow()">💾 Сохранить смету</button>'}<span class="hint" id="smSaveState">${Store.stateText()}</span></div><div class="card"><div class="grid">
+  let h=`<h1>Смета ${esc(e.number)}</h1><div class="bar">${ro?'':'<button class="pri" onclick="smSaveNow()">💾 Сохранить смету</button>'}${can('kp:del')?'<button class="del" onclick="smDelete()">🗑 Удалить смету</button>':''}<span class="hint" id="smSaveState">${Store.stateText()}</span></div><div class="card"><div class="grid">
     <label class="f">Заказчик<select onchange="smSet('customerId',this.value)"><option value="">—</option>${opts(S.customers,e.customerId)}</select></label>
     <label class="f">Объект, адрес<input value="${esc(e.object)}" onchange="smSet('object',this.value)"></label>
     <label class="f">Наименование работ<input value="${esc(e.title)}" onchange="smSet('title',this.value)"></label>
@@ -4503,6 +4574,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
     <p class="hint">PDF проекта, планы этажей (PDF/фото), спецификация Excel или Word, ресурсная ведомость, кабельный журнал. <b>Чертёж AutoCAD сохраните как DXF</b> — программа сама посчитает условные знаки и длину трасс по слоям, без ИИ. Можно перетащить файлы сюда.</p>
     <div class="bar"><button onclick="$('#smFile').click()">📎 Добавить файлы</button><input type="file" id="smFile" multiple hidden accept=".pdf,.xlsx,.csv,.docx,.txt,.png,.jpg,.jpeg,.webp,.dwg,.dxf" onchange="smAddFiles(this.files);this.value=''">
      <button class="pri" ${SMBUSY||!SMF.length||ro?'disabled':''} onclick="smRead()" id="smBusy">${SMBUSY?(SMNOW?esc(SMNOW):'⏳ Читаю проект…'):'🤖 Распознать проект'}</button>
+     ${ro?'':`<button onclick="priceUpload(true)">📥 Прайс-лист поставщика</button><button onclick="smMarkupAsk()">％ Наценка${smMark(e.params)!==null?': '+smMark(e.params)+'%':''}</button>`}
      <span class="mut">${SMF.length?SMF.map(f=>esc(f.name)).join(', '):e.files.length?'Ранее: '+e.files.map(esc).join(', ')+' (файлы не хранятся — добавьте снова, чтобы перечитать)':'Файлы не выбраны'}</span></div>
     ${!smAIok()?`<p class="hint">${Store.mode==='server'?'ИИ-агент не настроен. Без него читаются: чертежи DXF, таблицы Excel/Word, текст PDF (спецификации и ведомости). Сканы и фото планов читает только ИИ — ключ задаётся в Настройках сервера.':'В локальном режиме читаются чертежи DXF и таблицы Excel/Word. Текст PDF читает сервер, сканы и фото — ИИ-агент в сетевом режиме.'}</p>`:''}
     ${smRRBox(e,ro)}
@@ -4530,7 +4602,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
     const sec=(s,t,sy)=>{ const R=e.rows.map((r,i)=>[r,i]).filter(([r])=>r.sec===s&&(sy===undefined||(r.sys||'common')===sy)); if(!R.length) return ''; const sum=R.reduce((a,[r])=>a+num(r.qty)*num(r.price),0);
       return `<tr class="grp"><td colspan="7"><b>${t}</b>${s==='eq'&&!P.eqInclude?' <span class="mut">(не входит в итог)</span>':''}</td></tr>`+R.map(([r,i],n)=>`<tr${s!=='work'&&(!num(r.price)||!r.cat&&!r.usd)?' style="background:#fff7ed"':''}><td>${n+1}</td>
         <td><div style="display:flex;gap:4px"><input value="${esc(r.name)}" onchange="SE.rows[${i}].name=this.value;smSave()">${s==='work'?`<button class="sm" title="Норма ШНК: чел.-ч, маш.-ч" onclick="normPick(${i})">${r.norm?'ШНК ✓':'ШНК'}</button>${r.norm?`<button class="sm" title="Ресурсы позиции и коэффициенты" onclick="SMABC.open[${i}]=!SMABC.open[${i}];render()">${SMABC.open[i]?'▾':'▸'} ресурсы</button>`:''}`:''}</div>${r.note?`<div class="mut" style="font-size:11px">${esc(r.note)}</div>`:''}</td><td><input value="${esc(r.unit)}" style="width:60px" onchange="SE.rows[${i}].unit=this.value;smSave()"></td>
-        <td><input class="num" value="${esc(r.qty)}" onchange="SE.rows[${i}].qty=num(this.value);smSave();render()"></td><td style="white-space:nowrap"><input class="num" style="width:${s!=='work'?'100px':'100%'}" value="${esc(r.price)}" title="Можно ввести цену в долларах: 50$" onchange="smPrice(${i},this.value)">${s!=='work'?`<button class="sm" title="Взять цену из прайса" onclick="smPick(${i})">🔍</button>`:''}</td><td class="n">${fmt(num(r.qty)*num(r.price),0)}</td>
+        <td><input class="num" value="${esc(r.qty)}" onchange="SE.rows[${i}].qty=num(this.value);smSave();render()"></td><td style="white-space:nowrap"><input class="num" style="width:${s!=='work'?'100px':'100%'}" value="${esc(r.price)}" title="Можно ввести цену в долларах: 50$" onchange="smPrice(${i},this.value)">${s!=='work'?`<button class="sm" title="Взять цену из прайса" onclick="smPick(${i})">🔍</button><button class="sm" title="Найти цену в интернете" onclick="smWeb(${i})">🌐</button>`:''}</td><td class="n">${fmt(num(r.qty)*num(r.price),0)}</td>
         <td><button class="sm del" onclick="SE.rows.splice(${i},1);SMABC.open={};smSave();render()">✕</button></td></tr>${r.norm&&SMABC.open[i]?smAbcRes(r,i):''}`).join('')+`<tr><td></td><td colspan="4" class="mut">Итого: ${t.toLowerCase()}</td><td class="n"><b>${fmt(sum,0)}</b></td><td></td></tr>`; };
     h+=`<h2>3. Смета</h2><div class="card">${(()=>{ const o=smOffList(e); return o.length?`<div class="warnbox">Не из прайса или модель другая: <b>${o.length}</b> строк (выделены цветом) — проверьте цену. У строки нажмите 🔍, чтобы взять цену из прайса, или впишите цену в долларах: <b>50$</b>. ${ro?'':'<button class="sm" onclick="smRepriceNow()">Подобрать из прайсов и пересчитать</button>'}</div>`:ro?'':'<p class="hint">Все цены оборудования и материалов связаны с прайсом. <button class="sm" onclick="smRepriceNow()">Обновить цены из прайсов</button></p>'; })()}<div class="tw"><table class="lines"><thead><tr><th>#</th><th>Наименование</th><th>Ед.</th><th style="width:100px">Кол-во</th><th style="width:130px">Цена</th><th class="n">Сумма</th><th></th></tr></thead><tbody>
       ${(()=>{ const SY=smSysList(e); if(SY.length<2) return sec('eq','Оборудование')+sec('mat','Материалы')+sec('work','Монтажные и пусконаладочные работы');
@@ -4545,8 +4617,20 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
       ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
       <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button onclick="drwOpen()">📐 Чертёж по этажам</button><button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smActsDlg()">📑 Акты выполненных работ (процентовка)</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
   return h; }
+/* цены в прайсах нет: поиск в обычном браузере, найденную цену вписывает человек — программа её не выдумывает */
+const SM_WEB=[['Google',q=>'https://www.google.com/search?q='+q+'+%D1%86%D0%B5%D0%BD%D0%B0+%D0%A2%D0%B0%D1%88%D0%BA%D0%B5%D0%BD%D1%82'],['Яндекс',q=>'https://yandex.uz/search/?text='+q+'+%D1%86%D0%B5%D0%BD%D0%B0+%D0%A2%D0%B0%D1%88%D0%BA%D0%B5%D0%BD%D1%82'],['Uzum Market',q=>'https://uzum.uz/ru/search?query='+q],['OLX',q=>'https://www.olx.uz/list/q-'+q+'/']];
+function smWeb(i){ const r=SE.rows[i], q=encodeURIComponent(String(r.name).replace(/\s+/g,' ').trim().slice(0,120));
+  openDlg('Цена из интернета: '+r.name, `<p class="bar">${SM_WEB.map(([t,u])=>`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(u(q))}">${t}</a>`).join(' ')}</p>
+   <p class="hint">Откройте поиск, выберите предложение и впишите цену за <b>${esc(r.unit||'шт')}</b> и где она найдена. Наружу передаётся только название товара.</p>
+   <div class="grid" style="max-width:640px"><label class="f">Цена<input class="num" id="smWp"></label><label class="f">Валюта<select id="smWc"><option value="sum">${esc(S.settings.currency||'сум')}</option><option value="usd">$ — по курсу и формуле сметы</option></select></label><label class="f">Магазин или ссылка<input id="smWs" maxlength="200"></label></div>`,
+   `<button onclick="closeDlg()">Отмена</button><button class="pri" onclick="smWebSet(${i})">Записать в смету</button>`); }
+function smWebSet(i){ const r=SE.rows[i], x=num($('#smWp').value.replace(/\s/g,'')), where=$('#smWs').value.trim().slice(0,200);
+  if(!(x>0)) return toast('Впишите цену числом',1); if(!where) return toast('Укажите магазин или ссылку, чтобы цену можно было проверить',1);
+  delete r.cat; delete r.usd; delete r.manual; r.web=`${where}, ${fd(today())}`;
+  if($('#smWc').value==='usd'){ r.usd=x; r.price=smUsdPrice(x); r.note=`${fq(x)} $ из интернета: ${r.web}`; } else { r.price=x; r.manual=1; r.note='из интернета: '+r.web; }
+  closeDlg(); smSave(); render(); }
 function smPrice(i,v){ const r=SE.rows[i], usd=/\$/.test(v), x=num(String(v).replace(/\$/g,'').replace(/\s/g,''));
-  delete r.cat; delete r.usd; delete r.manual; if(r.norm){ delete r.norm; }
+  delete r.cat; delete r.usd; delete r.manual; delete r.web; if(r.norm){ delete r.norm; }
   if(usd&&x>0&&r.sec!=='work'){ r.usd=x; r.price=smUsdPrice(x); r.note=`${fq(x)} $ по курсу сметы`; }
   else { r.price=x; r.manual=1; r.note='цена введена вручную';
     if(r.key&&r.key!=='eq'&&canSet()){ S.settings.kpPrices=S.settings.kpPrices||{}; S.settings.kpPrices[r.key]=x; } }
@@ -4561,7 +4645,7 @@ function smPick(i,q){ const K=KAT(); if(!K) return toast('Каталог katalog
    <div class="tw" style="max-height:55vh"><table><tbody>${hit.slice(0,40).map(([,j,p])=>{ const x=K.items[j]; return `<tr class="clk" onclick="smPickSet(${i},${j})"><td>${esc(x[2])}<div class="mut" style="font-size:11px">${esc(K.cats[x[1]])} · ${esc(x[0])}</div></td><td class="n">${fmt(p,0)}</td></tr>`; }).join('')||'<tr><td class="mut">Ничего не найдено — измените слова поиска</td></tr>'}</tbody></table></div>`,'<button onclick="closeDlg()">Закрыть</button>'); }
 function smPickSet(i,j){ const x=KAT().items[j], r=SE.rows[i]; let pack=smPack(x[2],r.unit);
   if(pack===null){ const a=prompt(`«${x[2]}»\nСколько метров в упаковке за эту цену? (1 — если цена за метр)`,'305'); if(a===null) return; pack=num(a); if(!(pack>=1)) return toast('Нужно число метров в упаковке',1); }
-  delete r.usd; delete r.manual; r.cat={sup:x[0],title:x[2],pack,picked:1}; r.price=smWithFx(()=>smUnitPrice(x,pack)); r.note=smLinkNote(r.cat);
+  delete r.usd; delete r.manual; delete r.web; r.cat={sup:x[0],title:x[2],pack,picked:1}; r.price=smWithFx(()=>smUnitPrice(x,pack)); r.note=smLinkNote(r.cat);
   if(canSet()) S.settings.smLinks={...(S.settings.smLinks||{}),[r.key&&r.key!=='eq'?r.key:smNameKey(r.name)]:{sup:x[0],title:x[2],pack}};   // и в следующих сметах берётся из этой позиции
   closeDlg(); smSave(); render(); }
 const smSysList = e => { const o=Object.keys(SMSYS), set=new Set(e.rows.map(r=>r.sys||'common')); return o.filter(k=>set.has(k)).concat([...set].filter(k=>!o.includes(k))); };
@@ -4757,7 +4841,7 @@ function normOffApply(){ const X=NOFF, U={...normUser()}, R={...(S.settings.resU
   S.settings.normUser=U; S.settings.resUser=R; save(); closeDlg(); render(); toast(`Добавлено норм из «${src}»: ${Object.keys(X.norms).length}`); }
 function normSrcDel(i){ const x=(S.settings.normSrc||[])[i]; if(!x||!confirm('Удалить нормы сборника «'+x.title+'»?')) return; const U={...normUser()};
   Object.keys(U).forEach(k=>{ if(String(U[k][3]||'').startsWith(x.title+', ')) delete U[k]; }); S.settings.normUser=U; S.settings.normSrc=S.settings.normSrc.filter((_,j)=>j!==i); save(); render(); }
-async function normImport(f){ if(!f) return; if(/\.xls$/i.test(f.name)) return toast('Старый формат .xls: откройте в Excel и сохраните как .xlsx',1);
+async function normImport(f){ if(!f) return;
   if(/\.pdf$/i.test(f.name)){ try{ if(await normImportOfficial(f)) return; }catch(e){ return toast(e.message,1); } }
   let rows; try{ rows=/\.pdf$/i.test(f.name)?await pdfRows(f):(await fileTable(f)).rows; }catch(e){ return toast(e.message,1); } if(rows===null) return toast('PDF читает сервер — откройте программу в сетевом режиме',1); if(!rows) return toast('В файле нет таблицы',1);
   const U={...normUser()}, R={...(S.settings.resUser||{})}; let cur=null, add=0, skip=0;

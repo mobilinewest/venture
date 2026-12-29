@@ -40,6 +40,7 @@ import tg_prices  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
+KATALOG = HERE / "katalog.js"
 CHAT_DIR = HERE / "chat_files"          # файлы из внутреннего чата
 CHAT_MAX = 50_000_000
 CERT_DIR = HERE / "certs"                # сертификаты HTTPS (создаются сами)
@@ -854,25 +855,74 @@ def rates_loop(store):
         time.sleep(6 * 3600)
 
 
+def price_dir(store):
+    """Папка прайсов: из настроек, а пока не указана — «prices» рядом с базой."""
+    set_ = str(store.settings().get("priceDir") or "").strip()
+    return resolve_dir(set_) if set_ else Path(store.path).resolve().parent / "prices"
+
+
+CATALOG_LOCK = threading.Lock()
+
+
+def xls_convert(data):
+    """.xls → .xlsx в отдельном процессе с пределом памяти и времени."""
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp) / "price.xls"
+        p.write_bytes(data)
+        code, res = _pdf_process("price", str(p), {}, 120)
+    if code != 200:
+        raise ValueError("файл .xls не читается: " + str(res.get("error", "") if code in (500, 501) else "повреждён или слишком большой"))
+    if res.get("cut"):
+        raise ValueError("прайс слишком большой и прочитался бы не полностью: " + "; ".join(res["cut"][:3]))
+    return base64.b64decode(res["data"])
+
+
 def rebuild_catalog(store, force=False):
+    with CATALOG_LOCK:
+        return _rebuild_catalog(store, force)
+
+
+def _rebuild_catalog(store, force=False):
     """Пересобирает katalog.js, если в папке прайсов появились или изменились файлы Excel."""
-    st = store.settings()
-    if not str(st.get("priceDir") or "").strip():
-        return "Папка прайсов не указана"
     try:
-        d = resolve_dir(st["priceDir"])
+        d = price_dir(store)
+        if not str(store.settings().get("priceDir") or "").strip() and not any(d.glob("*.xls*")):
+            return "Папка прайсов не указана"
         files = sorted(f for f in d.glob("*.xls*") if not f.name.startswith("~$"))
         if not files:
             raise FileNotFoundError(f"в папке {d} нет файлов Excel")
         sig = ";".join(f"{f.name}:{f.stat().st_mtime:.0f}:{f.stat().st_size}" for f in files)
         info = store.meta("catalog", {}) or {}
-        if not force and info.get("sig") == sig and info.get("ok"):
+        kat = KATALOG
+        stamp = f"{kat.stat().st_size}" if kat.exists() else ""      # после обновления программы файл каталога другой
+        if not force and info.get("sig") == sig and info.get("ok") and info.get("out") == stamp:
             return None
         sys.path.insert(0, str(HERE))
         import katalog_build  # noqa: PLC0415 — нужен только для пересборки (openpyxl, pillow)
-        katalog_build.build([str(f) for f in files], str(HERE / "katalog.js"))
-        store.set_meta("catalog", {"ok": True, "sig": sig, "at": datetime.now().isoformat(timespec="seconds"),
-                                   "files": [f.name for f in files], "ver": int(time.time())})
+        saved = Path(store.path).resolve().parent / "katalog.saved.js"    # рядом с базой: обновление программы его не трогает
+        folder = sorted({katalog_build.source_name(str(f)) for f in files})
+        dropped = sorted((set(info.get("dropped") or []) | set(info.get("folder") or [])) - set(folder))   # файл убрали — поставщик убран
+        skipped = []
+        with tempfile.TemporaryDirectory() as tmp:
+            ready = []
+            for i, f in enumerate(files):
+                head = f.read_bytes()[:4]
+                try:
+                    if head == b"\xd0\xcf\x11\xe0" or (head[:2] == b"PK" and f.suffix.lower() == ".xls"):
+                        data = f.read_bytes()
+                        out = Path(tmp) / str(i)
+                        out.mkdir()
+                        out /= f.stem + ".xlsx"
+                        out.write_bytes(data if head[:2] == b"PK" else xls_convert(data))
+                        f = out
+                    ready.append(str(f))
+                except ValueError as e:
+                    skipped.append(f"{f.name}: {e}")
+                    log("Каталог: пропущен", f.name, e)
+            katalog_build.build(ready, str(kat), keep=(str(kat), str(saved)), drop=set(dropped))
+        shutil.copyfile(kat, saved)
+        store.set_meta("catalog", {"ok": True, "sig": sig, "out": f"{kat.stat().st_size}", "at": datetime.now().isoformat(timespec="seconds"),
+                                   "files": [f.name for f in files], "folder": folder, "dropped": dropped, "skipped": skipped, "ver": int(time.time())})
         store.kat_ver = int(time.time())
         store.notify()
         log("Каталог пересобран из", len(files), "файлов")
@@ -890,7 +940,7 @@ def prices_loop(store):
     while True:
         time.sleep(300)
         try:
-            if str(store.settings().get("priceDir") or "").strip():
+            if str(store.settings().get("priceDir") or "").strip() or price_dir(store).is_dir():
                 rebuild_catalog(store)
         except Exception as e:  # noqa: BLE001
             log("prices_loop:", e)
@@ -898,10 +948,20 @@ def prices_loop(store):
 
 def save_price(store, name, data):
     """Кладёт прайс Excel в папку прайсов; прежний прайс того же поставщика убирает в «Архив»."""
-    st = store.settings()
-    if not str(st.get("priceDir") or "").strip():   # иначе каталог пересоберётся из одного этого файла
-        raise ValueError("Сначала в Настройках → «Каталог из прайсов» укажите папку, где лежат ВСЕ прайс-листы: каталог собирается из всех файлов этой папки.")
-    d = resolve_dir(st["priceDir"])
+    try:
+        if data[:4] == b"\xd0\xcf\x11\xe0":
+            data = xls_convert(data)
+        if data[:2] == b"PK":
+            name = re.sub(r"\.xlsx?$", "", name, flags=re.I) + ".xlsx"     # под именем .xls бывает новая книга
+        sys.path.insert(0, str(HERE)); import katalog_build  # noqa: PLC0415
+        found = katalog_build.count(data, name)
+    except ImportError as e:
+        raise ValueError(f"не установлены библиотеки для прайсов ({e})") from e
+    except Exception as e:  # noqa: BLE001 — повреждённый или чужой файл
+        raise ValueError(f"Прайс не читается: {str(e)[:120]}") from e
+    if not found:
+        raise ValueError("В файле не найдено ни одной позиции с названием — прайс не принят, каталог не изменён.")
+    d = price_dir(store)
     d.mkdir(parents=True, exist_ok=True)
     try:
         sys.path.insert(0, str(HERE)); import katalog_build  # noqa: PLC0415
@@ -920,8 +980,8 @@ def tg_price_file(store, msg):
     """Прайс Excel, пересланный боту: сохранить и пересобрать каталог. Возвращает ответ пользователю."""
     doc = msg.get("document") or {}
     name = re.sub(r'[\\/:*?"<>|]+', " ", str(doc.get("file_name") or "")).strip().lstrip("~.$ ")
-    if not name.lower().endswith(".xlsx"):
-        return "Прайс принимается файлом Excel .xlsx. PDF и старый .xls откройте на компьютере и сохраните как .xlsx."
+    if not name.lower().endswith((".xlsx", ".xls")):
+        return "Прайс принимается файлом Excel (.xlsx или .xls). PDF откройте на компьютере и сохраните как .xlsx."
     if int(doc.get("file_size") or 0) > 20_000_000:
         return "Telegram не даёт ботам скачивать файлы больше 20 МБ. Загрузите этот прайс в программе: Каталог → «Загрузить новый прайс-лист»."
     chat = (msg.get("forward_origin") or {}).get("chat") or msg.get("forward_from_chat") or {}
@@ -933,8 +993,8 @@ def tg_price_file(store, msg):
         base = (os.environ.get("TG_API_BASE") or "https://api.telegram.org").rstrip("/")
         with urllib.request.urlopen(f"{base}/file/bot{tg_token(store)}/{path}", timeout=120) as r:
             data = r.read(20_000_001)
-        if not data.startswith(b"PK"):
-            return "Это не файл Excel (.xlsx)."
+        if not data.startswith((b"PK", b"\xd0\xcf\x11\xe0")):
+            return "Это не файл Excel."
         save_price(store, name, data)
     except ValueError as e:
         return str(e)
@@ -1287,19 +1347,33 @@ def pdf_limit_probe(path, args):
 # Испорченный или огромный файл не должен подвесить или уронить сервер, за которым работают все сотрудники:
 # у каждого захода свой процесс с пределом времени и памяти. Большой файл читается по частям; страница,
 # которая не читается, пропускается и называется по номеру — остальные не теряются.
+def price_part(path, args):
+    import oldoffice  # noqa: PLC0415
+    data, cut = oldoffice.xls_to_xlsx(Path(path).read_bytes())
+    return 200, {"data": base64.b64encode(data).decode(), "cut": cut}
+
+
+def old_part(path, args):
+    import oldoffice  # noqa: PLC0415 — xlrd нужен только здесь
+    return 200, oldoffice.read(Path(path).read_bytes())
+
+
 PDF_KINDS = {"info": pdf_info, "text": pdf_text_part, "norms": pdf_norms, "pages": pdf_pages_part,
-             "split": pdf_split, "exact": pdf_exact_part, "limit": pdf_limit_probe}
+             "split": pdf_split, "exact": pdf_exact_part, "limit": pdf_limit_probe, "old": old_part, "price": price_part}
 PDF_PART_SECONDS = 180          # один заход
 PDF_TOTAL_SECONDS = 1500        # весь файл
 PDF_CHUNK = 20                  # страниц за заход
 PDF_PAGE_MAX = 1000             # страниц в одном файле
+OLD_MAX = 30_000_000            # .xls и .doc
+OLD_ANSWER_MAX = 60_000_000
+OLD_BUSY = set()                # один .xls/.doc от пользователя за раз
 PDF_BAD_MAX = 20                # столько нечитаемых страниц — дальше файл не мучаем
 PDF_SLOTS = threading.BoundedSemaphore(2)
 PDF_QUEUE = threading.BoundedSemaphore(6)                  # два читаются и не больше четырёх ждут
 PDF_BROKEN = "PDF не открывается: файл повреждён, защищён паролем или устроен так, что прочитать его нельзя"
 
 
-PDF_ROUTES = ("/api/pdftext", "/api/pdfnorms", "/api/pdfpages", "/api/pdfexact", "/api/pdfsplit")
+PDF_ROUTES = ("/api/pdftext", "/api/pdfnorms", "/api/pdfpages", "/api/pdfexact", "/api/pdfsplit", "/api/pdfold")   # old — .xls и .doc
 
 
 def pdf_temp():
@@ -1378,6 +1452,8 @@ def _pdf_process(kind, path, args, seconds):
     try:
         if r.returncode:
             raise ValueError
+        if kind == "old" and len(r.stdout) > OLD_ANSWER_MAX:
+            return 400, {"error": "В файле слишком много текста"}
         code, res = json.loads(r.stdout)
         if code == 200 and isinstance(res, dict):
             res["_size"] = len(r.stdout)
@@ -1480,7 +1556,9 @@ def pdf_job(kind, body, queued=False):
         return 400, {"error": "Файл передан неверно"}
     if not 0 < len(data) <= PDF_MAX:
         return 400, {"error": f"PDF пустой или больше {PDF_MAX // 1_000_000} МБ"}
-    if b"%PDF" not in data[:1024]:
+    if kind == "old" and len(data) > OLD_MAX:
+        return 400, {"error": f"Файл больше {OLD_MAX // 1_000_000} МБ"}
+    if kind != "old" and b"%PDF" not in data[:1024]:
         return 400, {"error": "Это не PDF"}
     if not queued and not PDF_QUEUE.acquire(blocking=False):
         return busy
@@ -1493,6 +1571,11 @@ def pdf_job(kind, body, queued=False):
         if not PDF_SLOTS.acquire(timeout=PDF_PART_SECONDS):
             return busy
         try:
+            if kind == "old":
+                code, res = _pdf_process(kind, path, {}, PDF_PART_SECONDS)
+                if isinstance(res, dict):
+                    res.pop("_size", None)
+                return code, res
             return _pdf_work(kind, path, body)
         finally:
             PDF_SLOTS.release()
@@ -1516,11 +1599,11 @@ def pdf_job_child(kind, path):
     try:
         code, res = PDF_KINDS[kind](path, json.loads(sys.stdin.buffer.read()))
     except ImportError:
-        code, res = 501, {"error": "На сервере нет модуля для чтения PDF — переустановите сервер или выполните: pip install pypdf pypdfium2"}
+        code, res = 501, {"error": "На сервере нет модуля для чтения файлов — переустановите сервер или выполните: pip install pypdf pypdfium2 xlrd"}
     except MemoryError:
         code, res = 400, {"error": PDF_BROKEN}
     except Exception as e:                                  # noqa: BLE001 — повреждённый или защищённый файл
-        code, res = 400, {"error": f"PDF не открывается: {str(e)[:120]}"}
+        code, res = 400, {"error": f"{'Файл' if kind == 'old' else 'PDF'} не открывается: {str(e)[:120]}"}
     out.write(json.dumps([code, res], ensure_ascii=False, allow_nan=False).encode("utf-8", "replace"))   # без одиночных суррогатов
 
 
@@ -2475,7 +2558,7 @@ def make_handler(store):
             from urllib.parse import unquote
             name = os.path.basename(unquote(self.headers.get("X-File-Name") or "")).strip()
             if not re.search(r"\.xlsx?$", name, re.I) or name.startswith("~$"):
-                return self.send(400, {"error": "Нужен файл Excel (.xlsx)"})
+                return self.send(400, {"error": "Нужен файл Excel (.xlsx или .xls)"})
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length <= 80_000_000:
                 return self.send(400, {"error": "Файл пустой или больше 80 МБ"})
@@ -2495,7 +2578,7 @@ def make_handler(store):
             if u.path == "/katalog.js":
                 if not self.user():                      # цены — только вошедшим
                     return self.send(401, b"", "application/javascript")
-                f = HTML.parent / "katalog.js"
+                f = KATALOG
                 base = f.read_bytes() if f.exists() else b"window.KATALOG=null;"
                 extra = tg_prices.katalog_patch(store.meta("tgprices", {})).encode("utf-8")
                 if f.exists() or extra:
@@ -2601,8 +2684,11 @@ def make_handler(store):
         def pdf_upload(self, path):
             """PDF до 100 МБ: сначала право и место в очереди, только потом читаем тело."""
             refuse = None
-            if "kp:edit" not in store.perms(self.user()["role"]):
+            old, who = path == "/api/pdfold", self.user()["id"]
+            if not old and "kp:edit" not in store.perms(self.user()["role"]):
                 refuse = 403, "Нет прав"
+            elif old and who in OLD_BUSY:
+                refuse = 503, "Ваш предыдущий файл ещё читается — повторите через минуту"
             elif not PDF_QUEUE.acquire(blocking=False):
                 refuse = 503, "Сервер ещё читает предыдущие файлы — повторите через минуту"
             if refuse:
@@ -2611,13 +2697,17 @@ def make_handler(store):
                     self.rfile.read(self.length())
                 return self.send(refuse[0], {"error": refuse[1]})
             held = [True]
+            if old:
+                OLD_BUSY.add(who)
 
             def done():
                 if held.pop() if held else False:
                     PDF_QUEUE.release()
+                    if old:
+                        OLD_BUSY.discard(who)
             running = False
             try:
-                body = self.body(140_000_000)
+                body = self.body(OLD_MAX * 4 // 3 + 1000 if old else 140_000_000)
                 if not isinstance(body, dict):
                     return self.send(400, {"error": "bad json"})
 

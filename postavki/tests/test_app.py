@@ -181,6 +181,86 @@ class App(unittest.TestCase):
         """Ловушка во всех полях: ни один экран и печатная форма не превращают её в разметку."""
         self.node_check("xss_checks.js")
 
+    def test_old_formats_and_rereading_in_browser(self):
+        """.xls и .doc читаются; повторное чтение не дублирует; прайс старого формата не стирает других поставщиков."""
+        try:
+            import openpyxl, xlrd  # noqa: F401
+        except ImportError:
+            self.skipTest("нет openpyxl/xlrd")
+        was = server.KATALOG
+        server.KATALOG = pathlib.Path(self.tmp.name) / "katalog.js"     # прайс из теста не трогает рабочий каталог
+        shutil.copy(was, server.KATALOG)
+        try:
+            self.node_check("files_checks.js")
+        finally:
+            server.KATALOG = was
+
+    def test_price_files_and_catalog(self):
+        """Прайсы: .xls, новая книга под именем .xls, поставщики без файлов и после обновления программы."""
+        try:
+            import openpyxl, xlrd  # noqa: F401
+        except ImportError:
+            self.skipTest("нет openpyxl/xlrd")
+        import io
+        import katalog_build
+        import oldoffice
+
+        def book(name):
+            wb, buf = openpyxl.Workbook(), io.BytesIO()
+            wb.active.append(["Наименование", "Цена USD"])
+            wb.active.append([name, 10])
+            wb.save(buf)
+            return buf.getvalue()
+
+        def sources():
+            return set(katalog_build.read_out(server.KATALOG)["src"])
+
+        was_kat, was_path = server.KATALOG, self.store.path
+        with tempfile.TemporaryDirectory() as tmp:
+            d = pathlib.Path(tmp)
+            server.KATALOG, self.store.path = d / "katalog.js", str(d / "test.sqlite")
+            try:
+                shutil.copy(was_kat, server.KATALOG)
+                shipped = server.KATALOG.read_bytes()
+                base = sources()
+                server.save_price(self.store, "Alpha.xls", book("ALPHA-1"))
+                self.assertTrue((d / "prices" / "Alpha.xlsx").exists())
+                self.assertIsNone(server.rebuild_catalog(self.store, True))
+                server.save_price(self.store, "Beta.xls", (HERE / "fixtures" / "price.xls").read_bytes())
+                self.assertIsNone(server.rebuild_catalog(self.store, True))
+                self.assertEqual(sources(), base | {"Alpha", "Beta"})
+                server.KATALOG.write_bytes(shipped)                      # обновление программы принесло свой каталог
+                self.assertIsNone(server.rebuild_catalog(self.store))
+                self.assertEqual(sources(), base | {"Alpha", "Beta"})
+                (d / "prices" / "Beta.xlsx").unlink()                    # файл убрали — поставщик убран
+                (d / "prices" / "bad.xls").write_bytes(b"\xd0\xcf\x11\xe0broken")   # один плохой файл не ломает сборку
+                self.assertIsNone(server.rebuild_catalog(self.store))
+                self.assertEqual(sources(), base | {"Alpha"})
+                with self.assertRaises(ValueError):
+                    server.save_price(self.store, "Bad.xls", b"\xd0\xcf\x11\xe0broken")
+            finally:
+                server.KATALOG, self.store.path = was_kat, was_path
+        data, cut = oldoffice.xls_to_xlsx((HERE / "fixtures" / "price.xls").read_bytes())
+        self.assertEqual((cut, openpyxl.load_workbook(io.BytesIO(data)).active["B2"].value), ([], 35))
+
+    def test_old_formats_on_server(self):
+        try:
+            import xlrd  # noqa: F401
+        except ImportError:
+            self.skipTest("нет xlrd")
+        def post(data):
+            return self.call("api/pdfold", {"data": base64.b64encode(data).decode()}, self.cookie)
+        got = json.load(post((HERE / "fixtures" / "ved.xls").read_bytes()))
+        self.assertEqual(got["sheets"][0]["rows"][4][1], "Ц0802-409-09")
+        self.assertEqual(json.load(post((HERE / "fixtures" / "spec.doc").read_bytes()))["tables"][0][1][3], "8")
+        for bad in (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 40, b"garbage"):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                post(bad)
+            self.assertIn(e.exception.code, (400, 500))
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.call("api/pdfold", {"data": ""})
+        self.assertEqual(e.exception.code, 401)
+
     def test_in_browser(self):
         self.node_check("app_checks.js")
 

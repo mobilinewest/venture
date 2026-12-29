@@ -150,7 +150,43 @@ def source_name(path):
     b = re.sub(r'\s+', ' ', b)
     return re.sub(r'[_]+', ' ', b).strip()[:30] or 'Прайс'
 
-def build(paths, out):
+def count(data, name):
+    """Сколько позиций даст этот прайс — проверяется до того, как он попадёт в папку."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        p = os.path.join(tmp, re.sub(r'[\\/]', ' ', name) if name.lower().endswith('.xlsx') else 'p.xlsx')
+        with open(p, 'wb') as f: f.write(data)
+        out = os.path.join(tmp, 'k.js')
+        build([p], out)
+        return len(read_out(out)['items'])
+
+def read_out(path):
+    try:
+        s = open(path, encoding='utf-8').read()
+        return json.loads(s[s.index('window.KATALOG=') + 15:].strip().rstrip(';'))
+    except (OSError, ValueError):
+        return None
+
+def keep_old(data, old, drop=()):
+    """Поставщики, чьих файлов сейчас нет в папке, остаются в каталоге со своими фото."""
+    if not old: return 0
+    cats = {c: i for i, c in enumerate(data['cats'])}
+    imgs, n = {}, 0
+    for r in old.get('items', []):
+        if r[0] in data['src'] or r[0] in drop: continue
+        c = old['cats'][r[1]]
+        if c not in cats: cats[c] = len(data['cats']); data['cats'].append(c)
+        i = r[7]
+        if i is not None:
+            if i not in imgs: imgs[i] = len(data['imgs']); data['imgs'].append(old['imgs'][i])
+            i = imgs[i]
+        data['items'].append([r[0], cats[c], r[2], r[3], r[4], r[5], r[6], i, r[8]]); n += 1
+    for k, v in old.get('src', {}).items():
+        if k not in drop: data['src'].setdefault(k, v)
+    return n
+
+def build(paths, out, keep=(), drop=()):
+    """keep — прежние каталоги: поставщики, которых нет в файлах, берутся из них; drop — убранные поставщики."""
     C = Cat(); srcs = {}; rate = None
     for p in paths:
         src = source_name(p); wb = openpyxl.load_workbook(p, data_only=True); n0 = len(C.items); seen = set(); short = None
@@ -180,9 +216,21 @@ def build(paths, out):
         if x['c'] not in ci: ci[x['c']] = len(cats); cats.append(x['c'])
         rows.append([x['s'], ci[x['c']], x['n'], x['u'], x['z'], x['d'], x['k'], x['i'], x['o']])
     data = {'date': datetime.date.today().strftime('%d.%m.%Y'), 'rate': rate or 12500, 'src': srcs, 'cats': cats, 'items': rows, 'imgs': C.imgs}
-    with open(out, 'w', encoding='utf-8') as f:
+    olds = [p for p in keep if os.path.exists(p)]
+    loaded = [read_out(p) for p in olds]
+    if olds and not any(loaded):
+        raise ValueError('прежний каталог не читается — не пересобран, чтобы не потерять поставщиков')
+    kept = 0
+    for old in loaded:
+        if not old: continue
+        if rate is None: rate = data['rate'] = old.get('rate') or data['rate']
+        kept += keep_old(data, old, drop)
+    if olds: print('Оставлено от прежнего каталога:', kept)
+    tmp = f'{out}.{os.getpid()}.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
         f.write('/* Каталог товаров: собран katalog_build.py. Учёт Mobiline West © ООО «Mobiline West» */\nwindow.KATALOG=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')
-    print(f'Готово: {len(rows)} позиций, {len(C.imgs)} фото → {out} ({os.path.getsize(out) // 1024} КБ)')
+    os.replace(tmp, out)
+    print(f'Готово: {len(data["items"])} позиций, {len(C.imgs)} фото → {out} ({os.path.getsize(out) // 1024} КБ)')
 
 if __name__ == '__main__':
     if len(sys.argv) < 2: print(__doc__); sys.exit(1)
