@@ -204,7 +204,7 @@ aside .user .who{color:#fff;font-weight:600;font-size:13px}aside .user .acts{dis
 <script src="normy.js"></script>
 <script>
 /*! Учёт Mobiline West © 2025–2026 ООО «Mobiline West». Все права защищены. Лицензия: LICENSE.txt */
-const APP_VER='2027.01.24', APP_COPY='© 2025–2026 ООО «Mobiline West»';
+const APP_VER='2027.01.25', APP_COPY='© 2025–2026 ООО «Mobiline West»';
 if('serviceWorker' in navigator && isSecureContext && location.protocol==='https:') addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 'use strict';
 /* ============================================================
@@ -3101,7 +3101,7 @@ let priceSt=null, priceBusy=false, priceOpen=false;
 function priceBox(){
   if(Store.mode!=='server') return `<div class="sec">Обновление цен</div><p class="hint">Цены из Telegram и ручной ввод работают в сетевом режиме (через сервер).</p>`;
   if(!priceSt) priceLoad();
-  return `<div class="sec">Обновление цен</div><div class="bar">${canSet()?`<button class="pri" onclick="priceTg()" ${priceBusy?'disabled':''}>${priceBusy?'Читаю каналы…':'🔄 Обновить цены из Telegram'}</button><button onclick="priceManual()">✍ Внести цены вручную</button>`:'<span class="mut">Обновляет администратор.</span>'}</div><details style="margin-bottom:10px" ${priceOpen?'open':''} ontoggle="priceOpen=this.open"><summary>Telegram-каналы и результат обновления</summary><div id="priceSt">${priceStHtml()}</div></details>`; }
+  return `<div class="sec">Обновление цен</div><p class="hint" id="kssSt">${kssStHtml()}</p>${can('set:server')?`<label class="chk"><input type="checkbox" ${S.settings.priceKssAuto!==false?'checked':''} onchange="S.settings.priceKssAuto=this.checked;save()"> Скачивать каталог и цены kss.uz автоматически 2 раза в неделю</label>`:''}<div class="bar">${canSet()?`<button class="pri" onclick="priceTg()" ${priceBusy?'disabled':''}>${priceBusy?'Читаю каналы…':'🔄 Обновить цены из Telegram'}</button><button onclick="priceManual()">✍ Внести цены вручную</button>${can('set:server')?`<button onclick="priceKss()" ${priceSt?.kss?.busy?'disabled':''}>${priceSt?.kss?.busy?'⏳ Скачиваю kss.uz…':'🌐 Обновить каталог с kss.uz'}</button>`:''}`:'<span class="mut">Обновляет администратор.</span>'}</div><details style="margin-bottom:10px" ${priceOpen?'open':''} ontoggle="priceOpen=this.open"><summary>Telegram-каналы и результат обновления</summary><div id="priceSt">${priceStHtml()}</div></details>`; }
 function priceStHtml(){ const P=priceSt; if(!P) return '<p class="mut">Загружаю состояние…</p>';
   const ch=(P.list||[]).map(n=>{ const c=(P.channels||{})[n], files=c?.files||[];
     return `<tr><td><a href="https://t.me/${esc(n)}" target="_blank" rel="noopener">${esc(n)}</a></td><td>${!c?'<span class="mut">ещё не читался</span>':c.ok?(c.count?`<span class="pos">цен: ${c.count}</span>`:'<span class="neg">в тексте постов цен не найдено</span>'):`<span class="neg">не открылся: ${esc(c.error||'')}</span>`}</td><td>${c?fdt(c.at):''}</td>
@@ -3112,7 +3112,11 @@ function priceStHtml(){ const P=priceSt; if(!P) return '<p class="mut">Загр�
     ${canSet()?`<label class="f">Каналы (по одному в строке; пусто — стандартный список)<textarea rows="3" onchange="S.settings.priceChannels=this.value;save().then(()=>{priceSt=null;render()})">${esc(S.settings.priceChannels??'')}</textarea></label>
     <label class="chk"><input type="checkbox" ${S.settings.priceTgAuto!==false?'checked':''} onchange="S.settings.priceTgAuto=this.checked;save()"> Читать каналы автоматически каждые 6 часов</label>`:''}
     <p class="hint">Берутся цены из текста постов за последние 90 дней. Прайс файлом (Excel) из канала <b>перешлите вашему боту в Telegram</b> — он сам добавит его в каталог (нужна привязка бота в «Моём профиле» и папка прайсов в Настройках). Разбор текста бывает неточным — перед КП проверьте цену по дате и каналу.</p>`; }
-function priceShow(){ const e=$('#priceSt'); if(e) e.innerHTML=priceStHtml(); }
+function priceShow(){ const e=$('#priceSt'); if(e) e.innerHTML=priceStHtml(); const k=$('#kssSt'); if(k) k.innerHTML=kssStHtml(); }
+function kssStHtml(){ const k=priceSt?.kss; if(!k) return ''; if(k.busy) return 'kss.uz: скачиваю каталог и фото, это может занять несколько минут…';
+  return (k.at?`kss.uz обновлён ${fdt(k.at)}: товаров ${k.count}, из них с ценой ${k.priced}.`:'kss.uz: ещё не скачивался.')+(k.error?` <span class="neg">Последняя попытка: ${esc(k.error)}</span>`:''); }
+async function priceKss(){ const j=await priceApi('api/prices/kss'); if(!j) return; render(); if(priceKss.t) return;
+  priceKss.t=setInterval(async()=>{ await priceLoad(); if(priceSt?.kss?.busy) return; clearInterval(priceKss.t); priceKss.t=0; katReload(); toast(priceSt?.kss?.error?'kss.uz: '+priceSt.kss.error:'Каталог kss.uz обновлён',!!priceSt?.kss?.error); render(); },5000); }
 async function priceLoad(){ try{ const r=await fetch('api/prices/status',{cache:'no-store'}); if(r.ok){ priceSt=await r.json(); priceShow(); } }catch(e){} }
 async function priceApi(url,body){ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}).catch(()=>null); const j=r?await r.json().catch(()=>({})):{};
   if(!r||!r.ok){ toast(j.error||'Нет связи с сервером',1); return null; } priceSt=j; return j; }

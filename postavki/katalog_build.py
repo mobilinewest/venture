@@ -185,7 +185,20 @@ def keep_old(data, old, drop=()):
         if k not in drop: data['src'].setdefault(k, v)
     return n
 
-def build(paths, out, keep=(), drop=()):
+def add_snapshot(C, path):
+    """Каталог магазина, скачанный kss_prices.py: цены в сумах, фото рядом в папке img."""
+    with open(path, encoding='utf-8') as f: items = json.load(f)['items']
+    pics = os.path.join(os.path.dirname(path), 'img')
+    for x in items:
+        img = None
+        if re.fullmatch(r'[0-9a-f]{24}\.jpg', x.get('pic') or ''):
+            try:
+                with open(os.path.join(pics, x['pic']), 'rb') as f: img = C.img(f.read())
+            except OSError: pass
+        C.add('KSS.uz', 'KSS.uz / ' + x['cat'], x['name'], None, x['price'], x['desc'], x['model'], img=img)
+    return len(items)
+
+def build(paths, out, keep=(), drop=(), snapshot=None):
     """keep — прежние каталоги: поставщики, которых нет в файлах, берутся из них; drop — убранные поставщики."""
     C = Cat(); srcs = {}; rate = None
     for p in paths:
@@ -210,6 +223,10 @@ def build(paths, out, keep=(), drop=()):
                     C.add(src, 'Короткий прайс (без фото)', r[0], num(r[1]), None, note=('в коробке: ' + txt(r[2])) if len(r) > 2 and r[2] else '')
         srcs[src] = {'n': src, 'cnt': len(C.items) - n0, 'file': re.sub(r'^[0-9a-f]{8}-', '', os.path.basename(p))}
         print(f'{src}: {len(C.items) - n0} позиций')
+    if snapshot:
+        n = add_snapshot(C, snapshot)
+        srcs['KSS.uz'] = {'n': 'KSS.uz', 'cnt': n, 'file': 'сайт kss.uz'}
+        print(f'KSS.uz: {n} позиций')
     cats = []; ci = {}
     rows = []
     for x in C.items:
@@ -226,6 +243,7 @@ def build(paths, out, keep=(), drop=()):
         if rate is None: rate = data['rate'] = old.get('rate') or data['rate']
         kept += keep_old(data, old, drop)
     if olds: print('Оставлено от прежнего каталога:', kept)
+    data['items'].sort(key=lambda r: r[0] == 'KSS.uz')     # при одинаковом названии берётся цена поставщика, а не сайта
     tmp = f'{out}.{os.getpid()}.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write('/* Каталог товаров: собран katalog_build.py. Учёт Mobiline West © ООО «Mobiline West» */\nwindow.KATALOG=' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n')

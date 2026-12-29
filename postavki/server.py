@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import netsec  # noqa: E402  (HTTPS, имя uchet.local, вход по Face ID)
 import tg_prices  # noqa: E402
+import kss_prices  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 HTML = HERE / "Vzaimoraschety.html"
@@ -90,7 +91,7 @@ SET_FIELDS = {
     "set:company": {"company", "inn", "address", "phone", "bank", "account", "mfo", "oked", "director", "accountant",
                     "vat", "currency", "costNoVat", "stamp", "sign", "logo", "kpQr", "kpInit",
                     "kassaMode", "chequeWidth", "chequeFooter", "wmOn", "wmOpacity", "wmSize"},
-    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "priceChannels", "priceTgAuto", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
+    "set:server": {"backupDir", "backupEvery", "backupKeep", "priceDir", "priceChannels", "priceTgAuto", "priceKssAuto", "rateAuto", "rateSrc", "lockMin", "kassaUrl", "kassaAuthHeader", "kassaHasToken", "pubHost"},
     "set:prices": {"catRate", "catRateOwn", "catBankPct", "catMarkup", "kpPrices", "rateLabor", "resPrices", "normMap", "normUser", "resUser", "dxfMap", "normSrc", "normDocs", "smCoef", "smLinks", "kpValid", "kpWarranty", "kpDelivery", "kpPay"},
 }
 FIELD_PERM = {f: p for p, fs in SET_FIELDS.items() for f in fs}
@@ -886,12 +887,15 @@ def _rebuild_catalog(store, force=False):
     """Пересобирает katalog.js, если в папке прайсов появились или изменились файлы Excel."""
     try:
         d = price_dir(store)
-        if not str(store.settings().get("priceDir") or "").strip() and not any(d.glob("*.xls*")):
+        snap = kss_dir(store) / "catalog.json"                          # каталог, скачанный с kss.uz
+        snap = snap if snap.exists() else None
+        if not snap and not str(store.settings().get("priceDir") or "").strip() and not any(d.glob("*.xls*")):
             return "Папка прайсов не указана"
         files = sorted(f for f in d.glob("*.xls*") if not f.name.startswith("~$"))
-        if not files:
+        was_folder = set((store.meta("catalog", {}) or {}).get("folder") or []) - {"KSS.uz"}
+        if not files and (not snap or was_folder):      # папка отключилась или опустела — прежних поставщиков не теряем
             raise FileNotFoundError(f"в папке {d} нет файлов Excel")
-        sig = ";".join(f"{f.name}:{f.stat().st_mtime:.0f}:{f.stat().st_size}" for f in files)
+        sig = ";".join(f"{f.name}:{f.stat().st_mtime:.0f}:{f.stat().st_size}" for f in files + ([snap] if snap else []))
         info = store.meta("catalog", {}) or {}
         kat = KATALOG
         stamp = f"{kat.stat().st_size}" if kat.exists() else ""      # после обновления программы файл каталога другой
@@ -900,7 +904,7 @@ def _rebuild_catalog(store, force=False):
         sys.path.insert(0, str(HERE))
         import katalog_build  # noqa: PLC0415 — нужен только для пересборки (openpyxl, pillow)
         saved = Path(store.path).resolve().parent / "katalog.saved.js"    # рядом с базой: обновление программы его не трогает
-        folder = sorted({katalog_build.source_name(str(f)) for f in files})
+        folder = sorted({katalog_build.source_name(str(f)) for f in files} | ({"KSS.uz"} if snap else set()))
         dropped = sorted((set(info.get("dropped") or []) | set(info.get("folder") or [])) - set(folder))   # файл убрали — поставщик убран
         skipped = []
         with tempfile.TemporaryDirectory() as tmp:
@@ -919,7 +923,7 @@ def _rebuild_catalog(store, force=False):
                 except ValueError as e:
                     skipped.append(f"{f.name}: {e}")
                     log("Каталог: пропущен", f.name, e)
-            katalog_build.build(ready, str(kat), keep=(str(kat), str(saved)), drop=set(dropped))
+            katalog_build.build(ready, str(kat), keep=(str(kat), str(saved)), drop=set(dropped), snapshot=str(snap) if snap else None)
         shutil.copyfile(kat, saved)
         store.set_meta("catalog", {"ok": True, "sig": sig, "out": f"{kat.stat().st_size}", "at": datetime.now().isoformat(timespec="seconds"),
                                    "files": [f.name for f in files], "folder": folder, "dropped": dropped, "skipped": skipped, "ver": int(time.time())})
@@ -940,7 +944,7 @@ def prices_loop(store):
     while True:
         time.sleep(300)
         try:
-            if str(store.settings().get("priceDir") or "").strip() or price_dir(store).is_dir():
+            if str(store.settings().get("priceDir") or "").strip() or price_dir(store).is_dir() or (kss_dir(store) / "catalog.json").exists():
                 rebuild_catalog(store)
         except Exception as e:  # noqa: BLE001
             log("prices_loop:", e)
@@ -1042,13 +1046,62 @@ def tg_prices_loop(store):
         time.sleep(6 * 3600)
 
 
+# ======================= Каталог сайта kss.uz =======================
+KSS_LOCK = threading.Lock()
+KSS_EVERY = 3.5 * 86400          # два раза в неделю
+KSS_RETRY = 6 * 3600
+
+
+def kss_dir(store):
+    return Path(store.path).resolve().parent / "kss"
+
+
+def update_kss(store):
+    """Скачивает каталог и пересобирает katalog.js. Возвращает текст ошибки или None."""
+    if not KSS_LOCK.acquire(blocking=False):
+        return "Обновление уже идёт"
+    try:
+        info = {**(store.meta("kss", {}) or {}), "try": time.time()}
+        store.set_meta("kss", info)
+        try:
+            res = kss_prices.sync(kss_dir(store), log=log)
+            err = rebuild_catalog(store, force=True)
+        except Exception as e:  # noqa: BLE001 — сайт недоступен или отдал не то
+            err, res = str(e)[:200], None
+        if err:
+            info["error"] = err
+        else:
+            info.update(res, ok=time.time(), error="", at=datetime.now().isoformat(timespec="seconds"))
+        store.set_meta("kss", info)
+        log("KSS.uz:", err or f"{res['count']} товаров, с ценой {res['priced']}")
+        return err
+    finally:
+        KSS_LOCK.release()
+
+
+def kss_due(info, now):
+    return now - info.get("ok", 0) >= KSS_EVERY and now - info.get("try", 0) >= KSS_RETRY
+
+
+def kss_loop(store):
+    time.sleep(90)
+    while True:
+        try:
+            if store.settings().get("priceKssAuto") is not False and kss_due(store.meta("kss", {}) or {}, time.time()):
+                update_kss(store)
+        except Exception as e:  # noqa: BLE001
+            log("kss_loop:", e)
+        time.sleep(1800)
+
+
 def tg_prices_status(store):
     d = store.meta("tgprices", {}) or {}
     src = {}
     for r in d.get("items", []):
         src[r["src"]] = src.get(r["src"], 0) + 1
     return {"at": d.get("at"), "channels": d.get("channels", {}), "sources": src,
-            "list": tg_prices.channel_names(store.settings().get("priceChannels"))}
+            "list": tg_prices.channel_names(store.settings().get("priceChannels")),
+            "kss": {**(store.meta("kss", {}) or {}), "busy": KSS_LOCK.locked()}}
 
 
 # ======================= Чат-помощник (Claude) =======================
@@ -2673,7 +2726,10 @@ def make_handler(store):
             if u.path == "/api/ai/status":
                 return self.send(200, ai_status(store))
             if u.path == "/api/prices/status" and me:
-                return self.send(200, tg_prices_status(store))
+                res = tg_prices_status(store)
+                if "set:server" not in store.perms(me["role"]):
+                    res["kss"].pop("error", None)                  # в тексте ошибки бывает путь на сервере
+                return self.send(200, res)
             if u.path == "/api/status":
                 if "set:server" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав"})
@@ -2890,6 +2946,13 @@ def make_handler(store):
                     return self.send(403, {"error": "Права меняет только администратор"})
                 err = store.save_roles(body.get("roles"))
                 return self.send(400 if err else 200, {"error": err} if err else {"ok": True, "roles": store.roles()})
+            if path == "/api/prices/kss":
+                if "set:server" not in store.perms(me["role"]):
+                    return self.send(403, {"error": "Обновлять каталог может администратор"})
+                if not KSS_LOCK.locked():
+                    threading.Thread(target=update_kss, args=(store,), daemon=True).start()
+                    time.sleep(0.3)
+                return self.send(200, tg_prices_status(store))
             if path in ("/api/prices/telegram", "/api/prices/manual", "/api/prices/forget"):
                 if "set:server" not in store.perms(me["role"]):
                     return self.send(403, {"error": "Нет прав: цены обновляет администратор"})
@@ -3141,7 +3204,7 @@ def main():
     CHAT_DIR = Path(a.db).resolve().parent / "chat_files"   # файлы чата — рядом с базой
     pdf_temp_clear()
     store = Store(a.db)
-    for fn in (backup_loop, rates_loop, prices_loop, tg_loop, tg_prices_loop):
+    for fn in (backup_loop, rates_loop, prices_loop, tg_loop, tg_prices_loop, kss_loop):
         threading.Thread(target=fn, args=(store,), daemon=True).start()
     threading.Thread(target=discovery_loop, args=(a.port,), daemon=True).start()
     global CERT_DIR, HTTP_PORT, HTTPS_PORT
