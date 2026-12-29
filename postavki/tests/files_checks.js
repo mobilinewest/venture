@@ -23,6 +23,11 @@ const path = require('path');
   eq('повторное чтение: позиции', two.items, one.items); eq('повторное чтение: работы', two.works, one.works);
   const c1 = await calc(), c2 = await calc();
   eq('повторный расчёт: строки', c2.rows, c1.rows); eq('повторный расчёт: кабели', c2.cables, c1.cables); eq('повторный расчёт: итог', c2.tot, c1.tot);
+  // смета по нормам: один итог на странице, в краткой смете, КП и в форме РУз
+  eq('итоги совпадают', await page.evaluate(() => { const bad = []; const was = SE.params.vatMode;
+    for (const m of ['in', 'none', 'add']) { SE.params.vatMode = m; const T = smTotals(SE), F = smForm(SE); const sum = T.eq + T.mat + T.work + T.nach.reduce((a, x) => a + x[1], 0);
+      if (!smByForm(SE) || !T.nach.length || T.tot !== F.T.tot || Math.abs(sum - T.net) > 0.5 || Math.abs(T.vat - F.T.vat) > 1) bad.push([m, T.tot, F.T.tot, sum, T.net]); }
+    SE.params.vatMode = was; return bad; }), []);
   eq('кабель без раздела не растёт', await page.evaluate(() => { SE.spec.items.push({ name: 'Кабель UTP', kind: 'cable', qty: 100, unit: 'м', sys: 'scs' }); SE.params.method = 'price'; smCalc(); const a = SE.rows.length, t = smTotals(SE).tot; smCalc(); smCalc(); return [SE.rows.length === a, smTotals(SE).tot === t, SE.spec.cables.length]; }), [true, true, 0]);
 
   // строки прежней версии программы (без имени файла) заменяются, добавленная вручную остаётся

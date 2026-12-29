@@ -3985,10 +3985,18 @@ function smNew(){ if(!can('kp:edit')) return noRight(); const d=today();
 function smOpen(id){ SE=S.estimates.find(e=>e.id===id); if(!SE) return; SE.params={...smBlankParams(),...SE.params}; SMF=[]; NAVH.push({v:view,a:viewArg}); view='smedit'; viewArg=id; render(); }
 function smSave(){ if(!SE||!can('kp:edit')) return; SE.updated=Date.now(); const i=S.estimates.findIndex(e=>e.id===SE.id); if(i>=0) S.estimates[i]=SE; else S.estimates.push(SE); save(); }
 /* --- итоги --- */
+/* смета по нормам: начисления формы РУз входят в итог, чтобы он совпадал с локальной ресурсной сметой */
+const smByForm = e => e.params.method==='norm' && e.rows.some(r=>r.sec==='work'&&r.norm);
+function smNach(e,base){ if(!smByForm(e)) return {list:[],sum:0};
+  const {T,C}=smForm(e), pc=v=>String(v).replace('.',',')+'%';
+  const list=[['Социальный налог '+pc(C.soc),T.soc],['Транспорт материалов, кабеля и оборудования',T.trMat+T.trCab+T.trEq],['Прочие затраты подрядчика '+pc(C.other),T.other],['Страхование строительных рисков '+pc(C.ins),T.ins]].filter(x=>x[1]);
+  const rest=(T.itog+T.ins)-base-list.reduce((a,x)=>a+x[1],0);
+  if(Math.abs(rest)>=1) list.push([Math.abs(rest)<=base/1000?'Округление по форме':'Пересчёт работ по нормам ШНК',rest]);
+  return {list, sum:list.reduce((a,x)=>a+x[1],0), vr:C.vat}; }
 function smTotals(e){ const P=e.params, sum=sec=>e.rows.filter(r=>r.sec===sec).reduce((a,r)=>a+num(r.qty)*num(r.price),0);
-  const eq=P.eqInclude?sum('eq'):0, mat=sum('mat'), work=sum('work'), base=eq+mat+work, over=Math.round(work*num(P.overhead)/100), disc=Math.round((base+over)*num(P.discount)/100), net=base+over-disc;
-  const vr=num(S.settings.vat)||12, vat=P.vatMode==='add'?Math.round(net*vr/100):P.vatMode==='in'?Math.round(net*vr/(100+vr)):0, tot=P.vatMode==='add'?net+vat:net;
-  return {eq,mat,work,over,disc,net,vat,vr,tot}; }
+  const eq=P.eqInclude?sum('eq'):0, mat=sum('mat'), work=sum('work'), base=eq+mat+work, over=Math.round(work*num(P.overhead)/100), N=smNach(e,base), disc=Math.round((base+over)*num(P.discount)/100), net=base+over+N.sum-disc;
+  const vr=N.vr||num(S.settings.vat)||12, vat=P.vatMode==='add'?Math.round(net*vr/100):P.vatMode==='in'?Math.round(net*vr/(100+vr)):0, tot=P.vatMode==='add'?net+vat:net;
+  return {eq,mat,work,over,nach:N.list,disc,net,vat,vr,tot}; }
 /* --- цены оборудования: справочник товаров → каталог прайсов --- */
 const smOwnFx = P => !!P && (num(P.usdRate)>0 || num(P.bankDiv)>0 || String(P.bankPct??'')!=='');
 /* курс и коэффициент открытой сметы действуют на всё, что считается внутри fn */
@@ -4623,7 +4631,7 @@ function vSmEdit(){ const e=SE&&SE.id===viewArg?SE:(SE=S.estimates.find(x=>x.id=
       <div class="grid" style="margin-top:8px">${pin('overhead','Накладные и транспортные, % от работ')}${pin('discount','Скидка, %')}
        <label class="f">НДС<select onchange="SE.params.vatMode=this.value;smSave();render()">${[['none','Без НДС'],['in',`В том числе ${T.vr}%`],['add',`Сверху ${T.vr}%`]].map(([k,t])=>`<option value="${k}" ${P.vatMode===k?'selected':''}>${t}</option>`).join('')}</select></label></div>
       <table style="max-width:460px;margin-left:auto"><tbody>${P.eqInclude?`<tr><td>Оборудование</td><td class="n">${fmt(T.eq,0)}</td></tr>`:''}<tr><td>Материалы</td><td class="n">${fmt(T.mat,0)}</td></tr><tr><td>Работы</td><td class="n">${fmt(T.work,0)}</td></tr>
-       ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
+       ${T.over?`<tr><td>Накладные и транспортные ${num(P.overhead)}%</td><td class="n">${fmt(T.over,0)}</td></tr>`:''}${T.nach.map(([t,v])=>`<tr><td>${esc(t)}</td><td class="n">${fmt(v,0)}</td></tr>`).join('')}${T.disc?`<tr><td>Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc,0)}</td></tr>`:''}
        ${P.vatMode==='add'?`<tr><td>НДС ${T.vr}%</td><td class="n">${fmt(T.vat,0)}</td></tr>`:''}<tr><td><b>ИТОГО${P.vatMode==='in'?`, в т.ч. НДС ${fmt(T.vat,0)}`:''}</b></td><td class="n"><b>${fmt(T.tot,0)} ${esc(S.settings.currency||'сум')}</b></td></tr></tbody></table>
       ${(()=>{ const R=smResTotals(e); return R.lab?`<p class="hint">По нормативам ШНК: трудозатраты <b>${fq(r2(R.lab*100)/100)} чел.-ч</b>${R.mlab?`, машинисты ${fq(r2(R.mlab*100)/100)} чел.-ч`:''}, машины <b>${fq(r2(Object.entries(R.res).filter(([k])=>resInfo(k)[2]==='M').reduce((a,[,t])=>a+t.q,0)*100)/100)} маш.-ч</b>; ставка ${fmt(rateLabor(),0)} сум/чел.-ч.</p>`:''; })()}
       <div class="bar"><span class="sp"></span>${e.rows.some(r=>r.norm)?`<button onclick="smPrintRes()">📋 Ресурсная ведомость (Ф.5)</button>`:''}<button onclick="drwOpen()">📐 Чертёж по этажам</button><button class="pri" onclick="smFormDlg()">📊 Смета по форме РУз — Excel / печать</button><button onclick="smPrint()">🖨 Краткая смета</button><button onclick="smActsDlg()">📑 Акты выполненных работ (процентовка)</button>${can('kp:edit')?`<button class="pri" onclick="smToKp()">📄 Сделать КП из сметы</button>`:''}</div></div>`; }
@@ -4663,6 +4671,7 @@ const smSysList = e => { const o=Object.keys(SMSYS), set=new Set(e.rows.map(r=>r
 const SMSEC = {eq:'Оборудование', mat:'Материалы', work:'Монтажные и пусконаладочные работы'};
 function smCsv(){ const e=SE, T=smTotals(e), q=s=>'"'+String(s??'').replace(/"/g,'""')+'"', L=[['№','Наименование','Ед.','Кол-во','Цена','Сумма'].map(q).join(';')];
   smSysList(e).forEach(sy=>{ L.push(q('РАЗДЕЛ: '+(smSecName(sy)))); Object.entries(SMSEC).forEach(([s,t])=>{ const R=e.rows.filter(r=>r.sec===s&&(r.sys||'common')===sy); if(!R.length||s==='eq'&&!e.params.eqInclude) return; L.push(q(t)); R.forEach((r,n)=>L.push([n+1,(r.norm?r.norm+' ':'')+r.name,r.unit,fq(r.qty),num(r.price),num(r.qty)*num(r.price)].map(q).join(';'))); }); });
+  T.nach.forEach(([t,v])=>L.push(['',t,'','','',v].map(q).join(';')));
   L.push(['','ИТОГО','','','',T.tot].map(q).join(';')); return smFiles(cus(e.customerId)?.name,[{name:`Smeta_${e.number}.csv`,blob:new Blob(['\ufeff'+L.join('\r\n')],{type:'text/csv'})}]); }
 function smPrint(){ const e=SE, P=e.params, T=smTotals(e), s=S.settings, c=cus(e.customerId);
   const SY=smSysList(e), one=SY.length<2;
@@ -4673,7 +4682,7 @@ function smPrint(){ const e=SE, P=e.params, T=smTotals(e), s=S.settings, c=cus(e
   printHTML('Смета '+e.number, `<h2>ЛОКАЛЬНАЯ СМЕТА № ${esc(e.number)}</h2><p style="text-align:center">на ${esc(e.title)}${e.object?'<br>Объект: <b>'+esc(e.object)+'</b>':''}<br>от ${fd(e.date)}</p>
    <table style="border:0">${reqBlock({...s,name:s.company},'Исполнитель')}${c?reqBlock(c,'Заказчик'):''}</table>
    <table><tr><th>№</th><th>Наименование</th><th>Ед.</th><th>Кол-во</th><th>Цена</th><th>Сумма</th></tr>${body}
-    ${T.over?`<tr><td colspan="5">Накладные и транспортные расходы ${num(P.overhead)}% от работ</td><td class="n">${fmt(T.over)}</td></tr>`:''}${T.disc?`<tr><td colspan="5">Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc)}</td></tr>`:''}
+    ${T.over?`<tr><td colspan="5">Накладные и транспортные расходы ${num(P.overhead)}% от работ</td><td class="n">${fmt(T.over)}</td></tr>`:''}${T.nach.map(([t,v])=>`<tr><td colspan="5">${esc(t)}</td><td class="n">${fmt(v)}</td></tr>`).join('')}${T.disc?`<tr><td colspan="5">Скидка ${num(P.discount)}%</td><td class="n">−${fmt(T.disc)}</td></tr>`:''}
     ${P.vatMode==='add'?`<tr><td colspan="5">НДС ${T.vr}%</td><td class="n">${fmt(T.vat)}</td></tr>`:''}<tr><td colspan="5"><b>ВСЕГО по смете${P.vatMode==='in'?`, в т.ч. НДС ${T.vr}% — ${fmt(T.vat)}`:P.vatMode==='none'?' (без НДС)':''}</b></td><td class="n"><b>${fmt(T.tot)}</b></td></tr></table>
    <p>Всего по смете: <b>${esc(words(T.tot))}</b>.</p>${smOpenQs(e).length?`<p style="font-size:11px">Смета предварительная: требует уточнения — ${smOpenQs(e).map(q=>esc(q.text||q)).join('; ')}.</p>`:''}
    <div class="sig"><div>Составил: ${esc(s.company||'')}<br><br>${esc(ME?.name||s.director||'')} ____________</div><div>Согласовано: ${esc(c?.name||'Заказчик')}<br><br>____________</div></div>`); }
@@ -4685,7 +4694,7 @@ function smToKp(){ const e=SE, s=S.settings, d=today(), sy=new Set(e.rows.filter
     eq:[...(e.params.eqInclude?e.rows.filter(r=>r.sec==='eq').map(r=>({grp:r.grp||'Оборудование',name:r.name,unit:r.unit,qty:num(r.qty),price:num(r.price)})):[]),
         ...e.rows.filter(r=>r.sec==='mat').map(r=>({grp:'Монтажные материалы',name:r.name,unit:r.unit,qty:num(r.qty),price:num(r.price)}))],
     works:e.rows.filter(r=>r.sec==='work').map(r=>({key:r.key&&r.key!=='eq'?r.key:undefined,name:r.name,desc:KPW[r.key]?.d||'',unit:r.unit,qty:num(r.qty),price:num(r.price)})), opt:[]};
-  const T=smTotals(e); if(T.over) q.works.push({name:`Накладные и транспортные расходы ${num(e.params.overhead)}%`,unit:'компл',qty:1,price:T.over});
+  const T=smTotals(e); T.nach.forEach(([name,v])=>q.works.push({name,unit:'компл',qty:1,price:v})); if(T.over) q.works.push({name:`Накладные и транспортные расходы ${num(e.params.overhead)}%`,unit:'компл',qty:1,price:T.over});
   if(T.disc) q.works.push({name:`Скидка ${num(e.params.discount)}%`,unit:'компл',qty:1,price:-T.disc});
   S.quotes.push(q); save(); toast('КП создано из сметы'); kpOpen(q.id); }
 
